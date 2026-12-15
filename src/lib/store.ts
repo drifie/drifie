@@ -256,7 +256,21 @@ export const useJamStore = create<JamState>((set, get) => {
       // gesture, even if the audio src hasn't been resolved yet.
       const { audioRef } = get();
       set({ personalPlaying: true, playIntent: true });
-      if (audioRef) audioRef.play().catch(() => {});
+      if (audioRef) {
+        // Replay from the start when the previous play already ended,
+        // instead of trusting the element's own ended->play behaviour.
+        if (
+          audioRef.duration > 0 &&
+          (audioRef.ended || audioRef.currentTime >= audioRef.duration - 0.25)
+        ) {
+          try {
+            audioRef.currentTime = 0;
+          } catch {
+            /* ignore */
+          }
+        }
+        audioRef.play().catch(() => {});
+      }
       get()._syncPersonal();
     },
     personalPause() {

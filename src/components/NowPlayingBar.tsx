@@ -71,6 +71,49 @@ export default function NowPlayingBar() {
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [sheetClosing, setSheetClosing] = React.useState(false);
+  const [artView, setArtView] = React.useState(0);
+  const artStartRef = React.useRef<{
+    x: number;
+    y: number;
+    disabled: boolean;
+    maxDx: number;
+    minDx: number;
+  } | null>(null);
+  const artSwipedRef = React.useRef(false);
+  const artDown = (e: React.PointerEvent) => {
+    artStartRef.current = { x: e.clientX, y: e.clientY, disabled: false, maxDx: 0, minDx: 0 };
+    artSwipedRef.current = false;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+  const artMove = (e: React.PointerEvent) => {
+    const s = artStartRef.current;
+    if (!s || s.disabled) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
+      s.disabled = true;
+      return;
+    }
+    s.maxDx = Math.max(s.maxDx, dx);
+    s.minDx = Math.min(s.minDx, dx);
+  };
+  const artEnd = (e: React.PointerEvent) => {
+    const s = artStartRef.current;
+    artStartRef.current = null;
+    if (!s || s.disabled) return;
+    const dx = e.clientX - s.x;
+    if (Math.min(s.minDx, dx) < -48) {
+      artSwipedRef.current = true;
+      setArtView((v) => Math.min(2, v + 1));
+    } else if (Math.max(s.maxDx, dx) > 48) {
+      artSwipedRef.current = true;
+      setArtView((v) => Math.max(0, v - 1));
+    }
+  };
   const [lyricsData, setLyricsData] = React.useState<{
     synced: boolean;
     lines: { timeMs: number | null; text: string }[];
@@ -353,7 +396,6 @@ export default function NowPlayingBar() {
 
   // Clear any stale playback error when the track changes.
   const countedRef = React.useRef<string | null>(null);
-  const lyricRefs = React.useRef<(HTMLParagraphElement | null)[]>([]);
   React.useEffect(() => {
     setAudioError(null);
     countedRef.current = null;
@@ -413,11 +455,6 @@ export default function NowPlayingBar() {
         -1,
       )
     : -1;
-  React.useEffect(() => {
-    if (sheetOpen && activeLyricIdx >= 0) {
-      lyricRefs.current[activeLyricIdx]?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
-  }, [activeLyricIdx, sheetOpen]);
 
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {
@@ -448,7 +485,18 @@ export default function NowPlayingBar() {
   // a no-op pause on already-paused audio.
   const actuallyPaused = audioRef ? audioRef.paused : true;
   const doPlay = () => {
+    const a = audioRef;
+    const atEnd =
+      !!a && a.duration > 0 && (a.ended || a.currentTime >= a.duration - 0.25);
+    if (atEnd) {
+      try {
+        a!.currentTime = 0;
+      } catch {
+        /* ignore */
+      }
+    }
     if (inJam) {
+      if (atEnd) seek(0);
       if (audioRef) audioRef.play().catch(() => {});
       play();
     } else {
@@ -839,7 +887,13 @@ export default function NowPlayingBar() {
               className={`glass-strong w-full max-w-2xl rounded-[32px] p-5 sm:p-8 my-auto text-ink-primary cursor-pointer ${
                 sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
               }`}
-              onClick={() => closeSheet()}
+              onClick={() => {
+                if (artSwipedRef.current) {
+                  artSwipedRef.current = false;
+                  return;
+                }
+                closeSheet();
+              }}
             >
               <div className="flex items-center justify-between mb-5">
                 <span className="w-16" />
@@ -857,12 +911,131 @@ export default function NowPlayingBar() {
                 </button>
               </div>
 
-              <img
-                key={track.id}
-                src={track.thumbnail}
-                alt=""
-                className="w-full max-w-[340px] aspect-square object-cover rounded-[20px] shadow-popover ring-1 ring-black/10 dark:ring-white/10 mx-auto anim-art-in"
-              />
+              <div
+                className="relative mx-auto w-full max-w-[340px] cursor-grab active:cursor-grabbing"
+                style={{ touchAction: "pan-y" }}
+                onPointerDown={artDown}
+                onPointerMove={artMove}
+                onPointerUp={artEnd}
+                onPointerCancel={artEnd}
+              >
+                {artView === 0 && (
+                  <img
+                    key={track.id}
+                    src={track.thumbnail}
+                    alt=""
+                    className="w-full aspect-square object-cover rounded-[20px] shadow-popover ring-1 ring-black/10 dark:ring-white/10 anim-art-in"
+                  />
+                )}
+                {artView === 1 && (
+                  <div className="aspect-square rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 shadow-card flex flex-col items-center justify-center text-center px-6 py-6 overflow-hidden">
+                    {lyricsLoading ? (
+                      <p className="text-sm text-ink-secondary">Loading lyrics…</p>
+                    ) : !lyricsData || lyricsData.lines.length === 0 ? (
+                      <p className="text-ink-secondary text-[15px]">Lyrics not available for this song.</p>
+                    ) : (
+                      (() => {
+                        const from = Math.max(0, activeLyricIdx - 1);
+                        return lyricsData.lines.slice(from, from + 5).map((line, relIdx) => {
+                          const idx = from + relIdx;
+                          const words = line.text.split(/\s+/).filter(Boolean);
+                          const lineStart = line.timeMs ?? 0;
+                          const nextLine = lyricsData.lines[idx + 1];
+                          const nextTime =
+                            nextLine?.timeMs ??
+                            (track.durationSec ? track.durationSec * 1000 : lineStart + 5000);
+                          const spanMs = Math.max(0, nextTime - lineStart);
+                          const totalChars =
+                            words.reduce((a, w) => a + w.length + 1, 0) || 1;
+                          let acc = 0;
+                          const starts = words.map((w) => {
+                            const s = lineStart + (spanMs * acc) / totalChars;
+                            acc += w.length + 1;
+                            return s;
+                          });
+                          const isActiveLine = idx === activeLyricIdx;
+                          return (
+                            <p key={idx} className="leading-snug">
+                              {words.map((w, wi) => {
+                                const isCurrentWord =
+                                  lyricsData.synced &&
+                                  liveMs >= starts[wi] &&
+                                  (wi === words.length - 1
+                                    ? liveMs < nextTime
+                                    : liveMs < starts[wi + 1]);
+                                const sung =
+                                  lyricsData.synced && line.timeMs != null && liveMs >= starts[wi];
+                                return (
+                                  <span
+                                    key={wi}
+                                    className={
+                                      isCurrentWord
+                                        ? "text-brand font-bold text-[26px]"
+                                        : sung
+                                          ? "text-ink-primary font-semibold text-[20px]"
+                                          : isActiveLine
+                                            ? "text-ink-primary/60 text-[20px]"
+                                            : lyricsData.synced
+                                              ? "text-ink-primary/45 text-[17px]"
+                                              : "text-ink-primary/70 text-[17px]"
+                                    }
+                                  >
+                                    {w}
+                                    {wi < words.length - 1 ? " " : ""}
+                                  </span>
+                                );
+                              })}
+                            </p>
+                          );
+                        });
+                      })()
+                    )}
+                  </div>
+                )}
+                {artView === 2 && (
+                  <div className="relative aspect-square w-full">
+                    <div
+                      className="absolute inset-0 rounded-full shadow-popover anim-spin-slow"
+                      style={{
+                        background:
+                          "repeating-radial-gradient(circle at center, #17171c 0px, #17171c 3px, #24242b 4px, #101014 6px)",
+                        animationPlayState: actuallyPlaying ? "running" : "paused",
+                      }}
+                    >
+                      <div
+                        className="absolute inset-0 rounded-full"
+                        style={{
+                          background:
+                            "conic-gradient(from 210deg, transparent 0deg, rgba(255,255,255,0.16) 40deg, transparent 90deg, transparent 180deg, rgba(255,255,255,0.08) 230deg, transparent 280deg)",
+                        }}
+                      />
+                      <div className="absolute inset-[16%] rounded-full border border-white/10" />
+                      <div className="absolute inset-[24%] rounded-full border border-white/10" />
+                      <img
+                        src={track.thumbnail}
+                        alt=""
+                        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[38%] aspect-square object-cover rounded-full ring-4 ring-black/40"
+                      />
+                      <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-black ring-2 ring-white/60" />
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div
+                className="flex items-center justify-center gap-1.5 mt-3"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {[0, 1, 2].map((i) => (
+                  <button
+                    key={i}
+                    aria-label={i === 0 ? "Show artwork" : i === 1 ? "Show lyrics" : "Show disc"}
+                    onClick={() => setArtView(i)}
+                    className={`rounded-full transition-all ${
+                      artView === i ? "w-5 h-2 bg-brand" : "w-2 h-2 bg-ink-tertiary/60"
+                    }`}
+                  />
+                ))}
+              </div>
 
               <div className="flex items-start justify-between gap-3 mt-5 max-w-[340px] mx-auto w-full">
                 <div className="min-w-0">
@@ -984,77 +1157,6 @@ export default function NowPlayingBar() {
                   )}
                 </button>
               </div>
-
-              {(
-                <div
-                  className="mt-5 max-h-64 overflow-y-auto rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-4 space-y-2 anim-fade-in"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {lyricsLoading ? (
-                    <p className="text-sm text-ink-secondary">Loading lyrics…</p>
-                  ) : !lyricsData || lyricsData.lines.length === 0 ? (
-                    <p className="text-sm text-ink-secondary">Lyrics not available for this song.</p>
-                  ) : (
-                    lyricsData.lines.map((line, idx) => {
-                      const words = line.text.split(/\s+/).filter(Boolean);
-                      const lineStart = line.timeMs ?? 0;
-                      const nextLine = lyricsData.lines[idx + 1];
-                      const nextTime =
-                        nextLine?.timeMs ??
-                        (track.durationSec ? track.durationSec * 1000 : lineStart + 5000);
-                      const spanMs = Math.max(0, nextTime - lineStart);
-                      const totalChars =
-                        words.reduce((a, w) => a + w.length + 1, 0) || 1;
-                      let acc = 0;
-                      const starts = words.map((w) => {
-                        const s = lineStart + (spanMs * acc) / totalChars;
-                        acc += w.length + 1;
-                        return s;
-                      });
-                      const isActiveLine = idx === activeLyricIdx;
-                      return (
-                        <p
-                          key={idx}
-                          ref={(el) => {
-                            lyricRefs.current[idx] = el;
-                          }}
-                          className="leading-snug"
-                        >
-                          {words.map((w, wi) => {
-                            const isCurrentWord =
-                              lyricsData.synced &&
-                              liveMs >= starts[wi] &&
-                              (wi === words.length - 1
-                                ? liveMs < nextTime
-                                : liveMs < starts[wi + 1]);
-                            const sung =
-                              lyricsData.synced && line.timeMs != null && liveMs >= starts[wi];
-                            return (
-                              <span
-                                key={wi}
-                                className={
-                                  isCurrentWord
-                                    ? "text-brand font-bold text-[17px]"
-                                    : sung
-                                      ? "text-ink-primary font-semibold text-[15px]"
-                                      : isActiveLine
-                                        ? "text-ink-primary/60 text-[15px]"
-                                        : lyricsData.synced
-                                          ? "text-ink-primary/45 text-[15px]"
-                                          : "text-ink-primary/70 text-[15px]"
-                                }
-                              >
-                                {w}
-                                {wi < words.length - 1 ? " " : ""}
-                              </span>
-                            );
-                          })}
-                        </p>
-                      );
-                    })
-                  )}
-                </div>
-              )}
 
             </div>
           </div>

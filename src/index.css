@@ -352,6 +352,10 @@ html.dark .search-pill {
 .anim-fade-in { animation: fade-in 0.25s ease-out both; }
 .anim-fade-out { animation: fade-out 0.22s ease-in both; }
 .anim-art-in { animation: art-in 0.35s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+.anim-spin-slow { animation: spin-slow 9s linear infinite; }
 .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .eq span {
   width: 3px; height: 100%; border-radius: 999px; background: currentColor;
