@@ -375,6 +375,9 @@ export default function NowPlayingBar() {
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [sheetClosing, setSheetClosing] = React.useState(false);
+  // Lyrics box can slide down into a 2-line peek (and back up).
+  const [lyricsExpanded, setLyricsExpanded] = React.useState(true);
+  const lyricDragRef = React.useRef<{ y: number; toggled: boolean } | null>(null);
   const [artView, setArtView] = React.useState(0);
   const artStartRef = React.useRef<{
     x: number;
@@ -399,6 +402,12 @@ export default function NowPlayingBar() {
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
+      // Slide down on the artwork collapses lyrics to the 2-line
+      // peek instead of closing anything.
+      if (dy > 80 && !artSwipedRef.current) {
+        artSwipedRef.current = true;
+        setLyricsExpanded(false);
+      }
       s.disabled = true;
       return;
     }
@@ -722,6 +731,12 @@ export default function NowPlayingBar() {
   // Synced lyrics for the expanded player (LRCLIB via our backend).
   React.useEffect(() => {
     if (!sheetOpen || !track) return;
+    // Bundled lyrics (local leak song): no network lookup needed.
+    if (track.lyrics && track.lyrics.length > 0) {
+      setLyricsData({ synced: true, lines: track.lyrics });
+      setLyricsLoading(false);
+      return;
+    }
     const key = track.id;
     const cached = lyricsCacheRef.current.get(key);
     if (cached) {
@@ -908,6 +923,7 @@ export default function NowPlayingBar() {
     doPrev: () => void;
     commitSeek: (ms: number) => void;
     actuallyPlaying: boolean;
+    likeCurrent: () => void;
   } | null>(null);
   React.useEffect(() => {
     mediaHandlersRef.current = {
@@ -917,6 +933,9 @@ export default function NowPlayingBar() {
       doPrev,
       commitSeek,
       actuallyPlaying,
+      likeCurrent: () => {
+        if (track) toggleLike(track);
+      },
     };
   });
   React.useEffect(() => {
@@ -932,6 +951,7 @@ export default function NowPlayingBar() {
         } else if (action === "next") h.doNext();
         else if (action === "prev") h.doPrev();
         else if (action === "seek") h.commitSeek(pos);
+        else if (action === "like") h.likeCurrent();
       },
       onWidgetTrack: (t) => {
         personalPlayList([t]);
@@ -946,6 +966,18 @@ export default function NowPlayingBar() {
     void syncMediaNowPlaying(track, actuallyPlaying, liveMs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track?.id, actuallyPlaying]);
+
+  // Keep the lock-screen seekbar position fresh while playing.
+  React.useEffect(() => {
+    if (!actuallyPlaying || !track) return;
+    const iv = setInterval(() => {
+      const a = audioRef;
+      void syncMediaNowPlaying(track, true, a ? a.currentTime * 1000 : liveMs);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, 5000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [actuallyPlaying, track?.id, audioRef]);
 
   // Keep the rAF-read ref in sync with the derived duration.
   React.useEffect(() => {
@@ -1495,10 +1527,101 @@ export default function NowPlayingBar() {
               </div>
 
               <div
-                className="mt-5 max-h-64 overflow-y-auto rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-4 space-y-2 anim-fade-in"
+                className="mt-5 max-w-[420px] mx-auto w-full flex items-center justify-between"
                 onClick={(e) => e.stopPropagation()}
               >
-                {lyricsLoading ? (
+                <span className="text-[11px] uppercase tracking-[0.18em] font-bold text-ink-secondary">
+                  Lyrics
+                </span>
+                <button
+                  onClick={() => setLyricsExpanded((v) => !v)}
+                  aria-expanded={lyricsExpanded}
+                  aria-label={lyricsExpanded ? "Collapse lyrics" : "Expand lyrics"}
+                  className="glass-chip w-8 h-8 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`transition-transform duration-300 ${lyricsExpanded ? "rotate-180" : ""}`}
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+              </div>
+
+              <div
+                className={`mt-2 max-w-[420px] mx-auto w-full rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 anim-fade-in ${
+                  lyricsExpanded
+                    ? "max-h-64 overflow-y-auto p-4 space-y-2"
+                    : "max-h-[68px] overflow-hidden p-4 cursor-pointer"
+                }`}
+                style={{ touchAction: "none" }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!lyricsExpanded) setLyricsExpanded(true);
+                }}
+                onPointerDown={(e) => {
+                  lyricDragRef.current = { y: e.clientY, toggled: false };
+                }}
+                onPointerMove={(e) => {
+                  const s = lyricDragRef.current;
+                  if (!s || s.toggled) return;
+                  const dy = e.clientY - s.y;
+                  if (dy > 60) {
+                    s.toggled = true;
+                    setLyricsExpanded(false);
+                  } else if (dy < -60) {
+                    s.toggled = true;
+                    setLyricsExpanded(true);
+                  }
+                }}
+                onPointerUp={() => {
+                  lyricDragRef.current = null;
+                }}
+                onPointerCancel={() => {
+                  lyricDragRef.current = null;
+                }}
+              >
+                {!lyricsExpanded ? (
+                  (() => {
+                    const all = lyricsData?.lines ?? [];
+                    if (lyricsLoading) {
+                      return <p className="text-sm text-ink-secondary leading-snug">Loading lyrics…</p>;
+                    }
+                    if (all.length === 0) {
+                      return (
+                        <p className="text-sm text-ink-secondary leading-snug">
+                          Lyrics not available for this song.
+                        </p>
+                      );
+                    }
+                    const start = Math.max(0, activeLyricIdx);
+                    const peek = all.slice(start, start + 2);
+                    return (
+                      <>
+                        {peek.map((l, i) => (
+                          <p
+                            key={start + i}
+                            className={
+                              i === 0 && activeLyricIdx >= 0
+                                ? "text-[15px] font-semibold text-ink-primary leading-snug"
+                                : "text-sm text-ink-secondary leading-snug"
+                            }
+                          >
+                            {l.text}
+                          </p>
+                        ))}
+                        <p className="text-[11px] text-ink-tertiary mt-1">Tap to expand</p>
+                      </>
+                    );
+                  })()
+                ) : lyricsLoading ? (
                   <p className="text-sm text-ink-secondary">Loading lyrics…</p>
                 ) : !lyricsData || lyricsData.lines.length === 0 ? (
                   <p className="text-sm text-ink-secondary">Lyrics not available for this song.</p>

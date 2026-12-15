@@ -47,6 +47,7 @@ class MediaService : Service() {
         const val ACTION_PAUSE = "com.jamify.app.MEDIA_PAUSE"
         const val ACTION_NEXT = "com.jamify.app.MEDIA_NEXT"
         const val ACTION_PREV = "com.jamify.app.MEDIA_PREV"
+        const val ACTION_LIKE = "com.jamify.app.MEDIA_LIKE"
         private const val CHANNEL_ID = "playback"
         private const val NOTIF_ID = 1001
     }
@@ -106,6 +107,7 @@ class MediaService : Service() {
             ACTION_PAUSE -> { MediaBridge.dispatch("pause"); return START_STICKY }
             ACTION_NEXT -> { MediaBridge.dispatch("next"); return START_STICKY }
             ACTION_PREV -> { MediaBridge.dispatch("prev"); return START_STICKY }
+            ACTION_LIKE -> { MediaBridge.dispatch("like"); return START_STICKY }
         }
         val newTitle = intent?.getStringExtra("title") ?: title
         val newArtist = intent?.getStringExtra("artist") ?: artist
@@ -134,6 +136,11 @@ class MediaService : Service() {
             PlaybackState.ACTION_STOP
         val state = PlaybackState.Builder()
             .setActions(actions)
+            .addCustomAction(
+                PlaybackState.CustomAction.Builder(
+                    ACTION_LIKE, "Like", R.drawable.ic_widget_like
+                ).build()
+            )
             .setState(
                 if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
                 positionMs,
@@ -187,7 +194,7 @@ class MediaService : Service() {
             ).build()
         }
         val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_music)
+            .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title.ifEmpty { "drifie" })
             .setContentText(artist)
             .setLargeIcon(artwork)
@@ -207,6 +214,12 @@ class MediaService : Service() {
                 Notification.Action.Builder(
                     R.drawable.ic_widget_next, "Next",
                     servicePendingIntent(ACTION_NEXT, 12)
+                ).build()
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    R.drawable.ic_widget_like, "Like",
+                    servicePendingIntent(ACTION_LIKE, 14)
                 ).build()
             )
             .setStyle(

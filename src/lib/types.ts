@@ -9,6 +9,9 @@ export interface Track {
   streamUrl?: string;
   streamExpiresAt?: number;
   source?: "youtube" | "jiosaavn" | "local";
+  // Bundled timed lyrics (local tracks only): used directly by the
+  // player without any network lookup.
+  lyrics?: { timeMs: number; text: string }[];
 }
 
 export type MemberRole = "host" | "participant";

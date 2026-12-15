@@ -6,7 +6,7 @@ import type { Track } from "./types";
 // iOS every call is a no-op — iOS uses the WebKit media session via
 // the audio element itself.
 export interface MediaActionEvent {
-  action: "play" | "pause" | "toggle" | "next" | "prev" | "seek" | "stop";
+  action: "play" | "pause" | "toggle" | "next" | "prev" | "seek" | "stop" | "like";
   positionMs?: number;
 }
 
