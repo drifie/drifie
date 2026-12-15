@@ -311,7 +311,21 @@ export default function JamRoom() {
           start playback with a single tap. */}
       {room.isPlaying && (
         <button
-          onClick={() => audioRef?.play().catch(() => {})}
+          onClick={() => {
+            const a: any = audioRef;
+            if (!a) return;
+            a.muted = false;
+            if (a.error) {
+              const onReady = () => {
+                a.play().catch(() => {});
+                a.removeEventListener("canplay", onReady);
+              };
+              a.addEventListener("canplay", onReady);
+              a.load();
+            } else {
+              a.play().catch(() => {});
+            }
+          }}
           className="md:hidden mb-4 w-full bg-brand text-white rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:scale-95 transition shadow-lg"
         >
           <PlayIcon className="text-xl shrink-0" />

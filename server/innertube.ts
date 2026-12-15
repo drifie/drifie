@@ -101,7 +101,7 @@ async function innerTube(path: string, body: Record<string, unknown>): Promise<a
   const url = `${INNER_TUBE_BASE}/${path}?key=${WEB_API_KEY}&prettyPrint=false`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
-  let res: Response;
+  let res: Awaited<ReturnType<typeof fetch>>;
   try {
     res = await fetch(url, {
       method: "POST",
@@ -247,8 +247,7 @@ async function resolveStreamUncached(videoId: string): Promise<{
   expiresAt: number;
   track: Track;
 }> {
-  // Step 1: InnerTube
-  let track: Track = {
+  const baseTrack: Track = {
     id: videoId,
     title: "Untitled",
     artist: "Unknown artist",
@@ -256,52 +255,60 @@ async function resolveStreamUncached(videoId: string): Promise<{
     thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
   };
 
-  try {
+  // Race InnerTube against yt-dlp: whichever produces a playable
+  // direct URL first wins. Serial fallback made first-plays take
+  // 30-80s when InnerTube hung, which broke WebView playback
+  // ("Not supported") on phones. HLS manifests are rejected — the
+  // Android WebView audio element cannot play them.
+  const innerAttempt = (async () => {
     const json: any = await innerTube("player", { video_id: videoId });
     const details = json?.videoDetails;
     const streaming = json?.streamingData ?? {};
     const expires = Number(streaming?.expiresInSeconds ?? 21540);
-
     const adaptive = streaming?.adaptiveFormats ?? [];
     const progressive = streaming?.formats ?? [];
-
     const audioOnly = adaptive
       .filter((f: any) => f.mimeType?.startsWith("audio/") && f.url)
       .sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
     const progressiveAudio = progressive
       .filter((f: any) => f.url)
       .sort((a: any, b: any) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0];
-
     const directUrl = audioOnly?.url ?? progressiveAudio?.url;
-    if (directUrl) {
-      if (details) {
-        track = {
-          id: videoId,
-          title: details.title ?? track.title,
-          artist: details.author ?? track.artist,
-          durationSec: Number(details.lengthSeconds ?? 0),
-          thumbnail: track.thumbnail,
-        };
-      }
-      return {
-        audioUrl: directUrl,
-        expiresAt: Date.now() + expires * 1000,
-        track,
-      };
+    if (!directUrl || directUrl.includes(".m3u8")) {
+      throw new Error("no direct InnerTube url");
     }
-  } catch {
-    /* fall through to yt-dlp */
-  }
+    const track: Track = details
+      ? {
+          id: videoId,
+          title: details.title ?? baseTrack.title,
+          artist: details.author ?? baseTrack.artist,
+          durationSec: Number(details.lengthSeconds ?? 0),
+          thumbnail: baseTrack.thumbnail,
+        }
+      : baseTrack;
+    return {
+      audioUrl: directUrl,
+      expiresAt: Date.now() + expires * 1000,
+      track,
+    };
+  })();
 
-  // Step 2: yt-dlp fallback. It resolves signature-cipher formats into
-  // direct URLs that browsers can play.
-  const audioUrl = await ytDlpGetUrl(videoId);
-  return {
-    audioUrl,
-    // Stream URLs typically live 6 hours.
-    expiresAt: Date.now() + 6 * 60 * 60 * 1000,
-    track,
-  };
+  const ytAttempt = (async () => {
+    const audioUrl = await ytDlpGetUrl(videoId);
+    if (!audioUrl || audioUrl.includes(".m3u8")) {
+      throw new Error("yt-dlp returned no playable direct url (HLS?)");
+    }
+    return {
+      audioUrl,
+      // Stream URLs typically live 6 hours.
+      expiresAt: Date.now() + 6 * 60 * 60 * 1000,
+      track: baseTrack,
+    };
+  })();
+
+  // Promise.any (not race): first SUCCESS wins; a fast InnerTube
+  // failure (ciphered formats) must not sink the yt-dlp attempt.
+  return Promise.any([innerAttempt, ytAttempt]);
 }
 
 // Resolve cache: stream URLs are expensive to resolve (InnerTube +

@@ -1928,7 +1928,7 @@ export default function NowPlayingBar() {
                   }}
                 >
                   <div className="min-h-full flex flex-col max-w-[640px] mx-auto w-full">
-                    <div className="sticky top-3 z-10 px-4">
+                    <div className="sticky top-6 z-10 px-4">
                       <div className="flex items-center justify-between rounded-full bg-white/70 dark:bg-neutral-950/70 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-card px-2 py-2">
                       <button
                         className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition shrink-0"

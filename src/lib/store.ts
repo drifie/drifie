@@ -725,9 +725,15 @@ async _syncAudio(room) {
       }
 
       if (!audioRef || !url) return;
+      // Recovery: an earlier load that errored (slow first resolve,
+      // expired direct URL) leaves the element broken while
+      // audioUrlTrackId already matches — force a fresh load of the
+      // same (proxy) URL instead of staying stuck on "Not supported".
+      const srcBroken =
+        audioRef.error != null || audioRef.networkState === 3;
       // Only reset src when we just fetched — never on trackId equality,
       // otherwise the reload kills in-progress playback.
-      if (needSrcUpdate) {
+      if (needSrcUpdate || srcBroken) {
         // After a page refresh the user-gesture window is gone; the
         // browser would reject any unmuteable play(). Mute the audio
         // element first — muted playback is allowed to autoplay — then
