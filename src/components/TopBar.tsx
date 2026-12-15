@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { ChevronLeftIcon, ChevronRightIcon, GroupIcon } from "./icons";
+import { loadAvatar } from "../lib/avatar";
 
 const MoonIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
@@ -30,6 +31,12 @@ export default function TopBar({ title }: { title: string }) {
       return "light";
     }
   });
+  const [avatar, setAvatar] = React.useState<string | null>(() => loadAvatar());
+  React.useEffect(() => {
+    const sync = () => setAvatar(loadAvatar());
+    window.addEventListener("drifie:avatar", sync);
+    return () => window.removeEventListener("drifie:avatar", sync);
+  }, []);
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
     try {
@@ -89,14 +96,20 @@ export default function TopBar({ title }: { title: string }) {
         >
           {theme === "dark" ? <SunIcon className="text-[17px]" /> : <MoonIcon className="text-[17px]" />}
         </button>
-        <div
-          className="w-8 h-8 rounded-full bg-brand text-white ring-2 ring-white/60 shadow-card flex items-center justify-center font-bold text-xs sm:text-sm shrink-0"
+        <button
+          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-brand text-white ring-2 ring-white/60 shadow-card flex items-center justify-center font-bold text-xs sm:text-sm shrink-0 cursor-pointer active:scale-90 transition overflow-hidden"
           title={myName || "guest"}
+          aria-label="Open your profile"
+          onClick={() => nav("/profile")}
         >
-          {(room && myId ? (room.members.find((m) => m.id === myId)?.name ?? myName) : myName ?? "G")
-            .slice(0, 1)
-            .toUpperCase()}
-        </div>
+          {avatar ? (
+            <img src={avatar} alt="" className="h-full w-full object-cover" />
+          ) : (
+            (room && myId ? (room.members.find((m) => m.id === myId)?.name ?? myName) : myName ?? "G")
+              .slice(0, 1)
+              .toUpperCase()
+          )}
+        </button>
       </div>
     </header>
   );

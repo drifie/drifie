@@ -14,6 +14,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/library": "Your Queue",
   "/jam": "Jam",
   "/artist": "Artist",
+  "/profile": "Profile",
 };
 
 export default function AppShell() {
@@ -23,6 +24,17 @@ export default function AppShell() {
 
   // The single audio element lives here, always mounted. Routes that
   // change underneath us don't unmount it — playback survives.
+  // Splash: disc logo scales in, holds briefly, then fades away.
+  const [splashPhase, setSplashPhase] = React.useState<0 | 1 | 2>(0);
+  React.useEffect(() => {
+    const t1 = setTimeout(() => setSplashPhase(1), 950);
+    const t2 = setTimeout(() => setSplashPhase(2), 1500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
+
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   React.useEffect(() => {
     if (audioRef.current) bindAudio(audioRef.current);
@@ -77,6 +89,31 @@ export default function AppShell() {
       </div>
       <NowPlayingBar />
       <MobileTabBar />
+      {splashPhase < 2 && (
+        <div
+          className={`fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-white dark:bg-[#0b0b0f] transition-opacity duration-500 ease-out ${
+            splashPhase === 1 ? "opacity-0 pointer-events-none" : "opacity-100"
+          }`}
+          aria-hidden="true"
+        >
+          <div
+            className="anim-splash-in relative flex h-28 w-28 items-center justify-center rounded-full bg-black shadow-popover ring-1 ring-black/60 overflow-hidden"
+            style={{
+              backgroundImage:
+                "repeating-radial-gradient(circle at center, #0a0a0d 0px, #0a0a0d 3px, #1b1b22 4px, #050507 6px)",
+            }}
+          >
+            <span className="rounded-full bg-white/10 ring-1 ring-white/25 px-2.5 py-1 text-[11px] font-black italic text-white shadow">
+              drifie
+            </span>
+            <span className="absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black ring-2 ring-white/50" />
+          </div>
+          <div className="anim-splash-in text-center">
+            <div className="text-[22px] font-black tracking-tight text-ink-primary">drifie</div>
+            <div className="text-xs text-ink-secondary mt-0.5">your music, everywhere</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
