@@ -51,6 +51,7 @@ export default function NowPlayingBar() {
   const seek = useJamStore((s) => s.seek);
   const jumpToTrack = useJamStore((s) => s.jumpToTrack);
   const personalJump = useJamStore((s) => s.personalJump);
+  const removeFromQueue = useJamStore((s) => s.removeFromQueue);
 
   const audioRef = useJamStore((s) => s.audioRef);
   const playIntent = useJamStore((s) => s.playIntent);
@@ -652,6 +653,16 @@ export default function NowPlayingBar() {
                               ✕
                             </button>
                           )}
+                          {inJam && isHost && !isCurrent && (
+                            <button
+                              className="text-ink-secondary hover:text-brand text-xs shrink-0"
+                              onClick={() => removeFromQueue(t.id)}
+                              title="Remove from queue"
+                              aria-label={`Remove ${t.title}`}
+                            >
+                              ✕
+                            </button>
+                          )}
                         </li>
                       );
                     })}
@@ -882,6 +893,21 @@ export default function NowPlayingBar() {
                             ) : (
                               <span className="text-brand text-xs shrink-0">▶</span>
                             ))}
+                          {!isCurrent && (!inJam || isHost) && (
+                            <span
+                              role="button"
+                              aria-label={`Remove ${t.title} from queue`}
+                              title="Remove from queue"
+                              className="shrink-0 px-2 py-1 text-ink-secondary hover:text-brand text-sm leading-none"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!inJam) personalRemove(i);
+                                else removeFromQueue(t.id);
+                              }}
+                            >
+                              ✕
+                            </span>
+                          )}
                         </button>
                       </li>
                     );

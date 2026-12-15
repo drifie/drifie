@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import type { Track } from "../lib/types";
-import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon } from "../components/icons";
+import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon, HeartIcon } from "../components/icons";
 
 const SUGGESTIONS = [
   "Pink Floyd",
@@ -13,6 +13,28 @@ const SUGGESTIONS = [
   "Led Zeppelin",
   "Black Sabbath",
 ];
+
+const HistoryIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
+
+const WindIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2" />
+    <path d="M9.6 4.6A2 2 0 1 1 11 8H2" />
+    <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
+  </svg>
+);
+
+const ZapIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" {...p}>
+    <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
+  </svg>
+);
 
 function HistoryRow({
   title,
@@ -65,7 +87,7 @@ function HistoryRow({
 
 export default function Home() {
   const nav = useNavigate();
-  const { search, searchResults, personalAdd, history } = useJamStore();
+  const { search, searchResults, personalAdd, history, liked } = useJamStore();
   const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [loading, setLoading] = useState(false);
@@ -191,6 +213,61 @@ export default function Home() {
       )}
 
       {showInitial && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 sm:mb-8 anim-rise-in">
+          <button
+            onClick={() => nav("/liked")}
+            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+          >
+            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#ff5c7a] to-[#fa2d48] flex items-center justify-center text-white shrink-0">
+              <HeartIcon className="text-xl" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-ink-primary truncate">Liked Songs</span>
+              <span className="block text-xs text-ink-secondary">Playlist • {liked.length} songs</span>
+            </span>
+          </button>
+          <button
+            onClick={() => {
+              if (history[0]) personalAdd(history[0].track, true);
+            }}
+            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+          >
+            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#4facfe] to-[#00c6fb] flex items-center justify-center text-white shrink-0">
+              <HistoryIcon className="text-xl" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-ink-primary truncate">Recently Played</span>
+              <span className="block text-xs text-ink-secondary">Playlist • {history.length} songs</span>
+            </span>
+          </button>
+          <button
+            onClick={() => setQ("chill lofi songs")}
+            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+          >
+            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#43e97b] to-[#38f9d7] flex items-center justify-center text-white shrink-0">
+              <WindIcon className="text-xl" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-ink-primary truncate">Chill Mix</span>
+              <span className="block text-xs text-ink-secondary">Playlist • by drifie</span>
+            </span>
+          </button>
+          <button
+            onClick={() => setQ("workout motivational songs")}
+            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+          >
+            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#f093fb] to-[#f5576c] flex items-center justify-center text-white shrink-0">
+              <ZapIcon className="text-xl" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-ink-primary truncate">Workout</span>
+              <span className="block text-xs text-ink-secondary">Playlist • by drifie</span>
+            </span>
+          </button>
+        </div>
+      )}
+
+      {showInitial && (
         <>
           {mostListened.length > 0 ? (
             <HistoryRow
@@ -217,6 +294,35 @@ export default function Home() {
               onPlay={(t) => personalAdd(t, true)}
             />
           )}
+          <section className="mb-6 sm:mb-8">
+            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Made For You</h3>
+            <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+              {[
+                { title: "Daily Mix 1", grad: "from-[#667eea] to-[#764ba2]", q: "top punjabi songs 2026" },
+                { title: "Discover Weekly", grad: "from-[#f093fb] to-[#f5576c]", q: "new punjabi songs 2026" },
+                { title: "Release Radar", grad: "from-[#4facfe] to-[#00f2fe]", q: "latest hindi songs 2026" },
+                { title: "Chill Mix", grad: "from-[#43e97b] to-[#38f9d7]", q: "chill lofi songs" },
+              ].map((c, i) => (
+                <button
+                  key={c.title}
+                  style={{ animationDelay: `${i * 45}ms` }}
+                  onClick={() => setQ(c.q)}
+                  className="w-36 sm:w-40 shrink-0 text-left group anim-rise-in active:scale-95 transition"
+                >
+                  <span className="relative block">
+                    <span
+                      className={`block w-full aspect-square rounded-[14px] bg-gradient-to-br ${c.grad} shadow-card ring-1 ring-black/10 dark:ring-white/10`}
+                    />
+                    <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-brand text-white flex items-center justify-center shadow-popover opacity-0 group-hover:opacity-100 transition">
+                      <PlayIcon className="text-sm ml-0.5" />
+                    </span>
+                  </span>
+                  <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{c.title}</span>
+                  <span className="block text-[13px] text-ink-secondary">By drifie</span>
+                </button>
+              ))}
+            </div>
+          </section>
         </>
       )}
 
@@ -252,7 +358,7 @@ export default function Home() {
               key={t.id}
               style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
               className="tile group cursor-pointer anim-rise-in"
-              onDoubleClick={() => personalAdd(t, true)}
+              onClick={() => personalAdd(t, true)}
             >
               <div className="relative">
                 <img
@@ -286,7 +392,7 @@ export default function Home() {
               key={t.id}
               style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
               className="grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] hover:bg-black/[0.03] group cursor-pointer anim-rise-in"
-              onDoubleClick={() => personalAdd(t, true)}
+              onClick={() => personalAdd(t, true)}
             >
               <div className="flex items-center gap-3 min-w-0">
                 <img src={t.thumbnail} alt="" className="w-12 h-12 rounded-[7px] object-cover ring-1 ring-black/5 shrink-0" />

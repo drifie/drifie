@@ -19,6 +19,44 @@ const SUGGESTIONS = [
   "Gur Sidhu",
 ];
 
+const ChartIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <path d="M3 17l6-6 4 4 8-8" />
+    <path d="M14 7h7v7" />
+  </svg>
+);
+const DiscIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
+  </svg>
+);
+const PodcastIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" {...p}>
+    <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+    <path d="M7.5 9.5a4 4 0 0 0 0 5M16.5 9.5a4 4 0 0 1 0 5M4.9 6.9a8 8 0 0 0 0 10.2M19.1 6.9a8 8 0 0 1 0 10.2" />
+  </svg>
+);
+const MicIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <rect x="9" y="2" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </svg>
+);
+const SmileIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9 10h.01M15 10h.01M8 14s1.5 2 4 2 4-2 4-2" />
+  </svg>
+);
+const MusicNoteIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <path d="M9 18V5l10-2v13" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="16" cy="16" r="3" />
+  </svg>
+);
+
 function TrackCards({
   title,
   tracks,
@@ -253,6 +291,36 @@ export default function SearchPage() {
         <>
           <TrackCards title="Recently Played" tracks={recentlyPlayed} onPlay={(t) => personalAdd(t, true)} />
           <TrackCards title="Most Listened" tracks={mostListened} onPlay={(t) => personalAdd(t, true)} />
+
+          <section className="mb-6 sm:mb-8">
+            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Browse all</h3>
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+              {[
+                { title: "Podcasts", desc: "Listen to your favorite podcasts", grad: "from-[#7c3aed] to-[#a855f7]", icon: PodcastIcon, q: "punjabi podcast" },
+                { title: "Charts", desc: "Top songs and albums", grad: "from-[#f97316] to-[#ef4444]", icon: ChartIcon, q: "top songs 2026" },
+                { title: "New Releases", desc: "Latest music releases", grad: "from-[#22c55e] to-[#14b8a6]", icon: DiscIcon, q: "new punjabi songs 2026" },
+                { title: "Concerts", desc: "Live events and concerts", grad: "from-[#3b82f6] to-[#8b5cf6]", icon: MicIcon, q: "live concert punjabi songs" },
+                { title: "Mood", desc: "Music for every mood", grad: "from-[#ec4899] to-[#f43f5e]", icon: SmileIcon, q: "romantic hindi songs" },
+                { title: "Genres", desc: "Explore by genre", grad: "from-[#06b6d4] to-[#3b82f6]", icon: MusicNoteIcon, q: "punjabi pop songs" },
+              ].map((c, i) => {
+                const Icon = c.icon;
+                return (
+                  <button
+                    key={c.title}
+                    onClick={() => setQ(c.q)}
+                    style={{ animationDelay: `${i * 40}ms` }}
+                    className={`relative overflow-hidden rounded-[16px] p-4 h-28 text-left bg-gradient-to-br ${c.grad} active:scale-95 transition anim-rise-in`}
+                  >
+                    <span className="block text-white text-lg font-bold">{c.title}</span>
+                    <span className="block text-white/80 text-xs mt-1 pr-10">{c.desc}</span>
+                    <span className="absolute -bottom-4 -right-3 text-white/25 -rotate-12">
+                      <Icon className="text-[64px]" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
           <section className="mb-6">
             <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-1">Suggested</h3>

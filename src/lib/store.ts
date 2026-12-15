@@ -399,7 +399,17 @@ export const useJamStore = create<JamState>((set, get) => {
       localStorage.setItem("jamify:name", name);
       const sock = getSocket();
       await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                "Server tak nahi pahuncha. PC server on hai aur phone usi WiFi par hai, check karke dobara try karo.",
+              ),
+            ),
+          8000,
+        );
         sock.emit("create_room", { name }, (resp: any) => {
+          clearTimeout(timer);
           if (!resp.ok) return reject(new Error(resp.error));
           if (resp.hostSecret) {
             try {
@@ -429,10 +439,20 @@ export const useJamStore = create<JamState>((set, get) => {
       // _syncAudio would short-circuit and audio would never restart.
       set({ _lastSyncedRoomIsPlaying: null });
       await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                "Server tak nahi pahuncha. PC server on hai aur phone usi WiFi par hai, check karke dobara try karo.",
+              ),
+            ),
+          8000,
+        );
         sock.emit(
           "join_room",
           { roomId: roomId.toUpperCase(), name, hostSecret },
           (resp: any) => {
+            clearTimeout(timer);
             if (!resp.ok) return reject(new Error(resp.error));
             // If we were a previous host reclaiming, store the secret
             // back (it matches) and adopt host role; otherwise clear it
@@ -542,7 +562,12 @@ export const useJamStore = create<JamState>((set, get) => {
       // resolve delay. JioSaavn tracks already carry their URL.
       if (!track.streamUrl && track.source !== "jiosaavn") {
         try {
-          const r = await resolveAudioUrl(track.id);
+          const r = await Promise.race([
+            resolveAudioUrl(track.id),
+            new Promise<never>((_, rej) =>
+              setTimeout(() => rej(new Error("resolve timeout")), 3500),
+            ),
+          ]);
           track = { ...track, streamUrl: r.url, streamExpiresAt: r.expiresAt };
         } catch {
           /* queue as-is; clients will resolve themselves */

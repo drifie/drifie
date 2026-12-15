@@ -4,6 +4,107 @@ import { useJamStore } from "../lib/store";
 import { apiOrigin } from "../lib/config";
 import { PlayIcon, PauseIcon, SkipNextIcon, HeartIcon, SearchIcon, LogoutIcon, CrownIcon } from "../components/icons";
 
+// Jam search row: tap plays (host jumps everyone to it), slide
+// right adds to the queue without interrupting playback.
+function JamQueueRow({
+  t,
+  index = 0,
+  onTap,
+  onSlide,
+}: {
+  t: any;
+  index?: number;
+  onTap: (t: any) => void;
+  onSlide: (t: any) => void;
+}) {
+  const [offset, setOffset] = React.useState(0);
+  const [dragging, setDragging] = React.useState(false);
+  const startRef = React.useRef<{ x: number; y: number; disabled: boolean } | null>(null);
+  const swipedRef = React.useRef(false);
+
+  const handleDown = (e: React.PointerEvent) => {
+    startRef.current = { x: e.clientX, y: e.clientY, disabled: false };
+    swipedRef.current = false;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+  const handleMove = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    if (!s || s.disabled) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dy) > Math.abs(dx) + 8) {
+      s.disabled = true;
+      setDragging(false);
+      setOffset(0);
+      return;
+    }
+    if (dx > 0) {
+      setDragging(true);
+      setOffset(Math.min(dx, 120));
+    }
+  };
+  const handleEnd = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    startRef.current = null;
+    setDragging(false);
+    if (s && !s.disabled && e.clientX - s.x > 56) {
+      swipedRef.current = true;
+      onSlide(t);
+    }
+    setOffset(0);
+  };
+
+  return (
+    <div
+      className="relative overflow-hidden rounded-md anim-rise-in"
+      style={{ animationDelay: `${Math.min(index, 10) * 35}ms` }}
+    >
+      <div className="absolute inset-0 bg-brand text-white flex items-center pl-3 gap-1.5">
+        <span className="text-lg leading-none font-bold">+</span>
+        <span className="text-[13px] font-semibold">Queue</span>
+      </div>
+      <article
+        style={{
+          transform: `translateX(${offset}px)`,
+          backgroundColor: "rgb(var(--spotify-bg))",
+          touchAction: "pan-y",
+        }}
+        className={`relative flex items-center gap-3 px-2 py-2 cursor-pointer ${
+          dragging ? "" : "transition-transform duration-200"
+        }`}
+        onPointerDown={handleDown}
+        onPointerMove={handleMove}
+        onPointerUp={handleEnd}
+        onPointerCancel={handleEnd}
+        onClick={() => {
+          if (swipedRef.current) {
+            swipedRef.current = false;
+            return;
+          }
+          onTap(t);
+        }}
+      >
+        <img src={t.thumbnail} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="min-w-0 truncate text-sm text-ink-primary" title={t.title}>
+            {t.title}
+          </div>
+          <div className="min-w-0 truncate text-xs text-ink-secondary" title={t.artist}>
+            {t.artist}
+          </div>
+        </div>
+        <span className="text-xs text-ink-secondary tabular-nums shrink-0">
+          {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
+        </span>
+      </article>
+    </div>
+  );
+}
+
 export default function JamRoom() {
   const params = useParams<{ roomId: string }>();
   const nav = useNavigate();
@@ -189,6 +290,16 @@ export default function JamRoom() {
 
   const dur = audioDuration || (currentTrack?.durationSec ?? 0) * 1000;
   const progress = dur > 0 ? Math.min(100, (livePosMs / dur) * 100) : 0;
+
+  // Tap a search result: queue it and (as host) jump everyone to it.
+  // Slide right: queue only, playback uninterrupted.
+  const tapAddPlay = (t: any) => {
+    void addToQueue(t).catch((e) => alert(e.message));
+    if (myRole === "host") void jumpToTrack(t.id);
+  };
+  const slideAdd = (t: any) => {
+    void addToQueue(t).catch((e) => alert(e.message));
+  };
 
   return (
     <div className="pt-2">
@@ -380,25 +491,12 @@ export default function JamRoom() {
                 className="min-w-0"
               />
             </form>
+            <p className="text-[11px] text-ink-secondary px-2 pb-1">
+              Tap to play{myRole === "host" ? " for everyone" : ""}, slide right to add to queue.
+            </p>
             <div className="space-y-1 max-h-80 overflow-y-auto overflow-x-hidden min-w-0 w-full">
-              {searchResults.map((t) => (
-                <article
-                  key={t.id}
-                  className="flex items-center gap-3 px-2 py-2 rounded-md hover:bg-spotify-surface-2 group min-w-0 w-full"
-                >
-                  <img src={t.thumbnail} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="min-w-0 truncate text-sm" title={t.title}>{t.title}</div>
-                    <div className="min-w-0 truncate text-xs text-ink-secondary" title={t.artist}>{t.artist}</div>
-                  </div>
-                  <button
-                    className="btn-circle-sm !w-8 !h-8 opacity-0 group-hover:opacity-100 shrink-0"
-                    onClick={() => addToQueue(t).catch((e) => alert(e.message))}
-                    aria-label="Add"
-                  >
-                    +
-                  </button>
-                </article>
+              {searchResults.map((t, i) => (
+                <JamQueueRow key={t.id} t={t} index={i} onTap={tapAddPlay} onSlide={slideAdd} />
               ))}
             </div>
           </div>

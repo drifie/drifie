@@ -8,6 +8,7 @@ export function getSocket(): Socket {
     socket = io(apiOrigin(), {
       autoConnect: true,
       transports: ["websocket", "polling"],
+      timeout: 8000,
     });
   }
   return socket;
