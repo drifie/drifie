@@ -5,7 +5,12 @@ import type { Track } from "../lib/types";
 import { useNavigate } from "react-router-dom";
 import { getJioSaavnPlaylistSongs } from "../lib/jiosaavn";
 import { LOCAL_TRACKS } from "../lib/localTracks";
-import { SearchIcon, XIcon } from "../components/icons";
+import { SearchIcon, XIcon, DownloadIcon, CheckIcon } from "../components/icons";
+import {
+  downloadTrack,
+  downloadedTrack,
+  getDownload,
+} from "../lib/downloads";
 
 const ChartIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
@@ -97,6 +102,14 @@ export function SongRow({
 }) {
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [dlPct, setDlPct] = useState<number | null>(null);
+  const [isDl, setIsDl] = useState<boolean>(() => !!getDownload(t.id));
+  React.useEffect(() => {
+    const sync = () => setIsDl(!!getDownload(t.id));
+    sync();
+    window.addEventListener("drifie:downloads", sync);
+    return () => window.removeEventListener("drifie:downloads", sync);
+  }, [t.id]);
   const startRef = React.useRef<{ x: number; y: number; disabled: boolean; maxDx: number } | null>(null);
   const swipedRef = React.useRef(false);
 
@@ -167,7 +180,8 @@ export function SongRow({
             swipedRef.current = false;
             return;
           }
-          onPlay(t);
+          const meta = getDownload(t.id);
+          onPlay(meta ? downloadedTrack(meta) : t);
         }}
       >
         <div className="flex items-center gap-3 min-w-0">
@@ -188,9 +202,44 @@ export function SongRow({
             </div>
           </div>
         </div>
-        <span className="text-xs text-ink-secondary tabular-nums">
-          {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/60 dark:hover:bg-white/10 active:scale-90 transition shrink-0"
+            aria-label={
+              dlPct != null
+                ? `Downloading ${dlPct}%`
+                : isDl
+                  ? "Downloaded — available offline"
+                  : "Download song for offline"
+            }
+            title={isDl ? "Downloaded" : "Download"}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={async (e) => {
+              e.stopPropagation();
+              if (dlPct != null || isDl) return;
+              setDlPct(0);
+              try {
+                await downloadTrack(t, (pct) => setDlPct(pct));
+                setIsDl(true);
+              } catch {
+                /* failed — stay undownloaded */
+              } finally {
+                setDlPct(null);
+              }
+            }}
+          >
+            {dlPct != null ? (
+              <span className="text-[9px] font-black text-brand tabular-nums">{dlPct}%</span>
+            ) : isDl ? (
+              <CheckIcon className="text-brand text-base" />
+            ) : (
+              <DownloadIcon className="text-ink-secondary text-lg" />
+            )}
+          </button>
+          <span className="text-xs text-ink-secondary tabular-nums">
+            {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
+          </span>
+        </div>
       </article>
     </div>
   );

@@ -76,6 +76,14 @@ export const GroupIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3 0-9 1.5-9 4.5V21h18v-2.5c0-3-6-4.5-9-4.5Z" /></svg>
 );
 
+export const DownloadIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" /></svg>
+);
+
+export const CheckIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" /></svg>
+);
+
 export const TrashIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}><path d="M6 7h12v13H6V7Zm3.5-3h5l1 1.5h4V6H5v-.5h4l1-1.5Z" /></svg>
 );

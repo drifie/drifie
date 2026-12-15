@@ -2,7 +2,13 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { SongRow } from "./SearchPage";
-import { ChevronLeftIcon, HeartIcon } from "../components/icons";
+import { ChevronLeftIcon, HeartIcon, PlayIcon, TrashIcon } from "../components/icons";
+import {
+  downloadedTrack,
+  loadDownloads,
+  removeDownload,
+  type DownloadedMeta,
+} from "../lib/downloads";
 import { fileToAvatar, loadAvatar, saveAvatar } from "../lib/avatar";
 
 export default function ProfilePage() {
@@ -43,6 +49,13 @@ export default function ProfilePage() {
 
   const initial = (myName.trim().charAt(0) || "G").toUpperCase();
   const displayName = myName.trim() || "Guest";
+
+  const [downloads, setDownloads] = React.useState<DownloadedMeta[]>(() => loadDownloads());
+  React.useEffect(() => {
+    const sync = () => setDownloads(loadDownloads());
+    window.addEventListener("drifie:downloads", sync);
+    return () => window.removeEventListener("drifie:downloads", sync);
+  }, []);
 
   const saveName = async () => {
     const next = draftName.trim();
@@ -158,6 +171,56 @@ export default function ProfilePage() {
           </div>
         ))}
       </div>
+
+      {downloads.length > 0 && (
+        <section className="mt-8 max-w-2xl mx-auto w-full">
+          <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-3">
+            Downloaded
+            <span className="text-sm font-medium text-ink-secondary ml-2">
+              {downloads.length} songs offline
+            </span>
+          </h3>
+          <div>
+            {downloads.map((meta) => (
+              <div
+                key={meta.id}
+                className="flex items-center gap-3 px-2 py-2.5 border-b border-black/[0.08] dark:border-white/10"
+              >
+                <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
+                  <img
+                    src={meta.thumbnail}
+                    alt=""
+                    className="absolute inset-0 block h-full w-full object-cover"
+                  />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="truncate text-[15px] font-medium text-ink-primary" title={meta.title}>
+                    {meta.title}
+                  </div>
+                  <div className="truncate text-sm text-ink-secondary">
+                    {meta.artist} • {(meta.size / 1048576).toFixed(1)} MB • offline
+                  </div>
+                </div>
+                <button
+                  className="btn-circle-md shrink-0"
+                  aria-label={`Play ${meta.title} offline`}
+                  onClick={() => personalAdd(downloadedTrack(meta), true)}
+                >
+                  <PlayIcon className="text-base ml-0.5" />
+                </button>
+                <button
+                  className="btn-icon !p-2 !text-brand shrink-0"
+                  aria-label={`Delete download of ${meta.title}`}
+                  title="Delete download"
+                  onClick={() => void removeDownload(meta.id)}
+                >
+                  <TrashIcon className="text-lg" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {topSongs.length > 0 && (
         <section className="mt-8 max-w-2xl mx-auto w-full">

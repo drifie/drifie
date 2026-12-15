@@ -110,7 +110,7 @@ export default function AppShell() {
         <Sidebar />
         <main className="flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden">
           <TopBar title={title} />
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-[calc(theme(spacing.16)+1rem)] sm:pb-24">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(theme(spacing.16)+1rem)] sm:pb-24">
             <div key={pathname} className="max-w-7xl mx-auto w-full min-w-0 px-3 sm:px-6 pt-2 pb-6 sm:pb-8 anim-page-in">
               <Outlet />
             </div>

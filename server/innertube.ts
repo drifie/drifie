@@ -99,21 +99,29 @@ function locateCertBundle(): string | undefined {
 
 async function innerTube(path: string, body: Record<string, unknown>): Promise<any> {
   const url = `${INNER_TUBE_BASE}/${path}?key=${WEB_API_KEY}&prettyPrint=false`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({
-      ...body,
-      context: {
-        client: {
-          clientName: "WEB",
-          clientVersion: CLIENT_VERSION,
-          hl: "en",
-          gl: "US",
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        ...body,
+        context: {
+          client: {
+            clientName: "WEB",
+            clientVersion: CLIENT_VERSION,
+            hl: "en",
+            gl: "US",
+          },
         },
-      },
-    }),
-  });
+      }),
+    });
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) throw new Error(`InnerTube ${path} failed: ${res.status}`);
   return await res.json();
 }
@@ -152,7 +160,7 @@ function ytDlpGetUrlOnce(videoId: string, extractorArgs?: string): Promise<strin
     const timeout = setTimeout(() => {
       proc.kill("SIGKILL");
       reject(new Error(`yt-dlp timeout (${videoId})`));
-    }, 25_000);
+    }, 15_000);
     proc.on("close", (code) => {
       clearTimeout(timeout);
       const url = stdout.trim().split("\n").filter(Boolean).pop();
@@ -234,7 +242,7 @@ export async function searchTracks(query: string): Promise<Track[]> {
 // --------------------------------------------------------------------------
 // Stream resolution — InnerTube first, yt-dlp fallback.
 // --------------------------------------------------------------------------
-export async function resolveStream(videoId: string): Promise<{
+async function resolveStreamUncached(videoId: string): Promise<{
   audioUrl: string;
   expiresAt: number;
   track: Track;
@@ -294,6 +302,41 @@ export async function resolveStream(videoId: string): Promise<{
     expiresAt: Date.now() + 6 * 60 * 60 * 1000,
     track,
   };
+}
+
+// Resolve cache: stream URLs are expensive to resolve (InnerTube +
+// yt-dlp fallback can take tens of seconds) and every participant /
+// range request would otherwise redo it. Cache positive results
+// until shortly before their expiry and share in-flight resolves.
+const resolveCache = new Map<
+  string,
+  { audioUrl: string; expiresAt: number; track: Track }
+>();
+const resolveInflight = new Map<
+  string,
+  Promise<{ audioUrl: string; expiresAt: number; track: Track }>
+>();
+
+export async function resolveStream(
+  videoId: string,
+): Promise<{ audioUrl: string; expiresAt: number; track: Track }> {
+  const hit = resolveCache.get(videoId);
+  if (hit && hit.expiresAt > Date.now() + 120_000) return hit;
+  const pending = resolveInflight.get(videoId);
+  if (pending) return pending;
+  const promise = (async () => {
+    const r = await resolveStreamUncached(videoId);
+    if (resolveCache.size > 500) {
+      const oldest = resolveCache.keys().next().value;
+      if (oldest) resolveCache.delete(oldest);
+    }
+    resolveCache.set(videoId, r);
+    return r;
+  })().finally(() => {
+    resolveInflight.delete(videoId);
+  });
+  resolveInflight.set(videoId, promise);
+  return promise;
 }
 
 export interface LyricLine {

@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { apiOrigin } from "../lib/config";
 import { getJioSaavnArtist, searchJioSaavnArtists } from "../lib/jiosaavn";
 import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
+import { downloadTrack, getDownload } from "../lib/downloads";
+import { Share } from "@capacitor/share";
 import {
   PlayIcon,
   PauseIcon,
@@ -16,6 +18,8 @@ import {
   VolumeIcon,
   MuteIcon,
   QueueIcon,
+  DownloadIcon,
+  CheckIcon,
 } from "./icons";
 
 function fmt(ms: number) {
@@ -926,10 +930,9 @@ export default function NowPlayingBar() {
     });
   }, [lyricsData, track?.durationSec]);
 
-  // LRCLIB timestamps lag the trimmed JioSaavn/YouTube intros we
-  // actually play, so lines felt ~1-2s slow. A small lead keeps the
-  // preview and the active line in step with the vocals.
-  const lyricLiveMs = liveMs + 1500;
+  // Line timing follows the lyric timestamps exactly — no lead
+  // offset (a lead made lines change before they finished singing).
+  const lyricLiveMs = liveMs;
   const activeLyricIdx =
     lyricTimes.length > 0
       ? lyricTimes.reduce((acc, t, i) => (t >= 0 && lyricLiveMs >= t ? i : acc), -1)
@@ -1098,6 +1101,16 @@ export default function NowPlayingBar() {
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actuallyPlaying, track?.id, audioRef]);
+
+  // Download state for the current track (offline button).
+  const [dlDone, setDlDone] = React.useState(false);
+  const [dlPct, setDlPct] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    const sync = () => setDlDone(!!getDownload(track?.id ?? ""));
+    sync();
+    window.addEventListener("drifie:downloads", sync);
+    return () => window.removeEventListener("drifie:downloads", sync);
+  }, [track?.id]);
 
   // Keep the rAF-read ref in sync with the derived duration.
   React.useEffect(() => {
@@ -1440,7 +1453,7 @@ export default function NowPlayingBar() {
         track &&
         createPortal(
         <div
-          className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto"
+          className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto no-scrollbar"
           role="dialog"
           aria-label="Now Playing"
           onScroll={(e) => {
@@ -1749,9 +1762,35 @@ export default function NowPlayingBar() {
               </div>
 
               <div
-                className="max-w-[420px] mx-auto w-full mt-3 flex items-center justify-end"
+                className="max-w-[420px] mx-auto w-full mt-3 flex items-center justify-between"
                 onClick={(e) => e.stopPropagation()}
               >
+                <button
+                  className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:scale-95 transition"
+                  aria-label={dlPct != null ? `Downloading ${dlPct}%` : dlDone ? "Downloaded — available offline" : "Download song for offline"}
+                  title={dlDone ? "Downloaded" : "Download"}
+                  disabled={dlPct != null}
+                  onClick={async () => {
+                    if (!track || dlPct != null || dlDone) return;
+                    setDlPct(0);
+                    try {
+                      await downloadTrack(track, (pct) => setDlPct(pct));
+                      setDlDone(true);
+                    } catch {
+                      /* failed — stay undownloaded */
+                    } finally {
+                      setDlPct(null);
+                    }
+                  }}
+                >
+                  {dlPct != null ? (
+                    <span className="text-[10px] font-black text-brand tabular-nums">{dlPct}%</span>
+                  ) : dlDone ? (
+                    <CheckIcon className="text-brand text-xl" />
+                  ) : (
+                    <DownloadIcon className="text-xl" />
+                  )}
+                </button>
                 <button
                   className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:scale-95 transition"
                   aria-label="Open queue"
@@ -1880,7 +1919,7 @@ export default function NowPlayingBar() {
               {lyricsFull && (
                 <div
                   ref={lyricsScrollRef}
-                  className="fixed inset-0 z-20 bg-white/95 dark:bg-neutral-950/95 overflow-y-auto anim-fade-in"
+                  className="fixed inset-0 z-20 bg-white/95 dark:bg-neutral-950/95 overflow-y-auto no-scrollbar anim-fade-in"
                   onTouchStart={() => {
                     autoScrollPauseRef.current = Date.now() + 2500;
                   }}
@@ -1889,7 +1928,8 @@ export default function NowPlayingBar() {
                   }}
                 >
                   <div className="min-h-full flex flex-col max-w-[640px] mx-auto w-full">
-                    <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3">
+                    <div className="sticky top-3 z-10 px-4">
+                      <div className="flex items-center justify-between rounded-full bg-white/70 dark:bg-neutral-950/70 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-card px-2 py-2">
                       <button
                         className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition shrink-0"
                         onClick={() => setLyricsFull(false)}
@@ -1919,6 +1959,7 @@ export default function NowPlayingBar() {
                       >
                         <HeartIcon className="text-xl" />
                       </button>
+                      </div>
                     </div>
 
                     <div className="flex-1 px-5 sm:px-8 py-6 space-y-5 pb-32">
@@ -1960,12 +2001,12 @@ export default function NowPlayingBar() {
                                 ref={(el) => {
                                   lyricRefs.current[idx] = el;
                                 }}
-                                className={`leading-[1.3] font-extrabold text-[24px] [content-visibility:auto] [transition-property:color,opacity,transform] duration-500 ease-out ${
-                                  isActiveLine ? "scale-[1.06] origin-left" : ""
+                                className={`leading-[1.3] font-extrabold text-[24px] [content-visibility:auto] [transition-property:color,opacity,transform,filter] duration-500 ease-out ${
+                                  isActiveLine ? "scale-[1.06] origin-left lyric-active-glow" : ""
                                 } ${hostCanControl ? "cursor-pointer" : ""}`}
                                 onClick={() => {
                                   if (!hostCanControl || !hasTiming) return;
-                                  commitSeek(Math.max(0, lineStart - 1500));
+                                  commitSeek(lineStart);
                                   if (actuallyPaused) doPlay();
                                 }}
                               >
@@ -2045,20 +2086,31 @@ export default function NowPlayingBar() {
                           className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition"
                           aria-label="Share song"
                           onClick={async () => {
+                            const payload = {
+                              title: track.title,
+                              text: `${track.title} — ${track.artist}`,
+                              url: window.location.href,
+                            };
+                            const cancelled = (e: any) =>
+                              String(e?.message ?? e).toLowerCase().includes("cancel");
                             try {
-                              await navigator.share({
-                                title: track.title,
-                                text: `${track.title} — ${track.artist}`,
-                                url: window.location.href,
-                              });
+                              await Share.share(payload);
+                              return;
+                            } catch (e: any) {
+                              if (cancelled(e)) return;
+                            }
+                            try {
+                              await navigator.share(payload);
+                              return;
+                            } catch (e: any) {
+                              if (cancelled(e)) return;
+                            }
+                            try {
+                              await navigator.clipboard.writeText(
+                                `${track.title} — ${track.artist}`,
+                              );
                             } catch {
-                              try {
-                                await navigator.clipboard.writeText(
-                                  `${track.title} — ${track.artist}`,
-                                );
-                              } catch {
-                                /* ignore */
-                              }
+                              /* ignore */
                             }
                           }}
                         >
