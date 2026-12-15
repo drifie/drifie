@@ -10,7 +10,7 @@ export const LOCAL_TRACKS: Track[] = [
     title: "CHEEMA Y LEAK SONG",
     artist: "Cheema Y",
     durationSec: 90,
-    thumbnail: "/icon-512.png",
+    thumbnail: "/custom/cheema-y-leak-cover.jpg",
     streamUrl: "/custom/cheema-y-leak-song.mp3",
   },
 ];

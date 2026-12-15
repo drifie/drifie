@@ -137,3 +137,97 @@ export async function getJioSaavnSuggestions(
   );
   return data ? songsFrom(data) : [];
 }
+
+export interface SaavnArtist {
+  id: string;
+  name: string;
+  thumbnail: string;
+}
+
+export async function searchJioSaavnArtists(
+  query: string,
+  limit = 12,
+): Promise<SaavnArtist[]> {
+  const data = await fetchFirst(
+    `/api/search/artists?query=${encodeURIComponent(query)}&limit=${limit}`,
+  );
+  const results = data?.data?.results;
+  if (!Array.isArray(results)) return [];
+  return results
+    .filter((a: any) => a?.id)
+    .map((a: any) => ({
+      id: String(a.id),
+      name: String(a.name ?? "Unknown artist"),
+      thumbnail: pickImage(a.image),
+    }));
+}
+
+function fmtFollowers(n: any): string | undefined {
+  const num = Number(n);
+  if (!num || isNaN(num)) return undefined;
+  if (num >= 100000) return `${(num / 100000).toFixed(1).replace(/\.0$/, "")}L followers`;
+  if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, "")}K followers`;
+  return `${num} followers`;
+}
+
+export async function getJioSaavnArtist(
+  id: string,
+): Promise<{
+  name: string;
+  thumbnail: string;
+  followers?: string;
+  verified?: boolean;
+  bio?: string;
+} | null> {
+  const data = await fetchFirst(`/api/artists/${encodeURIComponent(id)}`);
+  const d = data?.data;
+  if (!d || !d.id) return null;
+  return {
+    name: String(d.name ?? "Unknown artist"),
+    thumbnail: pickImage(d.image),
+    followers: fmtFollowers(d.followerCount ?? d.fanCount),
+    verified: !!d.isVerified,
+    bio: typeof d.bio === "string" && d.bio.trim() ? d.bio.trim() : undefined,
+  };
+}
+
+export async function getJioSaavnArtistSongs(
+  id: string,
+  page = 0,
+  limit = 50,
+): Promise<Track[]> {
+  const data = await fetchFirst(
+    `/api/artists/${encodeURIComponent(id)}/songs?page=${page}&limit=${limit}`,
+  );
+  return data ? songsFrom(data) : [];
+}
+
+export interface SaavnAlbum {
+  id: string;
+  name: string;
+  thumbnail: string;
+  year?: string;
+  songCount?: string;
+}
+
+export async function getJioSaavnArtistAlbums(id: string): Promise<SaavnAlbum[]> {
+  const data = await fetchFirst(
+    `/api/artists/${encodeURIComponent(id)}/albums?limit=50&page=0`,
+  );
+  const albums = data?.data?.albums;
+  if (!Array.isArray(albums)) return [];
+  return albums
+    .filter((a: any) => a?.id)
+    .map((a: any) => ({
+      id: String(a.id),
+      name: String(a.name ?? a.title ?? "Album"),
+      thumbnail: pickImage(a.image),
+      year: a.year != null ? String(a.year) : undefined,
+      songCount: a.songCount != null ? String(a.songCount) : undefined,
+    }));
+}
+
+export async function getJioSaavnAlbumSongs(id: string): Promise<Track[]> {
+  const data = await fetchFirst(`/api/albums?id=${encodeURIComponent(id)}`);
+  return data ? songsFrom(data) : [];
+}

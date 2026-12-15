@@ -7,8 +7,10 @@ export function getSocket(): Socket {
   if (!socket) {
     socket = io(apiOrigin(), {
       autoConnect: true,
-      transports: ["websocket", "polling"],
-      timeout: 8000,
+      // Polling first: HTTP handshake sails through WebView mixed-
+      // content rules, then upgrades to websocket when available.
+      transports: ["polling", "websocket"],
+      timeout: 12000,
     });
   }
   return socket;

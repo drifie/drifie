@@ -296,6 +296,90 @@ export async function resolveStream(videoId: string): Promise<{
   };
 }
 
+export interface LyricLine {
+  timeMs: number | null;
+  text: string;
+}
+
+// Lyrics via LRCLIB (free, no API key): exact-match lookup with a few
+// title/artist variants because YouTube titles carry clutter like
+// "(Official Audio)" and trailing artist suffixes.
+export async function getLyrics(
+  artist: string,
+  title: string,
+  durationSec?: number,
+): Promise<{ synced: boolean; lines: LyricLine[] } | null> {
+  const firstSegment = (s: string) => s.split("|")[0].trim();
+  const stripBrackets = (s: string) =>
+    s
+      .split("|")[0]
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const cleanTitle = stripBrackets(title);
+  const firstArtist = (artist || "").split(",")[0].trim();
+  const candidates: Array<{ artist_name: string; track_name: string }> = [];
+  const seen = new Set<string>();
+  const add = (a: string, t: string) => {
+    const key = `${a.toLowerCase()}|${t.toLowerCase()}`;
+    if (a && t && !seen.has(key)) {
+      seen.add(key);
+      candidates.push({ artist_name: a, track_name: t });
+    }
+  };
+  add(firstArtist, cleanTitle);
+  add(artist, cleanTitle);
+  add(firstArtist, firstSegment(title));
+  add(artist, firstSegment(title));
+  if (cleanTitle.includes(" - ")) add(firstArtist, cleanTitle.split(" - ")[0].trim());
+
+  // Pass 1 without duration (LRCLIB exact-matches duration when it
+  // is sent, which breaks most lookups); pass 2 with duration only
+  // as a disambiguation fallback.
+  for (const withDuration of [false, true]) {
+    if (withDuration && !(durationSec && durationSec > 0)) continue;
+    for (const c of candidates) {
+      try {
+        const params = new URLSearchParams({
+          artist_name: c.artist_name,
+          track_name: c.track_name,
+        });
+        if (withDuration) params.set("duration", String(Math.round(durationSec!)));
+        const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
+          headers: { "User-Agent": "drifie/0.1 (music player)" },
+        });
+        if (!res.ok) continue;
+        const data: any = await res.json();
+        const syncedRaw = typeof data?.syncedLyrics === "string" ? data.syncedLyrics.trim() : "";
+        if (syncedRaw) {
+          const lines: LyricLine[] = [];
+          for (const rawLine of syncedRaw.split("\n")) {
+            const m = rawLine.match(/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/);
+            if (!m) continue;
+            const ms = Math.round(parseFloat(`0.${m[3] ?? "0"}`) * 1000);
+            const timeMs = (Number(m[1]) * 60 + Number(m[2])) * 1000 + ms;
+            const text = m[4].trim();
+            if (text) lines.push({ timeMs, text });
+          }
+          if (lines.length > 0) return { synced: true, lines };
+        }
+        const plainRaw = typeof data?.plainLyrics === "string" ? data.plainLyrics.trim() : "";
+        if (plainRaw) {
+          const lines = plainRaw
+            .split("\n")
+            .map((text: string) => text.trim())
+            .filter(Boolean)
+            .map((text: string) => ({ timeMs: null, text }));
+          if (lines.length > 0) return { synced: false, lines };
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+  return null;
+}
+
 // --------------------------------------------------------------------------
 // Helpers
 // --------------------------------------------------------------------------

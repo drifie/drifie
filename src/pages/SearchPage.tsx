@@ -2,6 +2,7 @@ import React from "react";
 import { useState } from "react";
 import { useJamStore } from "../lib/store";
 import type { Track } from "../lib/types";
+import { useNavigate } from "react-router-dom";
 import { getJioSaavnPlaylistSongs } from "../lib/jiosaavn";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 import { SearchIcon, XIcon } from "../components/icons";
@@ -83,7 +84,7 @@ function TrackCards({
 // Dragging right reveals a red "+ Add to queue" underlay; releasing
 // past the threshold adds the track and springs the row back.
 // A plain tap on the row still plays the song.
-function SongRow({
+export function SongRow({
   t,
   index = 0,
   onPlay,
@@ -194,8 +195,9 @@ function SongRow({
 }
 
 export default function SearchPage() {
-  const { search, searchResults, searchPlaylists, personalAdd, personalPlayList, history, searchedTerms } =
+  const { search, searchResults, searchPlaylists, searchArtists, personalAdd, personalPlayList, history, searchedTerms } =
     useJamStore();
+  const nav = useNavigate();
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
@@ -337,6 +339,30 @@ export default function SearchPage() {
         </>
       ) : (
         <section>
+          {searchArtists.length > 0 && (
+            <div className="mb-6">
+              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Artists</h3>
+              <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+                {searchArtists.map((a, i) => (
+                  <button
+                    key={a.id}
+                    onClick={() => nav(`/artist/${a.id}`)}
+                    style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
+                    className="w-28 shrink-0 flex flex-col items-center text-center active:scale-95 transition anim-rise-in"
+                  >
+                    <img
+                      src={a.thumbnail}
+                      alt=""
+                      className="w-24 h-24 rounded-full object-cover shadow-card ring-1 ring-black/10 dark:ring-white/10"
+                      loading="lazy"
+                    />
+                    <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate w-full">{a.name}</span>
+                    <span className="block text-xs text-ink-secondary">Artist</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {searchPlaylists.length > 0 && (
             <div className="mb-6">
               <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Playlists</h3>

@@ -1,6 +1,7 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { useJamStore } from "../lib/store";
+import { apiOrigin } from "../lib/config";
 import {
   PlayIcon,
   PauseIcon,
@@ -49,8 +50,7 @@ export default function NowPlayingBar() {
   const pause = useJamStore((s) => s.pause);
   const next = useJamStore((s) => s.next);
   const seek = useJamStore((s) => s.seek);
-  const jumpToTrack = useJamStore((s) => s.jumpToTrack);
-  const personalJump = useJamStore((s) => s.personalJump);
+  const recordPlay = useJamStore((s) => s.recordPlay);
   const removeFromQueue = useJamStore((s) => s.removeFromQueue);
 
   const audioRef = useJamStore((s) => s.audioRef);
@@ -71,7 +71,17 @@ export default function NowPlayingBar() {
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [sheetClosing, setSheetClosing] = React.useState(false);
+  const [lyricsData, setLyricsData] = React.useState<{
+    synced: boolean;
+    lines: { timeMs: number | null; text: string }[];
+  } | null>(null);
+  const [lyricsLoading, setLyricsLoading] = React.useState(false);
+  const lyricsCacheRef = React.useRef(
+    new Map<string, { synced: boolean; lines: { timeMs: number | null; text: string }[] }>(),
+  );
+  const sheetClosingRef = React.useRef(false);
   const openSheet = () => {
+    sheetClosingRef.current = false;
     setSheetClosing(false);
     setSheetOpen(true);
     try {
@@ -83,11 +93,13 @@ export default function NowPlayingBar() {
     }
   };
   const closeSheet = (popHistory = true) => {
-    if (!sheetOpen || sheetClosing) return;
+    if (!sheetOpen || sheetClosingRef.current) return;
+    sheetClosingRef.current = true;
     setSheetClosing(true);
     window.setTimeout(() => {
       setSheetOpen(false);
       setSheetClosing(false);
+      sheetClosingRef.current = false;
       if (popHistory) {
         try {
           window.history.back();
@@ -105,10 +117,13 @@ export default function NowPlayingBar() {
   const lastEndedTrackIdRef = React.useRef<string | null>(null);
 
   // ---- What we're showing -----------------------------------------------
-  const inJam = !!room;
   const personalTrack = personalIdx >= 0 ? personalQueue[personalIdx] : null;
   const jamTrack = room ? room.queue.find((t) => t.id === room.currentTrackId) ?? null : null;
-  const track = inJam ? jamTrack : personalTrack;
+  // Show/control the jam track only while the room actually has one.
+  // An idle jam room must not hide personal playback (audibly playing
+  // while the bar wrongly said "Pick a song to start playing").
+  const inJam = !!room && !!jamTrack;
+  const track = jamTrack ?? personalTrack;
   const isHost = myRole === "host";
 
   // Extrapolated position between server snapshots (room mode) — copy of
@@ -185,7 +200,7 @@ export default function NowPlayingBar() {
 
   // Personal-mode animation loop (mirrors the room-mode loop above).
   React.useEffect(() => {
-    if (room) return; // only when in personal mode
+    if (room?.currentTrackId) return; // only when no jam track is driving
     let rafId = 0;
     let lastLabelMs = 0;
     const tick = () => {
@@ -337,9 +352,72 @@ export default function NowPlayingBar() {
   }, [sheetOpen, queueOpen]);
 
   // Clear any stale playback error when the track changes.
+  const countedRef = React.useRef<string | null>(null);
+  const lyricRefs = React.useRef<(HTMLParagraphElement | null)[]>([]);
   React.useEffect(() => {
     setAudioError(null);
+    countedRef.current = null;
   }, [track?.id]);
+
+  // Count a listen only once it has actually played for a while
+  // (30s, or half the track if shorter) — queue adds and quick
+  // taps/restarts must not inflate Most Listened / Recently Played.
+  React.useEffect(() => {
+    if (!track || !actuallyPlaying) return;
+    const half = (track.durationSec || 0) * 500;
+    const needed = half > 0 ? Math.min(30000, half) : 30000;
+    if (liveMs >= needed && countedRef.current !== track.id) {
+      countedRef.current = track.id;
+      recordPlay(track);
+    }
+  }, [liveMs, actuallyPlaying, track, recordPlay]);
+
+  // Synced lyrics for the expanded player (LRCLIB via our backend).
+  React.useEffect(() => {
+    if (!sheetOpen || !track) return;
+    const key = track.id;
+    const cached = lyricsCacheRef.current.get(key);
+    if (cached) {
+      setLyricsData(cached);
+      return;
+    }
+    let cancelled = false;
+    setLyricsLoading(true);
+    setLyricsData(null);
+    void (async () => {
+      try {
+        const params = new URLSearchParams({ artist: track.artist, title: track.title });
+        if (track.durationSec) params.set("duration", String(track.durationSec));
+        const res = await fetch(`${apiOrigin()}/api/lyrics?${params.toString()}`);
+        const data = res.ok ? await res.json() : { synced: false, lines: [] };
+        const normalized = {
+          synced: !!data?.synced,
+          lines: Array.isArray(data?.lines) ? data.lines : [],
+        };
+        lyricsCacheRef.current.set(key, normalized);
+        if (!cancelled) setLyricsData(normalized);
+      } catch {
+        if (!cancelled) setLyricsData({ synced: false, lines: [] });
+      } finally {
+        if (!cancelled) setLyricsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetOpen, track?.id]);
+
+  const activeLyricIdx = lyricsData?.synced
+    ? lyricsData.lines.reduce(
+        (acc, l, i) => (l.timeMs != null && liveMs >= l.timeMs ? i : acc),
+        -1,
+      )
+    : -1;
+  React.useEffect(() => {
+    if (sheetOpen && activeLyricIdx >= 0) {
+      lyricRefs.current[activeLyricIdx]?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [activeLyricIdx, sheetOpen]);
 
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {
@@ -687,7 +765,7 @@ export default function NowPlayingBar() {
                             </div>
                           </div>
                           {isCurrent && <span className="text-brand text-xs">▶</span>}
-                          {!inJam && (
+                          {!inJam && !isCurrent && (
                             <button
                               className="text-ink-secondary hover:text-ink-primary text-xs"
                               onClick={() => personalRemove(i)}
@@ -758,9 +836,10 @@ export default function NowPlayingBar() {
           />
           <div className="relative min-h-full flex items-start sm:items-center justify-center p-3 sm:p-6">
             <div
-              className={`glass-strong w-full max-w-2xl rounded-[32px] p-5 sm:p-8 my-auto text-ink-primary ${
+              className={`glass-strong w-full max-w-2xl rounded-[32px] p-5 sm:p-8 my-auto text-ink-primary cursor-pointer ${
                 sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
               }`}
+              onClick={() => closeSheet()}
             >
               <div className="flex items-center justify-between mb-5">
                 <span className="w-16" />
@@ -769,7 +848,10 @@ export default function NowPlayingBar() {
                 </span>
                 <button
                   className="glass-chip w-16 h-9 rounded-full text-sm font-semibold shrink-0 active:scale-95 transition"
-                  onClick={() => closeSheet()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeSheet();
+                  }}
                 >
                   Done
                 </button>
@@ -795,13 +877,16 @@ export default function NowPlayingBar() {
                   className={`btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
                   aria-label={liked.some((t) => t.id === track.id) ? "Remove from Liked Songs" : "Save to Liked Songs"}
                   aria-pressed={liked.some((t) => t.id === track.id)}
-                  onClick={() => toggleLike(track)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleLike(track);
+                  }}
                 >
                   <HeartIcon className="text-xl" />
                 </button>
               </div>
 
-              <div className="max-w-[420px] mx-auto w-full mt-4">
+              <div className="max-w-[420px] mx-auto w-full mt-4" onClick={(e) => e.stopPropagation()}>
                 <input
                   ref={sheetSeekRef}
                   type="range"
@@ -842,7 +927,10 @@ export default function NowPlayingBar() {
                 {audioError && <div className="text-xs text-brand text-center mt-1">{audioError}</div>}
               </div>
 
-              <div className="flex items-center justify-center gap-5 sm:gap-7 mt-4 text-ink-secondary">
+              <div
+                className="flex items-center justify-center gap-5 sm:gap-7 mt-4 text-ink-secondary"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button
                   className={`btn-icon !p-2 relative ${shuffle && !inJam ? "!text-brand" : "hover:text-ink-primary"} disabled:opacity-40`}
                   aria-label="Shuffle"
@@ -897,66 +985,77 @@ export default function NowPlayingBar() {
                 </button>
               </div>
 
-              <div className="mt-6">
-                <h4 className="text-[11px] uppercase tracking-[0.18em] font-bold text-ink-secondary mb-2">
-                  {inJam ? "Jam Queue" : "Up Next"}
-                </h4>
-                <ol className="max-h-64 overflow-y-auto pr-1">
-                  {(inJam ? (room?.queue ?? []) : personalQueue).map((t, i) => {
-                    const isCurrent = inJam ? t.id === room?.currentTrackId : i === personalIdx;
-                    return (
-                      <li key={`${t.id}-${i}`}>
-                        <button
-                          className={`w-full flex items-center gap-3 px-2 py-2 rounded-[14px] text-left active:bg-black/[0.04] dark:active:bg-white/5 ${
-                            isCurrent ? "bg-brand/10" : ""
-                          }`}
-                          onClick={() => {
-                            if (!inJam) personalJump(i);
-                            else if (isHost) jumpToTrack(t.id);
+              {(
+                <div
+                  className="mt-5 max-h-64 overflow-y-auto rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-4 space-y-2 anim-fade-in"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {lyricsLoading ? (
+                    <p className="text-sm text-ink-secondary">Loading lyrics…</p>
+                  ) : !lyricsData || lyricsData.lines.length === 0 ? (
+                    <p className="text-sm text-ink-secondary">Lyrics not available for this song.</p>
+                  ) : (
+                    lyricsData.lines.map((line, idx) => {
+                      const words = line.text.split(/\s+/).filter(Boolean);
+                      const lineStart = line.timeMs ?? 0;
+                      const nextLine = lyricsData.lines[idx + 1];
+                      const nextTime =
+                        nextLine?.timeMs ??
+                        (track.durationSec ? track.durationSec * 1000 : lineStart + 5000);
+                      const spanMs = Math.max(0, nextTime - lineStart);
+                      const totalChars =
+                        words.reduce((a, w) => a + w.length + 1, 0) || 1;
+                      let acc = 0;
+                      const starts = words.map((w) => {
+                        const s = lineStart + (spanMs * acc) / totalChars;
+                        acc += w.length + 1;
+                        return s;
+                      });
+                      const isActiveLine = idx === activeLyricIdx;
+                      return (
+                        <p
+                          key={idx}
+                          ref={(el) => {
+                            lyricRefs.current[idx] = el;
                           }}
+                          className="leading-snug"
                         >
-                          <img
-                            src={t.thumbnail}
-                            alt=""
-                            className="w-10 h-10 rounded-[7px] object-cover ring-1 ring-black/5 dark:ring-white/10 shrink-0"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className={`block truncate text-sm ${isCurrent ? "text-brand font-semibold" : "text-ink-primary"}`}>
-                              {t.title}
-                            </span>
-                            <span className="block truncate text-xs text-ink-secondary">{t.artist}</span>
-                          </span>
-                          {isCurrent &&
-                            (actuallyPlaying ? (
-                              <span className="eq text-brand shrink-0" aria-hidden="true">
-                                <span />
-                                <span />
-                                <span />
+                          {words.map((w, wi) => {
+                            const isCurrentWord =
+                              lyricsData.synced &&
+                              liveMs >= starts[wi] &&
+                              (wi === words.length - 1
+                                ? liveMs < nextTime
+                                : liveMs < starts[wi + 1]);
+                            const sung =
+                              lyricsData.synced && line.timeMs != null && liveMs >= starts[wi];
+                            return (
+                              <span
+                                key={wi}
+                                className={
+                                  isCurrentWord
+                                    ? "text-brand font-bold text-[17px]"
+                                    : sung
+                                      ? "text-ink-primary font-semibold text-[15px]"
+                                      : isActiveLine
+                                        ? "text-ink-primary/60 text-[15px]"
+                                        : lyricsData.synced
+                                          ? "text-ink-primary/45 text-[15px]"
+                                          : "text-ink-primary/70 text-[15px]"
+                                }
+                              >
+                                {w}
+                                {wi < words.length - 1 ? " " : ""}
                               </span>
-                            ) : (
-                              <span className="text-brand text-xs shrink-0">▶</span>
-                            ))}
-                          {!isCurrent && (!inJam || isHost) && (
-                            <span
-                              role="button"
-                              aria-label={`Remove ${t.title} from queue`}
-                              title="Remove from queue"
-                              className="shrink-0 px-2 py-1 text-ink-secondary hover:text-brand text-sm leading-none"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (!inJam) personalRemove(i);
-                                else removeFromQueue(t.id);
-                              }}
-                            >
-                              ✕
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                    })}
-                </ol>
-              </div>
+                            );
+                          })}
+                        </p>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
             </div>
           </div>
         </div>,

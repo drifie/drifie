@@ -13,6 +13,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/search": "Search",
   "/library": "Your Queue",
   "/jam": "Jam",
+  "/artist": "Artist",
 };
 
 export default function AppShell() {

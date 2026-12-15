@@ -7,6 +7,7 @@ import JamLobby from "./pages/JamLobby";
 import JamRoom from "./pages/JamRoom";
 import LikedSongs from "./pages/LikedSongs";
 import SearchPage from "./pages/SearchPage";
+import ArtistPage from "./pages/ArtistPage";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
@@ -18,6 +19,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/search" element={<SearchPage />} />
           <Route path="/library" element={<Home />} />
           <Route path="/liked" element={<LikedSongs />} />
+          <Route path="/artist/:id" element={<ArtistPage />} />
           <Route path="/jam" element={<JamLobby />} />
           <Route path="/jam/:roomId" element={<JamRoom />} />
           <Route path="*" element={<Navigate to="/" replace />} />

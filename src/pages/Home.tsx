@@ -210,7 +210,7 @@ export default function Home() {
 
   // Initial browse.
   React.useEffect(() => {
-    search("Pink Floyd greatest hits", { record: false });
+    search("Top songs 2026", { record: false });
   }, [search]);
 
   // Debounced auto-search as the user types.

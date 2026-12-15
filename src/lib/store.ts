@@ -5,8 +5,10 @@ import { apiOrigin } from "./config";
 import {
   searchJioSaavn,
   searchJioSaavnPlaylists,
+  searchJioSaavnArtists,
   getJioSaavnSuggestions,
   type SaavnPlaylist,
+  type SaavnArtist,
 } from "./jiosaavn";
 
 interface JamState {
@@ -73,6 +75,7 @@ interface JamState {
   // ---- Search --------------------------------------------------------
   searchResults: Track[];
   searchPlaylists: SaavnPlaylist[];
+  searchArtists: SaavnArtist[];
   setSearchResults: (tracks: Track[]) => void;
   search: (q: string, opts?: { record?: boolean }) => Promise<void>;
   searchedTerms: { query: string; count: number; lastAt: number }[];
@@ -125,7 +128,12 @@ function loadSearched(): JamState["searchedTerms"] {
     const raw = localStorage.getItem("jamify:searches");
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
-      ? parsed.filter((s: any) => s?.query && typeof s.count === "number")
+      ? parsed.filter(
+          (s: any) =>
+            s?.query &&
+            typeof s.count === "number" &&
+            String(s.query).trim().toLowerCase() !== "pink floyd greatest hits",
+        )
       : [];
   } catch {
     return [];
@@ -162,6 +170,14 @@ export const useJamStore = create<JamState>((set, get) => {
   });
 
   socket.on("room_closed", ({ reason }: { reason: string }) => {
+    // Stop the audible element too, otherwise a song keeps playing
+    // with an empty queue and the bar shows nothing was picked.
+    const ar = get().audioRef;
+    if (ar) {
+      ar.pause();
+      ar.removeAttribute("src");
+      ar.load();
+    }
     set({
       room: null,
       audioUrl: null,
@@ -206,6 +222,7 @@ export const useJamStore = create<JamState>((set, get) => {
 
     searchResults: [],
     searchPlaylists: [],
+    searchArtists: [],
     searchedTerms: loadSearched(),
 
     bindAudio: (el) => set({ audioRef: el }),
@@ -216,7 +233,6 @@ export const useJamStore = create<JamState>((set, get) => {
     personalAdd(track, playNow) {
       const q = [...get().personalQueue, track];
       if (playNow || get().personalIdx === -1) {
-        get().recordPlay(track);
         const { audioRef } = get();
         set({
           personalQueue: q,
@@ -291,7 +307,7 @@ export const useJamStore = create<JamState>((set, get) => {
                 personalPlaying: true,
                 playIntent: true,
               });
-              get().recordPlay(fresh[0]);
+
               const ar = get().audioRef;
               if (ar) ar.play().catch(() => {});
               get()._syncPersonal();
@@ -308,7 +324,7 @@ export const useJamStore = create<JamState>((set, get) => {
         }
       }
       set({ personalIdx: nextIdx, personalPositionMs: 0, personalPlaying: true, playIntent: true });
-      get().recordPlay(personalQueue[nextIdx]);
+
       if (audioRef) audioRef.play().catch(() => {});
       get()._syncPersonal();
     },
@@ -334,13 +350,22 @@ export const useJamStore = create<JamState>((set, get) => {
       get()._syncPersonal();
     },
     personalClear() {
-      const { audioRef } = get();
-      set({ personalQueue: [], personalIdx: -1, personalPlaying: false, personalPositionMs: 0, playIntent: false });
-      if (audioRef) {
-        audioRef.pause();
-        audioRef.removeAttribute("src");
-        audioRef.load();
+      const s = get();
+      const current =
+        s.personalIdx >= 0 ? s.personalQueue[s.personalIdx] : undefined;
+      if (!current) {
+        const { audioRef } = s;
+        set({ personalQueue: [], personalIdx: -1, personalPlaying: false, personalPositionMs: 0, playIntent: false });
+        if (audioRef) {
+          audioRef.pause();
+          audioRef.removeAttribute("src");
+          audioRef.load();
+        }
+        return;
       }
+      // Clear only the upcoming queue: the currently playing song
+      // keeps playing untouched (same src/position, no restart).
+      set({ personalQueue: [current], personalIdx: 0 });
     },
 
     acknowledgePlayIntent: () => set({ playIntent: false }),
@@ -355,7 +380,7 @@ export const useJamStore = create<JamState>((set, get) => {
         personalPositionMs: 0,
         playIntent: true,
       });
-      get().recordPlay(tracks[0]);
+
       if (audioRef) audioRef.play().catch(() => {});
       get()._syncPersonal();
     },
@@ -368,7 +393,7 @@ export const useJamStore = create<JamState>((set, get) => {
         personalPlaying: true,
         playIntent: true,
       });
-      get().recordPlay(personalQueue[idx]);
+
       if (audioRef) audioRef.play().catch(() => {});
       get()._syncPersonal();
     },
@@ -425,7 +450,7 @@ export const useJamStore = create<JamState>((set, get) => {
                 "Server tak nahi pahuncha. PC server on hai aur phone usi WiFi par hai, check karke dobara try karo.",
               ),
             ),
-          8000,
+          12000,
         );
         sock.emit("create_room", { name }, (resp: any) => {
           clearTimeout(timer);
@@ -465,7 +490,7 @@ export const useJamStore = create<JamState>((set, get) => {
                 "Server tak nahi pahuncha. PC server on hai aur phone usi WiFi par hai, check karke dobara try karo.",
               ),
             ),
-          8000,
+          12000,
         );
         sock.emit(
           "join_room",
@@ -541,7 +566,7 @@ export const useJamStore = create<JamState>((set, get) => {
     setSearchResults: (tracks) => set({ searchResults: tracks }),
     async search(q, opts) {
       const term = String(q ?? "").trim();
-      if (term && opts?.record !== false) {
+      if (term && opts?.record !== false && term.toLowerCase() !== "pink floyd greatest hits") {
         const key = term.toLowerCase();
         const list = [...get().searchedTerms];
         const i = list.findIndex((s) => s.query.toLowerCase() === key);
@@ -565,12 +590,13 @@ export const useJamStore = create<JamState>((set, get) => {
         // personal listening (works with our server off / in the APK
         // on any network). Falls through to the backend YouTube
         // search below when both mirrors are unreachable.
-        const [songs, playlists] = await Promise.all([
+        const [songs, playlists, artists] = await Promise.all([
           searchJioSaavn(q, 25),
           searchJioSaavnPlaylists(q, 12),
+          searchJioSaavnArtists(q, 12),
         ]);
-        if (songs.length > 0 || playlists.length > 0) {
-          set({ searchResults: songs, searchPlaylists: playlists });
+        if (songs.length > 0 || playlists.length > 0 || artists.length > 0) {
+          set({ searchResults: songs, searchPlaylists: playlists, searchArtists: artists });
           return;
         }
       } catch {
@@ -584,14 +610,14 @@ export const useJamStore = create<JamState>((set, get) => {
             signal: ctrl.signal,
           });
           const data = await res.json();
-          set({ searchResults: data.tracks ?? [], searchPlaylists: [] });
+          set({ searchResults: data.tracks ?? [], searchPlaylists: [], searchArtists: [] });
         } finally {
           clearTimeout(timer);
         }
       } catch {
         // Server unreachable (PC off / not on same WiFi): fail soft to an
         // empty result instead of leaving the spinner hanging forever.
-        set({ searchResults: [], searchPlaylists: [] });
+        set({ searchResults: [], searchPlaylists: [], searchArtists: [] });
       }
     },
 

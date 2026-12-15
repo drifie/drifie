@@ -9,7 +9,7 @@ import cors from "cors";
 import http from "node:http";
 import { Readable } from "node:stream";
 import { Server, type Socket } from "socket.io";
-import { searchTracks, resolveStream, YT_DLP_BIN, YT_DLP_BIN_NAME, selfInstallPath, ytDlpStatus } from "./innertube.js";
+import { searchTracks, resolveStream, getLyrics, YT_DLP_BIN, YT_DLP_BIN_NAME, selfInstallPath, ytDlpStatus } from "./innertube.js";
 import { createRoom, getRoom, isHostRecoverable, snapshotRoom, type Room } from "./rooms.js";
 import { ensureCookies, getCookiesState } from "./cookies.js";
 
@@ -79,6 +79,22 @@ app.get("/api/stream/:videoId", async (req, res) => {
     res.json({ audioUrl, expiresAt, track });
   } catch (err: any) {
     res.status(500).json({ error: err?.message ?? "resolve failed" });
+  }
+});
+
+app.get("/api/lyrics", async (req, res) => {
+  try {
+    const artist = String(req.query.artist ?? "");
+    const title = String(req.query.title ?? "");
+    const duration = Number(req.query.duration ?? 0) || undefined;
+    if (!title.trim()) {
+      res.status(400).json({ error: "title required" });
+      return;
+    }
+    const result = await getLyrics(artist, title, duration);
+    res.json(result ?? { synced: false, lines: [] });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message ?? "lyrics failed" });
   }
 });
 
