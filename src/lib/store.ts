@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { RoomSnapshot, Track } from "./types";
 import { getSocket } from "./socket";
 import { apiOrigin } from "./config";
+import { searchJioSaavn } from "./jiosaavn";
 
 interface JamState {
   // ---- Identity / room -----------------------------------------------
@@ -434,9 +435,36 @@ export const useJamStore = create<JamState>((set, get) => {
     // ------------------------------------------------------------------
     setSearchResults: (tracks) => set({ searchResults: tracks }),
     async search(q) {
-      const res = await fetch(`${apiOrigin()}/api/search?q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      set({ searchResults: data.tracks ?? [] });
+      try {
+        // JioSaavn first: direct public API, no backend needed for
+        // personal listening (works with our server off / in the APK
+        // on any network). Falls through to the backend YouTube
+        // search below when both mirrors are unreachable.
+        const songs = await searchJioSaavn(q, 25);
+        if (songs.length > 0) {
+          set({ searchResults: songs });
+          return;
+        }
+      } catch {
+        /* fall through to backend search */
+      }
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15000);
+        try {
+          const res = await fetch(`${apiOrigin()}/api/search?q=${encodeURIComponent(q)}`, {
+            signal: ctrl.signal,
+          });
+          const data = await res.json();
+          set({ searchResults: data.tracks ?? [] });
+        } finally {
+          clearTimeout(timer);
+        }
+      } catch {
+        // Server unreachable (PC off / not on same WiFi): fail soft to an
+        // empty result instead of leaving the spinner hanging forever.
+        set({ searchResults: [] });
+      }
     },
 
     async addToQueue(track) {
@@ -490,7 +518,16 @@ async _syncAudio(room) {
       let url = audioUrl;
       let expiresAt = audioUrlExpiresAt;
       let needSrcUpdate = false;
-      if (audioUrlTrackId !== wantTrackId || !audioUrl || (expiresAt ?? 0) < Date.now() + 30_000) {
+      const jamTrack = room.queue.find((t) => t.id === wantTrackId) ?? null;
+      const srcExpired = (expiresAt ?? 0) < Date.now() + 30_000;
+      if (jamTrack?.streamUrl && (audioUrlTrackId !== wantTrackId || srcExpired || !url)) {
+        // JioSaavn track queued in the room: its CDN stream URL
+        // travelled with the track object, play it directly.
+        url = jamTrack.streamUrl;
+        expiresAt = Date.now() + 4 * 60 * 60 * 1000;
+        set({ audioUrl: url, audioUrlExpiresAt: expiresAt, audioUrlTrackId: wantTrackId });
+        needSrcUpdate = true;
+      } else if (audioUrlTrackId !== wantTrackId || !audioUrl || srcExpired) {
         try {
           const r = await resolveAudioUrl(wantTrackId);
           url = r.url;
@@ -586,7 +623,16 @@ async _syncAudio(room) {
 
       let { audioUrl, audioUrlExpiresAt, audioUrlTrackId } = get();
       let needSrcUpdate = false;
-      if (audioUrlTrackId !== track.id || !audioUrl || (audioUrlExpiresAt ?? 0) < Date.now() + 30_000) {
+      const srcExpired = (audioUrlExpiresAt ?? 0) < Date.now() + 30_000;
+      if (track.streamUrl && (audioUrlTrackId !== track.id || srcExpired || !audioUrl)) {
+        // JioSaavn track: CDN stream URL travels with the track, so
+        // playback never calls the backend resolver (server can be off).
+        audioUrl = track.streamUrl;
+        audioUrlExpiresAt = Date.now() + 4 * 60 * 60 * 1000;
+        audioUrlTrackId = track.id;
+        set({ audioUrl, audioUrlExpiresAt, audioUrlTrackId });
+        needSrcUpdate = true;
+      } else if (audioUrlTrackId !== track.id || !audioUrl || srcExpired) {
         try {
           const r = await resolveAudioUrl(track.id);
           audioUrl = r.url;

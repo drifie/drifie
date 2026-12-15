@@ -4,6 +4,10 @@ export interface Track {
   artist: string;
   durationSec: number;
   thumbnail: string;
+  // Direct playable CDN URL (JioSaavn tracks). When present the
+  // player uses it as-is and never calls the backend stream resolver.
+  streamUrl?: string;
+  source?: "youtube" | "jiosaavn";
 }
 
 export type MemberRole = "host" | "participant";

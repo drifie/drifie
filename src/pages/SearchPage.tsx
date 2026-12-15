@@ -1,0 +1,307 @@
+import React from "react";
+import { useState } from "react";
+import { useJamStore } from "../lib/store";
+import type { Track } from "../lib/types";
+import { SearchIcon, XIcon } from "../components/icons";
+
+const SUGGESTIONS = [
+  "Pink Floyd",
+  "King Crimson",
+  "Tool",
+  "Led Zeppelin",
+  "Black Sabbath",
+  "Black Label Society",
+  "Arijit Singh",
+  "AP Dhillon",
+  "Sidhu Moose Wala",
+  "Cheema Y",
+  "Gur Sidhu",
+];
+
+function TrackCards({
+  title,
+  tracks,
+  onPlay,
+}: {
+  title: string;
+  tracks: Track[];
+  onPlay: (t: Track) => void;
+}) {
+  if (tracks.length === 0) return null;
+  return (
+    <section className="mb-6 sm:mb-8">
+      <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">{title}</h3>
+      <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+        {tracks.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => onPlay(t)}
+            className="w-32 sm:w-36 shrink-0 text-left active:scale-95 transition"
+          >
+            <img
+              src={t.thumbnail}
+              alt=""
+              className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/10 dark:ring-white/10"
+              loading="lazy"
+            />
+            <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{t.title}</span>
+            <span className="block text-[13px] text-ink-secondary truncate">{t.artist}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// Song row with swipe-right to add to queue (no tap "+" button).
+// Dragging right reveals a red "+ Add to queue" underlay; releasing
+// past the threshold adds the track and springs the row back.
+// A plain tap on the row still plays the song.
+function SongRow({
+  t,
+  onPlay,
+  onAdd,
+}: {
+  t: Track;
+  onPlay: (t: Track) => void;
+  onAdd: (t: Track) => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const startRef = React.useRef<{ x: number; y: number; disabled: boolean } | null>(null);
+  const swipedRef = React.useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    startRef.current = { x: e.clientX, y: e.clientY, disabled: false };
+    swipedRef.current = false;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    if (!s || s.disabled) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dy) > Math.abs(dx) + 8) {
+      // Vertical scroll intent: hand the gesture back to the page scroll.
+      s.disabled = true;
+      setDragging(false);
+      setOffset(0);
+      return;
+    }
+    if (dx > 0) {
+      setDragging(true);
+      setOffset(Math.min(dx, 120));
+    }
+  };
+
+  const onPointerEnd = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    startRef.current = null;
+    setDragging(false);
+    if (s && !s.disabled && e.clientX - s.x > 56) {
+      swipedRef.current = true;
+      onAdd(t);
+    }
+    setOffset(0);
+  };
+
+  return (
+    <div className="relative overflow-hidden border-b border-black/[0.08] dark:border-white/10">
+      <div className="absolute inset-0 bg-brand text-white flex items-center pl-4 gap-1.5">
+        <span className="text-xl leading-none font-bold">+</span>
+        <span className="text-[13px] font-semibold">Add to queue</span>
+      </div>
+      <article
+        style={{
+          transform: `translateX(${offset}px)`,
+          backgroundColor: "rgb(var(--spotify-bg))",
+          touchAction: "pan-y",
+        }}
+        className={`relative grid grid-cols-[1fr_auto] gap-3 items-center px-2 py-2.5 cursor-pointer active:bg-black/[0.04] dark:active:bg-white/5 ${
+          dragging ? "" : "transition-transform duration-200"
+        }`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onClick={() => {
+          if (swipedRef.current) {
+            swipedRef.current = false;
+            return;
+          }
+          onPlay(t);
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src={t.thumbnail}
+            alt=""
+            className="w-12 h-12 rounded-[7px] object-cover ring-1 ring-black/5 dark:ring-white/10 shrink-0"
+            loading="lazy"
+          />
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>
+              {t.title}
+            </div>
+            <div className="truncate text-sm text-ink-secondary" title={t.artist}>
+              {t.artist}
+            </div>
+          </div>
+        </div>
+        <span className="text-xs text-ink-secondary tabular-nums">
+          {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
+        </span>
+      </article>
+    </div>
+  );
+}
+
+export default function SearchPage() {
+  const { search, searchResults, personalAdd, history } = useJamStore();
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(false);
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    const trimmed = q.trim();
+    if (!trimmed) return;
+    setLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        await search(trimmed);
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      setLoading(false);
+    };
+  }, [q, search]);
+
+  const recentlyPlayed = [...history]
+    .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt)
+    .slice(0, 10)
+    .map((e) => e.track);
+  const mostListened = [...history]
+    .sort((a, b) => b.plays - a.plays || b.lastPlayedAt - a.lastPlayedAt)
+    .slice(0, 10)
+    .map((e) => e.track);
+
+  const searching = q.trim().length > 0;
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await search(q.trim());
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="pt-2">
+      <h2 className="text-[32px] sm:text-4xl font-bold tracking-tight text-ink-primary mb-4">
+        {searching ? "Search" : "Browse"}
+      </h2>
+
+      <form onSubmit={onSubmit} className="search-pill mb-5">
+        <SearchIcon className="text-ink-secondary text-base shrink-0" />
+        <input
+          ref={inputRef}
+          autoFocus
+          placeholder="Songs, artists, playlists"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="min-w-0"
+        />
+        {q && (
+          <button
+            type="button"
+            className="btn-icon !p-1 text-ink-secondary hover:text-ink-primary shrink-0"
+            onClick={() => {
+              setQ("");
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear search"
+          >
+            <XIcon className="text-sm" />
+          </button>
+        )}
+        {loading && (
+          <span
+            className="inline-block w-4 h-4 rounded-full border-2 border-ink-secondary border-t-transparent animate-spin shrink-0"
+            aria-label="Searching"
+          />
+        )}
+      </form>
+
+      {!searching ? (
+        <>
+          <TrackCards title="Recently Played" tracks={recentlyPlayed} onPlay={(t) => personalAdd(t, true)} />
+          <TrackCards title="Most Listened" tracks={mostListened} onPlay={(t) => personalAdd(t, true)} />
+
+          <section className="mb-6">
+            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-1">Suggested</h3>
+            <div>
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setQ(s)}
+                  className="w-full flex items-center gap-3 py-3 border-b border-black/[0.08] dark:border-white/10 text-left active:opacity-60 transition"
+                >
+                  <SearchIcon className="text-ink-secondary text-base shrink-0" />
+                  <span className="text-[17px] text-ink-primary truncate">{s}</span>
+                  <span className="ml-auto text-ink-tertiary text-lg leading-none">›</span>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {recentlyPlayed.length === 0 && mostListened.length === 0 && (
+            <p className="text-sm text-ink-secondary">
+              Play a few songs and your recently played songs will show up here.
+            </p>
+          )}
+        </>
+      ) : (
+        <section>
+          <div className="flex items-baseline gap-2 mb-1">
+            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
+              Results for &ldquo;{q.trim()}&rdquo;
+            </h3>
+            {!loading && searchResults.length > 0 && (
+              <span className="text-sm text-ink-secondary shrink-0">{searchResults.length} songs</span>
+            )}
+          </div>
+          <p className="text-xs text-ink-secondary mb-3">Swipe a song right to add it to queue. Tap to play.</p>
+
+          {loading && searchResults.length === 0 ? (
+            <p className="py-10 text-center text-ink-secondary text-sm">Searching&hellip;</p>
+          ) : searchResults.length === 0 ? (
+            <p className="py-10 text-center text-ink-secondary text-sm">
+              No songs found. Try different keywords.
+            </p>
+          ) : (
+            <div>
+              {searchResults.map((t) => (
+                <SongRow
+                  key={t.id}
+                  t={t}
+                  onPlay={(track) => personalAdd(track, true)}
+                  onAdd={(track) => personalAdd(track, false)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

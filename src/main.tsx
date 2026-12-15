@@ -6,12 +6,8 @@ import Home from "./pages/Home";
 import JamLobby from "./pages/JamLobby";
 import JamRoom from "./pages/JamRoom";
 import LikedSongs from "./pages/LikedSongs";
+import SearchPage from "./pages/SearchPage";
 import "./index.css";
-
-function SearchPage() {
-  // Search uses the same UI as Home but anchored at the /search route.
-  return <Home />;
-}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

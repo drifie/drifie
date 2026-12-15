@@ -40,8 +40,8 @@ export default function TopBar({ title }: { title: string }) {
   }, [theme]);
 
   return (
-    <header className="h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 gap-2 bg-white/45 dark:bg-black/40 backdrop-blur-2xl backdrop-saturate-150 border-b border-white/50 dark:border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
-      <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+    <header className="min-h-[56px] sm:h-16 pt-[env(safe-area-inset-top)] px-2.5 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 gap-1.5 bg-white/45 dark:bg-black/40 backdrop-blur-2xl backdrop-saturate-150 border-b border-white/50 dark:border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
+      <div className="flex flex-1 items-center gap-1 sm:gap-2 min-w-0">
         <button
           className="btn-circle-md w-8 h-8 hidden sm:inline-flex"
           onClick={() => nav(-1)}
@@ -59,7 +59,7 @@ export default function TopBar({ title }: { title: string }) {
         <h1 className="ml-1 sm:ml-3 text-lg sm:text-[22px] font-bold tracking-tight text-ink-primary truncate">{title}</h1>
       </div>
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
         {room ? (
           <button
             onClick={() => nav(`/jam/${room.id}`)}
@@ -73,7 +73,7 @@ export default function TopBar({ title }: { title: string }) {
           </button>
         ) : (
           <button
-            className="btn-pill-brand px-3.5 sm:px-5 h-9 text-xs sm:text-sm inline-flex items-center gap-1.5"
+            className="btn-pill-brand px-2.5 sm:px-5 h-8 sm:h-9 text-[11px] sm:text-sm inline-flex items-center gap-1 sm:gap-1.5 shrink-0"
             onClick={() => nav("/jam")}
           >
             <GroupIcon className="text-sm" />
@@ -82,7 +82,7 @@ export default function TopBar({ title }: { title: string }) {
           </button>
         )}
         <button
-          className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary shrink-0 transition active:scale-95"
+          className="glass-chip w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-ink-primary shrink-0 transition active:scale-95"
           onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
           aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           title={theme === "dark" ? "Light mode" : "Dark mode"}
