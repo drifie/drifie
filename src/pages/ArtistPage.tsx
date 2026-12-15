@@ -27,6 +27,7 @@ export default function ArtistPage() {
   const personalPlayList = useJamStore((s) => s.personalPlayList);
   const shuffle = useJamStore((s) => s.shuffle);
   const toggleShuffle = useJamStore((s) => s.toggleShuffle);
+  const history = useJamStore((s) => s.history);
 
   const [artist, setArtist] = React.useState<ArtistInfo | null>(null);
   const [songs, setSongs] = React.useState<Track[]>([]);
@@ -35,6 +36,9 @@ export default function ArtistPage() {
   const [hasMore, setHasMore] = React.useState(true);
   const [loading, setLoading] = React.useState(true);
   const [loadingMore, setLoadingMore] = React.useState(false);
+  const [albumPlays, setAlbumPlays] = React.useState<Record<string, number>>({});
+  const albumsRef = React.useRef<HTMLElement | null>(null);
+  const albumSongsCache = React.useRef(new Map<string, Track[]>());
 
   React.useEffect(() => {
     let cancelled = false;
@@ -79,6 +83,53 @@ export default function ArtistPage() {
       setLoadingMore(false);
     }
   };
+
+  // Overall play counts per album, matched against the user's own
+  // listen history (by Saavn id, falling back to normalized title so
+  // YouTube-sourced plays count too). Album song lists are cached.
+  React.useEffect(() => {
+    if (albums.length === 0) return;
+    let cancelled = false;
+    void (async () => {
+      const norm = (s: string) =>
+        s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+      const byId = new Map<string, number>();
+      const byTitle = new Map<string, number>();
+      for (const h of history) {
+        byId.set(h.track.id, (byId.get(h.track.id) ?? 0) + h.plays);
+        const k = norm(h.track.title);
+        byTitle.set(k, (byTitle.get(k) ?? 0) + h.plays);
+      }
+      const lists = await Promise.all(
+        albums.slice(0, 24).map(async (a) => {
+          let tracks = albumSongsCache.current.get(a.id);
+          if (!tracks) {
+            tracks = await getJioSaavnAlbumSongs(a.id);
+            albumSongsCache.current.set(a.id, tracks);
+          }
+          return { id: a.id, tracks };
+        }),
+      );
+      if (cancelled) return;
+      const counts: Record<string, number> = {};
+      for (const { id, tracks } of lists) {
+        let total = 0;
+        for (const t of tracks) {
+          total += byId.get(t.id) ?? byTitle.get(norm(t.title)) ?? 0;
+        }
+        counts[id] = total;
+      }
+      setAlbumPlays(counts);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [albums, history]);
+
+  const overallPlays = React.useMemo(
+    () => Object.values(albumPlays).reduce((a, b) => a + b, 0),
+    [albumPlays],
+  );
 
   const playAll = (shufflePlay = false) => {
     if (songs.length === 0) return;
@@ -137,6 +188,21 @@ export default function ArtistPage() {
               >
                 <ShuffleIcon className="text-base" /> Shuffle
               </button>
+              {albums.length > 0 && (
+                <button
+                  onClick={() =>
+                    albumsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  }
+                  className="glass-chip h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition text-ink-primary"
+                >
+                  Albums
+                  {overallPlays > 0 && (
+                    <span className="text-xs font-medium text-ink-secondary">
+                      • {overallPlays} plays
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
           </div>
 
@@ -178,18 +244,22 @@ export default function ArtistPage() {
           </section>
 
           {albums.length > 0 && (
-            <section className="mt-8">
-              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Albums</h3>
+            <section ref={albumsRef} className="mt-8 scroll-mt-4">
+              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">
+                Albums
+                {overallPlays > 0 && (
+                  <span className="text-sm font-medium text-ink-secondary ml-2">
+                    {overallPlays} plays overall
+                  </span>
+                )}
+              </h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 {albums.map((a, i) => (
                   <button
                     key={a.id}
                     style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
                     className="text-left active:scale-95 transition anim-rise-in"
-                    onClick={async () => {
-                      const tracks = await getJioSaavnAlbumSongs(a.id);
-                      if (tracks.length > 0) personalPlayList(tracks);
-                    }}
+                    onClick={() => nav(`/album/${a.id}`, { state: { album: a } })}
                   >
                     <img
                       src={a.thumbnail}
@@ -199,7 +269,15 @@ export default function ArtistPage() {
                     />
                     <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{a.name}</span>
                     <span className="block text-[13px] text-ink-secondary truncate">
-                      {[a.year, a.songCount ? `${a.songCount} songs` : null].filter(Boolean).join(" • ")}
+                      {[
+                        a.year,
+                        a.songCount ? `${a.songCount} songs` : null,
+                        albumPlays[a.id]
+                          ? `▶ ${albumPlays[a.id]} play${albumPlays[a.id] === 1 ? "" : "s"}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" • ")}
                     </span>
                   </button>
                 ))}

@@ -329,6 +329,24 @@ export async function getLyrics(
   };
   add(firstArtist, cleanTitle);
   add(artist, cleanTitle);
+  // YouTube titles often end with the real artist name after the
+  // song title ("Ranjhea Cheema Y") while the channel name (used as
+  // artist) never matches LRCLIB. Try suffixes as the artist.
+  const cleanWords = cleanTitle.split(/\s+/).filter(Boolean);
+  for (const len of [2, 1, 3]) {
+    if (cleanWords.length > len) {
+      add(
+        cleanWords.slice(-len).join(" "),
+        cleanWords.slice(0, -len).join(" "),
+      );
+    }
+  }
+  const secondSegArtist = title.split("|")[1]?.split(",")[0]?.trim();
+  if (secondSegArtist) {
+    const esc = secondSegArtist.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const titleForSeg = cleanTitle.replace(new RegExp(`\\s+${esc}$`, "i"), "").trim();
+    add(secondSegArtist, titleForSeg || cleanTitle);
+  }
   add(firstArtist, firstSegment(title));
   add(artist, firstSegment(title));
   if (cleanTitle.includes(" - ")) add(firstArtist, cleanTitle.split(" - ")[0].trim());
@@ -375,6 +393,70 @@ export async function getLyrics(
       } catch {
         continue;
       }
+    }
+  }
+
+  // Fuzzy search fallback (same as the client's direct path): exact
+  // matches miss whenever title/artist differ even slightly.
+  const parseLyrics = (data: any): { synced: boolean; lines: LyricLine[] } | null => {
+    const syncedRaw = typeof data?.syncedLyrics === "string" ? data.syncedLyrics.trim() : "";
+    if (syncedRaw) {
+      const lines: LyricLine[] = [];
+      for (const rawLine of syncedRaw.split("\n")) {
+        const m = rawLine.match(/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/);
+        if (!m) continue;
+        const ms = Math.round(parseFloat(`0.${m[3] ?? "0"}`) * 1000);
+        const text = m[4].trim();
+        if (text) lines.push({ timeMs: (Number(m[1]) * 60 + Number(m[2])) * 1000 + ms, text });
+      }
+      if (lines.length > 0) return { synced: true, lines };
+    }
+    const plainRaw = typeof data?.plainLyrics === "string" ? data.plainLyrics.trim() : "";
+    if (plainRaw) {
+      const lines = plainRaw
+        .split("\n")
+        .map((text: string) => text.trim())
+        .filter(Boolean)
+        .map((text: string) => ({ timeMs: null, text }));
+      if (lines.length > 0) return { synced: false, lines };
+    }
+    return null;
+  };
+  const queries = [`${firstArtist} ${cleanTitle}`.trim(), cleanTitle].filter(
+    (q, i, arr) => q && arr.indexOf(q) === i,
+  );
+  for (const q of queries) {
+    try {
+      const params = new URLSearchParams({ q });
+      const res = await fetch(`https://lrclib.net/api/search?${params.toString()}`, {
+        headers: { "User-Agent": "drifie/0.1 (music player)" },
+      });
+      if (!res.ok) continue;
+      const data: any = await res.json();
+      const items: any[] = Array.isArray(data) ? data : [];
+      const withLyrics = items
+        .map((it) => ({ it, lyrics: parseLyrics(it) }))
+        .filter((x) => x.lyrics);
+      const syncedOnes = withLyrics.filter((x) => x.lyrics?.synced);
+      if (syncedOnes.length > 0) {
+        if (durationSec && durationSec > 0) {
+          let best = syncedOnes[0];
+          let bestDiff = Infinity;
+          for (const x of syncedOnes) {
+            const d =
+              typeof x.it?.duration === "number" ? Math.abs(x.it.duration - durationSec) : Infinity;
+            if (d < bestDiff) {
+              bestDiff = d;
+              best = x;
+            }
+          }
+          if (bestDiff <= 20 && best.lyrics) return best.lyrics;
+        }
+        if (syncedOnes[0].lyrics) return syncedOnes[0].lyrics;
+      }
+      if (withLyrics.length > 0 && withLyrics[0].lyrics) return withLyrics[0].lyrics;
+    } catch {
+      continue;
     }
   }
   return null;

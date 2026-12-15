@@ -356,6 +356,27 @@ html.dark .search-pill {
   to { transform: rotate(360deg); }
 }
 .anim-spin-slow { animation: spin-slow 9s linear infinite; }
+/* Karaoke word fill: the current lyric word recolours left-to-right
+   over its own sung duration. Pure CSS background-position animation
+   runs on the compositor at display refresh (60fps+) while React
+   only re-renders when the current word changes. */
+@keyframes lyric-fill {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+.lyric-fill {
+  background-image: linear-gradient(90deg, #fa2d48 0%, #fa2d48 50%, #9a9aa5 50%, #9a9aa5 100%);
+  background-size: 200% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 7px rgba(250, 45, 72, 0.55)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.45));
+  animation-name: lyric-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
 .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
 .eq span {
   width: 3px; height: 100%; border-radius: 999px; background: currentColor;

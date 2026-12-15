@@ -227,6 +227,24 @@ export async function getJioSaavnArtistAlbums(id: string): Promise<SaavnAlbum[]>
     }));
 }
 
+export async function getJioSaavnAlbum(id: string): Promise<SaavnAlbum | null> {
+  const data = await fetchFirst(`/api/albums?id=${encodeURIComponent(id)}`);
+  const d = data?.data;
+  if (!d || !d.id) return null;
+  return {
+    id: String(d.id),
+    name: String(d.name ?? d.title ?? "Album"),
+    thumbnail: pickImage(d.image),
+    year: d.year != null ? String(d.year) : undefined,
+    songCount:
+      d.songCount != null
+        ? String(d.songCount)
+        : Array.isArray(d.songs)
+          ? String(d.songs.length)
+          : undefined,
+  };
+}
+
 export async function getJioSaavnAlbumSongs(id: string): Promise<Track[]> {
   const data = await fetchFirst(`/api/albums?id=${encodeURIComponent(id)}`);
   return data ? songsFrom(data) : [];

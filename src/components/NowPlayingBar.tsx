@@ -2,6 +2,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import { useJamStore } from "../lib/store";
 import { apiOrigin } from "../lib/config";
+import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
 import {
   PlayIcon,
   PauseIcon,
@@ -23,6 +24,308 @@ function fmt(ms: number) {
   return `${m}:${r.toString().padStart(2, "0")}`;
 }
 
+type LyricsData = {
+  synced: boolean;
+  lines: { timeMs: number | null; text: string }[];
+};
+
+// Direct LRCLIB lookup (free, no key): lets lyrics load even when
+// our own backend is unreachable (APK on mobile data, PC server off).
+// Tries exact matches in parallel, then LRCLIB fuzzy search.
+function lyricsDataFromLrcLib(data: any): LyricsData | null {
+  const syncedRaw = typeof data?.syncedLyrics === "string" ? data.syncedLyrics.trim() : "";
+  if (syncedRaw) {
+    const lines: { timeMs: number | null; text: string }[] = [];
+    for (const rawLine of syncedRaw.split("\n")) {
+      const m = rawLine.match(/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)/);
+      if (!m) continue;
+      const ms = Math.round(parseFloat(`0.${m[3] ?? "0"}`) * 1000);
+      const text = m[4].trim();
+      if (text) lines.push({ timeMs: (Number(m[1]) * 60 + Number(m[2])) * 1000 + ms, text });
+    }
+    if (lines.length > 0) return { synced: true, lines };
+  }
+  const plainRaw = typeof data?.plainLyrics === "string" ? data.plainLyrics.trim() : "";
+  if (plainRaw) {
+    const lines = plainRaw
+      .split("\n")
+      .map((text: string) => text.trim())
+      .filter(Boolean)
+      .map((text: string) => ({ timeMs: null, text }));
+    if (lines.length > 0) return { synced: false, lines };
+  }
+  return null;
+}
+
+async function fetchLyricsDirect(
+  artist: string,
+  title: string,
+  durationSec?: number,
+): Promise<LyricsData | null> {
+  const firstSegment = (s: string) => s.split("|")[0].trim();
+  const stripBrackets = (s: string) =>
+    s
+      .split("|")[0]
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const cleanTitle = stripBrackets(title);
+  const firstArtist = (artist || "").split(",")[0].trim();
+  const candidates: Array<{ artist_name: string; track_name: string }> = [];
+  const seen = new Set<string>();
+  const add = (a: string, t: string) => {
+    const k = `${a.toLowerCase()}|${t.toLowerCase()}`;
+    if (a && t && !seen.has(k)) {
+      seen.add(k);
+      candidates.push({ artist_name: a, track_name: t });
+    }
+  };
+  add(firstArtist, cleanTitle);
+  add(artist, cleanTitle);
+  const cleanWords = cleanTitle.split(/\s+/).filter(Boolean);
+  for (const len of [2, 1, 3]) {
+    if (cleanWords.length > len) {
+      add(
+        cleanWords.slice(-len).join(" "),
+        cleanWords.slice(0, -len).join(" "),
+      );
+    }
+  }
+  const secondSegArtist = title.split("|")[1]?.split(",")[0]?.trim();
+  if (secondSegArtist) {
+    const esc = secondSegArtist.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const titleForSeg = cleanTitle.replace(new RegExp(`\\s+${esc}$`, "i"), "").trim();
+    add(secondSegArtist, titleForSeg || cleanTitle);
+  }
+  add(firstArtist, firstSegment(title));
+  add(artist, firstSegment(title));
+  if (cleanTitle.includes(" - ")) add(firstArtist, cleanTitle.split(" - ")[0].trim());
+
+  const fetchGet = async (c: { artist_name: string; track_name: string }) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const params = new URLSearchParams({
+        artist_name: c.artist_name,
+        track_name: c.track_name,
+      });
+      const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
+        signal: ctrl.signal,
+      });
+      if (!res.ok) return null;
+      return lyricsDataFromLrcLib(await res.json());
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // Exact matches in parallel (was sequential: up to ~7 x 8s of
+  // "Loading lyrics…" before the backend fallback even started).
+  const exact = await Promise.all(candidates.map(fetchGet));
+  const syncedHit = exact.find((v) => v?.synced);
+  if (syncedHit) return syncedHit;
+  // Keep the plain hit as a last resort: search first, because it
+  // may find a synced version of the same song.
+  const plainHit = exact.find(Boolean);
+
+  // Fuzzy search fallback: exact match fails whenever the stored
+  // title/artist pair differs at all (YouTube clutter, suffixes).
+  const queries = [
+    `${firstArtist} ${cleanTitle}`.trim(),
+    cleanTitle,
+  ].filter((q, i, arr) => q && arr.indexOf(q) === i);
+  let searchPlainHit: LyricsData | null = null;
+  for (const q of queries) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      let res: Response;
+      try {
+        const params = new URLSearchParams({ q });
+        res = await fetch(`https://lrclib.net/api/search?${params.toString()}`, {
+          signal: ctrl.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (!res.ok) continue;
+      const data: any = await res.json();
+      const items: any[] = Array.isArray(data) ? data : [];
+      const withLyrics = items
+        .map((it) => ({ it, lyrics: lyricsDataFromLrcLib(it) }))
+        .filter((x) => x.lyrics);
+      const syncedOnes = withLyrics.filter((x) => x.lyrics?.synced);
+      if (syncedOnes.length > 0) {
+        if (durationSec && durationSec > 0) {
+          let best = syncedOnes[0];
+          let bestDiff = Infinity;
+          for (const x of syncedOnes) {
+            const d = typeof x.it?.duration === "number" ? Math.abs(x.it.duration - durationSec) : Infinity;
+            if (d < bestDiff) {
+              bestDiff = d;
+              best = x;
+            }
+          }
+          if (bestDiff <= 20) return best.lyrics;
+        }
+        return syncedOnes[0].lyrics;
+      }
+      if (withLyrics.length > 0 && !searchPlainHit) {
+        searchPlainHit = withLyrics[0].lyrics;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return plainHit ?? searchPlainHit;
+}
+
+// Wavy seek bar (Spotify lock-screen style): the straight track
+// stays put, but the already-played portion is an animated sine
+// wave that keeps undulating while the song plays. Pointer drag
+// scrubs with a live preview (onScrub), release commits the seek
+// (onCommit). Keyboard arrows seek ±5s.
+function WaveSeek({
+  valueMs,
+  durMs,
+  disabled,
+  playing,
+  onScrub,
+  onCommit,
+}: {
+  valueMs: number;
+  durMs: number;
+  disabled?: boolean;
+  playing?: boolean;
+  onScrub: (ms: number | null) => void;
+  onCommit: (ms: number) => void;
+}) {
+  const [phase, setPhase] = React.useState(0);
+  React.useEffect(() => {
+    if (!playing) return;
+    let rafId = 0;
+    let last = 0;
+    const tick = (t: number) => {
+      if (t - last >= 33) {
+        last = t;
+        setPhase((p) => p + 0.32);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing]);
+  const barRef = React.useRef<HTMLDivElement | null>(null);
+  const scrubbingRef = React.useRef(false);
+  const progress = durMs > 0 ? Math.max(0, Math.min(1, valueMs / durMs)) : 0;
+  const endX = progress * 100;
+  // Straight played line, with a small wave only in the stretch
+  // just behind the playhead (Spotify lock-screen style).
+  const playedPath = (() => {
+    if (endX <= 0.5) return "";
+    const waveStart = Math.max(0, endX - 16);
+    let d = `M0 12`;
+    if (waveStart > 0) d += ` L${waveStart.toFixed(1)} 12`;
+    const seg = Math.max(0.1, endX - waveStart);
+    for (let x = waveStart; x <= endX; x += 1.5) {
+      const u = Math.min(1, (x - waveStart) / seg);
+      const y = 12 + 3.4 * Math.sin(Math.PI * u) * Math.sin(x * 0.9 - phase);
+      d += ` L${x.toFixed(1)} ${y.toFixed(2)}`;
+    }
+    d += ` L${endX.toFixed(1)} 12`;
+    return d;
+  })();
+  const fracFromEvent = (e: React.PointerEvent) => {
+    const r = barRef.current?.getBoundingClientRect();
+    if (!r || r.width <= 0) return 0;
+    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  };
+  return (
+    <div
+      ref={barRef}
+      role="slider"
+      aria-label="Seek"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(durMs)}
+      aria-valuenow={Math.round(valueMs)}
+      aria-valuetext={fmt(valueMs)}
+      tabIndex={disabled ? -1 : 0}
+      className={`relative h-10 flex items-center gap-[2px] outline-none rounded-full ${
+        disabled ? "opacity-40 pointer-events-none" : "cursor-pointer"
+      }`}
+      style={{ touchAction: "none" }}
+      onPointerDown={(e) => {
+        if (disabled) return;
+        scrubbingRef.current = true;
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+        onScrub(fracFromEvent(e) * durMs);
+      }}
+      onPointerMove={(e) => {
+        if (!scrubbingRef.current || disabled) return;
+        onScrub(fracFromEvent(e) * durMs);
+      }}
+      onPointerUp={(e) => {
+        if (!scrubbingRef.current) return;
+        scrubbingRef.current = false;
+        if (!disabled) onCommit(fracFromEvent(e) * durMs);
+      }}
+      onPointerCancel={() => {
+        scrubbingRef.current = false;
+        onScrub(null);
+      }}
+      onKeyDown={(e) => {
+        if (disabled) return;
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          onCommit(Math.min(durMs, valueMs + 5000));
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          onCommit(Math.max(0, valueMs - 5000));
+        }
+      }}
+    >
+      <svg
+        className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-[26px] pointer-events-none"
+        viewBox="0 0 100 24"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <line
+          x1={endX}
+          y1="12"
+          x2="100"
+          y2="12"
+          stroke="rgba(170,170,180,0.35)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        {playedPath && (
+          <path
+            d={playedPath}
+            fill="none"
+            stroke="#fa2d48"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        )}
+      </svg>
+      <div
+        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-md ring-1 ring-black/15 pointer-events-none"
+        style={{ left: `${progress * 100}%` }}
+      />
+    </div>
+  );
+}
+
 export default function NowPlayingBar() {
   // ---- Personal state (used when not in a room) ---------------------------
   const personalQueue = useJamStore((s) => s.personalQueue);
@@ -42,6 +345,7 @@ export default function NowPlayingBar() {
   const personalSeek = useJamStore((s) => s.personalSeek);
   const personalRemove = useJamStore((s) => s.personalRemove);
   const personalClear = useJamStore((s) => s.personalClear);
+  const personalPlayList = useJamStore((s) => s.personalPlayList);
 
   // ---- Jam / room state -----------------------------------------------
   const room = useJamStore((s) => s.room);
@@ -108,7 +412,7 @@ export default function NowPlayingBar() {
     const dx = e.clientX - s.x;
     if (Math.min(s.minDx, dx) < -48) {
       artSwipedRef.current = true;
-      setArtView((v) => Math.min(2, v + 1));
+      setArtView((v) => Math.min(1, v + 1));
     } else if (Math.max(s.maxDx, dx) > 48) {
       artSwipedRef.current = true;
       setArtView((v) => Math.max(0, v - 1));
@@ -396,6 +700,7 @@ export default function NowPlayingBar() {
 
   // Clear any stale playback error when the track changes.
   const countedRef = React.useRef<string | null>(null);
+  const lyricRefs = React.useRef<(HTMLParagraphElement | null)[]>([]);
   React.useEffect(() => {
     setAudioError(null);
     countedRef.current = null;
@@ -427,34 +732,91 @@ export default function NowPlayingBar() {
     setLyricsLoading(true);
     setLyricsData(null);
     void (async () => {
-      try {
-        const params = new URLSearchParams({ artist: track.artist, title: track.title });
-        if (track.durationSec) params.set("duration", String(track.durationSec));
-        const res = await fetch(`${apiOrigin()}/api/lyrics?${params.toString()}`);
-        const data = res.ok ? await res.json() : { synced: false, lines: [] };
-        const normalized = {
-          synced: !!data?.synced,
-          lines: Array.isArray(data?.lines) ? data.lines : [],
+      const finish = (v: LyricsData) => {
+        // Never cache an empty result: a transient failure (backend
+        // asleep, slow network) must not stick for the whole session.
+        if (v.lines.length > 0) lyricsCacheRef.current.set(key, v);
+        if (!cancelled) setLyricsData(v);
+      };
+      // Race direct LRCLIB (works outside the LAN / backend off) against
+      // our backend in parallel; first non-empty answer wins.
+      const directP = fetchLyricsDirect(track.artist, track.title, track.durationSec).catch(
+        () => null,
+      );
+      const backendP: Promise<LyricsData | null> = (async () => {
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 9000);
+          let res: Response;
+          try {
+            const params = new URLSearchParams({ artist: track.artist, title: track.title });
+            if (track.durationSec) params.set("duration", String(track.durationSec));
+            res = await fetch(`${apiOrigin()}/api/lyrics?${params.toString()}`, {
+              signal: ctrl.signal,
+            });
+          } finally {
+            clearTimeout(timer);
+          }
+          if (!res.ok) return null;
+          const data = await res.json();
+          const lines = Array.isArray(data?.lines) ? data.lines : [];
+          return lines.length > 0 ? { synced: !!data?.synced, lines } : null;
+        } catch {
+          return null;
+        }
+      })();
+      const winner = await new Promise<LyricsData | null>((resolve) => {
+        let settled = false;
+        let pending = 2;
+        const hit = (v: LyricsData | null) => {
+          if (settled) return;
+          if (v && v.lines.length > 0) {
+            settled = true;
+            resolve(v);
+          } else if (--pending <= 0) {
+            settled = true;
+            resolve(null);
+          }
         };
-        lyricsCacheRef.current.set(key, normalized);
-        if (!cancelled) setLyricsData(normalized);
-      } catch {
-        if (!cancelled) setLyricsData({ synced: false, lines: [] });
-      } finally {
-        if (!cancelled) setLyricsLoading(false);
-      }
+        directP.then(hit, () => hit(null));
+        backendP.then(hit, () => hit(null));
+      });
+      if (winner) finish(winner);
+      else if (!cancelled) setLyricsData({ synced: false, lines: [] });
+      if (!cancelled) setLyricsLoading(false);
     })();
     return () => {
       cancelled = true;
     };
   }, [sheetOpen, track?.id]);
 
-  const activeLyricIdx = lyricsData?.synced
-    ? lyricsData.lines.reduce(
-        (acc, l, i) => (l.timeMs != null && liveMs >= l.timeMs ? i : acc),
-        -1,
-      )
-    : -1;
+  // Per-line timestamps for highlighting. Synced lyrics use their
+  // real times; plain lyrics get estimated times spread over the
+  // track by character count so the karaoke highlight still works.
+  const lyricTimes = React.useMemo<number[]>(() => {
+    if (!lyricsData || lyricsData.lines.length === 0) return [];
+    if (lyricsData.synced) return lyricsData.lines.map((l) => l.timeMs ?? -1);
+    const durMs = (track?.durationSec ?? 0) * 1000;
+    if (!durMs) return lyricsData.lines.map(() => -1);
+    const total = lyricsData.lines.reduce((a, l) => a + l.text.length + 1, 0) || 1;
+    const intro = Math.min(12000, durMs * 0.05);
+    let cum = 0;
+    return lyricsData.lines.map((l) => {
+      const t = intro + ((durMs - intro) * cum) / total;
+      cum += l.text.length + 1;
+      return t;
+    });
+  }, [lyricsData, track?.durationSec]);
+
+  const activeLyricIdx =
+    lyricTimes.length > 0
+      ? lyricTimes.reduce((acc, t, i) => (t >= 0 && liveMs >= t ? i : acc), -1)
+      : -1;
+  React.useEffect(() => {
+    if (sheetOpen && activeLyricIdx >= 0) {
+      lyricRefs.current[activeLyricIdx]?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [activeLyricIdx, sheetOpen]);
 
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {
@@ -536,6 +898,54 @@ export default function NowPlayingBar() {
   const dur = liveDur || (track?.durationSec ?? 0) * 1000 || 0;
   const progress = dur > 0 ? Math.min(100, (liveMs / dur) * 100) : 0;
   const hostCanControl = inJam ? isHost : true;
+
+  // ---- Native media session (lock screen / control center / widget) ----
+  // Latest handler closures for the once-registered native listeners.
+  const mediaHandlersRef = React.useRef<{
+    doPlay: () => void;
+    doPause: () => void;
+    doNext: () => void;
+    doPrev: () => void;
+    commitSeek: (ms: number) => void;
+    actuallyPlaying: boolean;
+  } | null>(null);
+  React.useEffect(() => {
+    mediaHandlersRef.current = {
+      doPlay,
+      doPause,
+      doNext,
+      doPrev,
+      commitSeek,
+      actuallyPlaying,
+    };
+  });
+  React.useEffect(() => {
+    const unsub = registerMediaHandlers({
+      onAction: (action, pos) => {
+        const h = mediaHandlersRef.current;
+        if (!h) return;
+        if (action === "play") h.doPlay();
+        else if (action === "pause" || action === "stop") h.doPause();
+        else if (action === "toggle") {
+          if (h.actuallyPlaying) h.doPause();
+          else h.doPlay();
+        } else if (action === "next") h.doNext();
+        else if (action === "prev") h.doPrev();
+        else if (action === "seek") h.commitSeek(pos);
+      },
+      onWidgetTrack: (t) => {
+        personalPlayList([t]);
+      },
+    });
+    return unsub;
+  }, [personalPlayList]);
+
+  // Mirror track + play state into the system media session (and
+  // the widget's now-playing/history prefs).
+  React.useEffect(() => {
+    void syncMediaNowPlaying(track, actuallyPlaying, liveMs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track?.id, actuallyPlaying]);
 
   // Keep the rAF-read ref in sync with the derived duration.
   React.useEffect(() => {
@@ -928,89 +1338,20 @@ export default function NowPlayingBar() {
                   />
                 )}
                 {artView === 1 && (
-                  <div className="aspect-square rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 shadow-card flex flex-col items-center justify-center text-center px-6 py-6 overflow-hidden">
-                    {lyricsLoading ? (
-                      <p className="text-sm text-ink-secondary">Loading lyrics…</p>
-                    ) : !lyricsData || lyricsData.lines.length === 0 ? (
-                      <p className="text-ink-secondary text-[15px]">Lyrics not available for this song.</p>
-                    ) : (
-                      (() => {
-                        const from = Math.max(0, activeLyricIdx - 1);
-                        return lyricsData.lines.slice(from, from + 5).map((line, relIdx) => {
-                          const idx = from + relIdx;
-                          const words = line.text.split(/\s+/).filter(Boolean);
-                          const lineStart = line.timeMs ?? 0;
-                          const nextLine = lyricsData.lines[idx + 1];
-                          const nextTime =
-                            nextLine?.timeMs ??
-                            (track.durationSec ? track.durationSec * 1000 : lineStart + 5000);
-                          const spanMs = Math.max(0, nextTime - lineStart);
-                          const totalChars =
-                            words.reduce((a, w) => a + w.length + 1, 0) || 1;
-                          let acc = 0;
-                          const starts = words.map((w) => {
-                            const s = lineStart + (spanMs * acc) / totalChars;
-                            acc += w.length + 1;
-                            return s;
-                          });
-                          const isActiveLine = idx === activeLyricIdx;
-                          return (
-                            <p key={idx} className="leading-snug">
-                              {words.map((w, wi) => {
-                                const isCurrentWord =
-                                  lyricsData.synced &&
-                                  liveMs >= starts[wi] &&
-                                  (wi === words.length - 1
-                                    ? liveMs < nextTime
-                                    : liveMs < starts[wi + 1]);
-                                const sung =
-                                  lyricsData.synced && line.timeMs != null && liveMs >= starts[wi];
-                                return (
-                                  <span
-                                    key={wi}
-                                    className={
-                                      isCurrentWord
-                                        ? "text-brand font-bold text-[26px]"
-                                        : sung
-                                          ? "text-ink-primary font-semibold text-[20px]"
-                                          : isActiveLine
-                                            ? "text-ink-primary/60 text-[20px]"
-                                            : lyricsData.synced
-                                              ? "text-ink-primary/45 text-[17px]"
-                                              : "text-ink-primary/70 text-[17px]"
-                                    }
-                                  >
-                                    {w}
-                                    {wi < words.length - 1 ? " " : ""}
-                                  </span>
-                                );
-                              })}
-                            </p>
-                          );
-                        });
-                      })()
-                    )}
-                  </div>
-                )}
-                {artView === 2 && (
-                  <div className="relative aspect-square w-full">
+                  <div className="relative aspect-square w-full rounded-full shadow-popover">
                     <div
-                      className="absolute inset-0 rounded-full shadow-popover anim-spin-slow"
+                      className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
                       style={{
-                        background:
-                          "repeating-radial-gradient(circle at center, #17171c 0px, #17171c 3px, #24242b 4px, #101014 6px)",
+                        // No rotating conic sheen: its moving edge reads as
+                        // a blinking white line once per revolution.
+                        backgroundImage:
+                          "repeating-radial-gradient(circle at center, #0a0a0d 0px, #0a0a0d 4px, #16161c 5px, #050507 7px)",
                         animationPlayState: actuallyPlaying ? "running" : "paused",
                       }}
                     >
-                      <div
-                        className="absolute inset-0 rounded-full"
-                        style={{
-                          background:
-                            "conic-gradient(from 210deg, transparent 0deg, rgba(255,255,255,0.16) 40deg, transparent 90deg, transparent 180deg, rgba(255,255,255,0.08) 230deg, transparent 280deg)",
-                        }}
-                      />
                       <div className="absolute inset-[16%] rounded-full border border-white/10" />
                       <div className="absolute inset-[24%] rounded-full border border-white/10" />
+                      <div className="absolute inset-0 rounded-full ring-1 ring-black/60" />
                       <img
                         src={track.thumbnail}
                         alt=""
@@ -1018,6 +1359,13 @@ export default function NowPlayingBar() {
                       />
                       <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-black ring-2 ring-white/60" />
                     </div>
+                    <div
+                      className="absolute inset-0 rounded-full pointer-events-none"
+                      style={{
+                        background:
+                          "radial-gradient(circle at 30% 22%, rgba(255,255,255,0.10), transparent 42%)",
+                      }}
+                    />
                   </div>
                 )}
               </div>
@@ -1025,10 +1373,10 @@ export default function NowPlayingBar() {
                 className="flex items-center justify-center gap-1.5 mt-3"
                 onClick={(e) => e.stopPropagation()}
               >
-                {[0, 1, 2].map((i) => (
+                {[0, 1].map((i) => (
                   <button
                     key={i}
-                    aria-label={i === 0 ? "Show artwork" : i === 1 ? "Show lyrics" : "Show disc"}
+                    aria-label={i === 0 ? "Show artwork" : "Show disc"}
                     onClick={() => setArtView(i)}
                     className={`rounded-full transition-all ${
                       artView === i ? "w-5 h-2 bg-brand" : "w-2 h-2 bg-ink-tertiary/60"
@@ -1060,38 +1408,26 @@ export default function NowPlayingBar() {
               </div>
 
               <div className="max-w-[420px] mx-auto w-full mt-4" onClick={(e) => e.stopPropagation()}>
-                <input
-                  ref={sheetSeekRef}
-                  type="range"
-                  className="spotify w-full"
-                  min={0}
-                  max={dur || 100}
-                  value={Math.min(seekPreview ?? liveMs, dur || 0)}
+                <WaveSeek
+                  valueMs={Math.min(seekPreview ?? liveMs, dur || 0)}
+                  durMs={dur || 100}
                   disabled={!hostCanControl}
-                  style={
-                    {
-                      ["--track" as any]: `linear-gradient(to right, #fa2d48 ${progress}%, #dcdce3 ${progress}%)`,
-                      ["--thumb" as any]: "#fff",
-                    } as React.CSSProperties
-                  }
-                  onPointerDown={() => {
-                    if (hostCanControl) setSeeking(true);
+                  playing={actuallyPlaying && seekPreview == null}
+                  onScrub={(ms) => {
+                    if (ms == null) {
+                      setSeekPreview(null);
+                      setSeeking(false);
+                    } else if (hostCanControl) {
+                      setSeeking(true);
+                      setSeekPreview(ms);
+                    }
                   }}
-                  onChange={(e) => {
+                  onCommit={(ms) => {
                     if (!hostCanControl) return;
-                    setSeekPreview(Number(e.target.value));
-                  }}
-                  onPointerUp={() => {
-                    if (!hostCanControl) return;
-                    commitSeek(seekPreview ?? liveMs);
+                    commitSeek(ms);
                     setSeekPreview(null);
                     setSeeking(false);
                   }}
-                  onPointerCancel={() => {
-                    setSeekPreview(null);
-                    setSeeking(false);
-                  }}
-                  aria-label="Seek"
                 />
                 <div className="flex justify-between text-xs text-ink-secondary tabular-nums mt-1">
                   <span ref={sheetTimeRef}>{fmt(liveMs)}</span>
@@ -1156,6 +1492,98 @@ export default function NowPlayingBar() {
                     <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-brand" />
                   )}
                 </button>
+              </div>
+
+              <div
+                className="mt-5 max-h-64 overflow-y-auto rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-4 space-y-2 anim-fade-in"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {lyricsLoading ? (
+                  <p className="text-sm text-ink-secondary">Loading lyrics…</p>
+                ) : !lyricsData || lyricsData.lines.length === 0 ? (
+                  <p className="text-sm text-ink-secondary">Lyrics not available for this song.</p>
+                ) : (
+                  lyricsData.lines.map((line, idx) => {
+                    const words = line.text.split(/\s+/).filter(Boolean);
+                    const lineStart = lyricTimes[idx] ?? 0;
+                    const hasTiming = (lyricTimes[idx] ?? -1) >= 0;
+                    const nextTime =
+                      lyricTimes[idx + 1] >= 0
+                        ? lyricTimes[idx + 1]
+                        : track.durationSec
+                          ? track.durationSec * 1000
+                          : lineStart + 5000;
+                    const spanMs = Math.max(0, nextTime - lineStart);
+                    // Vocals rarely fill the whole gap to the next
+                    // line: compress word timing into a natural sung
+                    // span so the highlight keeps pace with the voice
+                    // instead of creeping through the gap.
+                    const effSpanMs = Math.min(
+                      spanMs,
+                      Math.max(1200, words.length * 420),
+                    );
+                    const totalChars =
+                      words.reduce((a, w) => a + w.length + 1, 0) || 1;
+                    let acc = 0;
+                    const starts = words.map((w) => {
+                      const s = lineStart + (effSpanMs * acc) / totalChars;
+                      acc += w.length + 1;
+                      return s;
+                    });
+                    const isActiveLine = idx === activeLyricIdx;
+                    return (
+                      <p
+                        key={idx}
+                        ref={(el) => {
+                          lyricRefs.current[idx] = el;
+                        }}
+                        className="leading-snug"
+                      >
+                        {words.map((w, wi) => {
+                          const rawWordEnd =
+                            wi === words.length - 1 ? nextTime : starts[wi + 1];
+                          // Cap the last word at a natural sung length: in
+                          // instrumental gaps its fill must not creep
+                          // across the whole gap.
+                          const avgWordMs = effSpanMs / Math.max(1, words.length);
+                          const wordEnd =
+                            wi === words.length - 1
+                              ? Math.min(
+                                  rawWordEnd,
+                                  starts[wi] + Math.max(300, avgWordMs * 1.6),
+                                )
+                              : rawWordEnd;
+                          const isCurrentWord =
+                            hasTiming && liveMs >= starts[wi] && liveMs < wordEnd;
+                          const sung = hasTiming && liveMs >= starts[wi];
+                          const wordDurMs = Math.max(80, wordEnd - starts[wi]);
+                          return (
+                            <span
+                              key={wi}
+                              className={
+                                isCurrentWord
+                                  ? "font-bold text-[15px] lyric-fill"
+                                  : sung
+                                    ? "text-ink-primary font-semibold text-[15px]"
+                                    : isActiveLine
+                                      ? "text-ink-primary/60 text-[15px]"
+                                      : "text-ink-primary/45 text-[15px]"
+                              }
+                              style={
+                                isCurrentWord
+                                  ? { animationDuration: `${wordDurMs}ms` }
+                                  : undefined
+                              }
+                            >
+                              {w}
+                              {wi < words.length - 1 ? " " : ""}
+                            </span>
+                          );
+                        })}
+                      </p>
+                    );
+                  })
+                )}
               </div>
 
             </div>
