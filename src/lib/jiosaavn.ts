@@ -11,6 +11,13 @@ const MIRRORS = [
   "https://jiosaavn-api-one-rho.vercel.app",
 ];
 
+export interface SaavnPlaylist {
+  id: string;
+  title: string;
+  thumbnail: string;
+  songCount?: string;
+}
+
 function pickImage(image: any): string {
   if (!Array.isArray(image) || image.length === 0) return "";
   const big = image.find((x: any) => x?.quality === "500x500" && x?.url);
@@ -42,40 +49,91 @@ function bestStream(song: any): string | undefined {
   return last?.url ? String(last.url) : undefined;
 }
 
-export async function searchJioSaavn(query: string, limit = 25): Promise<Track[]> {
+function mapSong(s: any): Track {
+  return {
+    id: String(s.id),
+    source: "jiosaavn",
+    title: String(s.name ?? s.title ?? "Untitled"),
+    artist: artistString(s),
+    durationSec: Number(s.duration ?? 0) || 0,
+    thumbnail: pickImage(s.image),
+    streamUrl: bestStream(s),
+  };
+}
+
+async function fetchFirst(path: string): Promise<any | null> {
   for (const base of MIRRORS) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 12000);
       let res: Response;
       try {
-        res = await fetch(
-          `${base}/api/search/songs?query=${encodeURIComponent(query)}&page=0&limit=${limit}`,
-          { signal: ctrl.signal },
-        );
+        res = await fetch(`${base}${path}`, { signal: ctrl.signal });
       } finally {
         clearTimeout(timer);
       }
       if (!res.ok) continue;
-      const data = await res.json();
-      const results = data?.data?.results;
-      if (!Array.isArray(results) || results.length === 0) continue;
-      const tracks = results
-        .filter((s: any) => s?.id)
-        .map((s: any) => ({
-          id: String(s.id),
-          source: "jiosaavn" as const,
-          title: String(s.name ?? s.title ?? "Untitled"),
-          artist: artistString(s),
-          durationSec: Number(s.duration ?? 0) || 0,
-          thumbnail: pickImage(s.image),
-          streamUrl: bestStream(s),
-        }))
-        .filter((t: Track) => !!t.streamUrl);
-      if (tracks.length > 0) return tracks;
+      return await res.json();
     } catch {
       // Try the next mirror.
     }
   }
-  return [];
+  return null;
+}
+
+function songsFrom(data: any): Track[] {
+  const d = data?.data;
+  const list = Array.isArray(d)
+    ? d
+    : Array.isArray(d?.results)
+      ? d.results
+      : Array.isArray(d?.songs)
+        ? d.songs
+        : [];
+  return list
+    .filter((s: any) => s?.id)
+    .map(mapSong)
+    .filter((t: Track) => !!t.streamUrl);
+}
+
+export async function searchJioSaavn(query: string, limit = 25): Promise<Track[]> {
+  const data = await fetchFirst(
+    `/api/search/songs?query=${encodeURIComponent(query)}&page=0&limit=${limit}`,
+  );
+  return data ? songsFrom(data) : [];
+}
+
+export async function searchJioSaavnPlaylists(
+  query: string,
+  limit = 12,
+): Promise<SaavnPlaylist[]> {
+  const data = await fetchFirst(
+    `/api/search/playlists?query=${encodeURIComponent(query)}&limit=${limit}`,
+  );
+  const results = data?.data?.results;
+  if (!Array.isArray(results)) return [];
+  return results
+    .filter((p: any) => p?.id)
+    .map((p: any) => ({
+      id: String(p.id),
+      title: String(p.name ?? p.title ?? "Playlist"),
+      thumbnail: pickImage(p.image),
+      songCount:
+        p.songCount != null ? String(p.songCount) : undefined,
+    }));
+}
+
+export async function getJioSaavnPlaylistSongs(id: string): Promise<Track[]> {
+  const data = await fetchFirst(`/api/playlists?id=${encodeURIComponent(id)}`);
+  return data ? songsFrom(data) : [];
+}
+
+export async function getJioSaavnSuggestions(
+  songId: string,
+  limit = 15,
+): Promise<Track[]> {
+  const data = await fetchFirst(
+    `/api/songs/${encodeURIComponent(songId)}/suggestions?limit=${limit}`,
+  );
+  return data ? songsFrom(data) : [];
 }

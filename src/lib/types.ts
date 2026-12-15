@@ -7,6 +7,7 @@ export interface Track {
   // Direct playable CDN URL (JioSaavn tracks). When present the
   // player uses it as-is and never calls the backend stream resolver.
   streamUrl?: string;
+  streamExpiresAt?: number;
   source?: "youtube" | "jiosaavn";
 }
 

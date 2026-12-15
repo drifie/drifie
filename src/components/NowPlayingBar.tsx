@@ -48,6 +48,8 @@ export default function NowPlayingBar() {
   const pause = useJamStore((s) => s.pause);
   const next = useJamStore((s) => s.next);
   const seek = useJamStore((s) => s.seek);
+  const jumpToTrack = useJamStore((s) => s.jumpToTrack);
+  const personalJump = useJamStore((s) => s.personalJump);
 
   const audioRef = useJamStore((s) => s.audioRef);
   const playIntent = useJamStore((s) => s.playIntent);
@@ -65,6 +67,7 @@ export default function NowPlayingBar() {
   const [seekPreview, setSeekPreview] = React.useState<number | null>(null);
   const lastServerTsRef = React.useRef<number>(Date.now());
   const [queueOpen, setQueueOpen] = React.useState(false);
+  const [sheetOpen, setSheetOpen] = React.useState(false);
   const queueWrapRef = React.useRef<HTMLDivElement | null>(null);
   // The browser can fire the HTMLAudioElement `ended` event more than once
   // around the moment a new src is loaded. Track the last track we
@@ -91,6 +94,9 @@ export default function NowPlayingBar() {
   const mobileTimeRef = React.useRef<HTMLDivElement | null>(null);
   const desktopDurRef = React.useRef<HTMLSpanElement | null>(null);
   const mobileDurRef = React.useRef<HTMLSpanElement | null>(null);
+  const sheetSeekRef = React.useRef<HTMLInputElement | null>(null);
+  const sheetTimeRef = React.useRef<HTMLSpanElement | null>(null);
+  const sheetDurRef = React.useRef<HTMLSpanElement | null>(null);
   // dur lives in a ref so the rAF loop can read the latest value
   // without re-subscribing on every render.
   const durRef = React.useRef(0);
@@ -132,8 +138,10 @@ export default function NowPlayingBar() {
       };
       trackStyle(desktopSeekRef.current);
       trackStyle(mobileSeekRef.current);
+      trackStyle(sheetSeekRef.current);
       apply(desktopSeekRef.current, desktopDurRef.current, desktopTimeRef.current);
       apply(mobileSeekRef.current, mobileDurRef.current, mobileTimeRef.current);
+      apply(sheetSeekRef.current, sheetDurRef.current, sheetTimeRef.current);
       // Keep React state fresh for any labels/derivations not yet in refs,
       // but only refresh every ~120 ms to avoid render churn.
       if (labelMs - lastLabelMs > 120 || lastLabelMs - labelMs > 120) {
@@ -171,8 +179,10 @@ export default function NowPlayingBar() {
       };
       trackStyle(desktopSeekRef.current);
       trackStyle(mobileSeekRef.current);
+      trackStyle(sheetSeekRef.current);
       apply(desktopSeekRef.current, desktopDurRef.current, desktopTimeRef.current);
       apply(mobileSeekRef.current, mobileDurRef.current, mobileTimeRef.current);
+      apply(sheetSeekRef.current, sheetDurRef.current, sheetTimeRef.current);
       if (labelMs - lastLabelMs > 120 || lastLabelMs - labelMs > 120) {
         lastLabelMs = labelMs;
         setLiveMs(labelMs);
@@ -262,6 +272,16 @@ export default function NowPlayingBar() {
     if (audioRef) audioRef.volume = muted ? 0 : vol;
   }, [vol, muted, audioRef]);
 
+  // Close the expanded player sheet on Escape.
+  React.useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSheetOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOpen]);
+
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {
     if (!queueOpen) return;
@@ -342,7 +362,11 @@ export default function NowPlayingBar() {
       {track ? (
         <>
           {/* Left: track info */}
-          <div className="flex items-center gap-2 sm:gap-3 w-2/5 sm:w-[30%] lg:w-[28%] min-w-0">
+          <div
+            className="flex items-center gap-2 sm:gap-3 w-2/5 sm:w-[30%] lg:w-[28%] min-w-0 cursor-pointer"
+            onClick={() => setSheetOpen(true)}
+            title="Open Now Playing"
+          >
             <img src={track.thumbnail} alt="" className="w-12 h-12 sm:w-14 sm:h-14 rounded-[10px] ring-1 ring-black/5 shadow-card object-cover shrink-0" />
             <div className="min-w-0 flex-1">
               <div
@@ -362,7 +386,10 @@ export default function NowPlayingBar() {
               className={`inline-flex btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
               aria-label={liked.some((t) => t.id === track.id) ? "Remove from Liked Songs" : "Save to your Liked Songs"}
               aria-pressed={liked.some((t) => t.id === track.id)}
-              onClick={() => toggleLike(track)}
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleLike(track);
+              }}
             >
               <HeartIcon className="text-base" />
             </button>
@@ -642,6 +669,187 @@ export default function NowPlayingBar() {
         </>
       ) : (
         <div className="text-ink-secondary text-xs sm:text-sm">Pick a song to start playing.</div>
+      )}
+
+      {/* Expanded Now Playing sheet (Apple Music style full player) */}
+      {sheetOpen && track && (
+        <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-label="Now Playing">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSheetOpen(false)} />
+          <div className="relative min-h-full flex items-start sm:items-center justify-center p-3 sm:p-6">
+            <div className="glass-strong w-full max-w-2xl rounded-[32px] p-5 sm:p-8 my-auto text-ink-primary">
+              <div className="flex items-center justify-between mb-5">
+                <span className="w-16" />
+                <span className="text-[11px] uppercase tracking-[0.18em] font-bold text-ink-secondary">
+                  Now Playing
+                </span>
+                <button
+                  className="glass-chip w-16 h-9 rounded-full text-sm font-semibold shrink-0 active:scale-95 transition"
+                  onClick={() => setSheetOpen(false)}
+                >
+                  Done
+                </button>
+              </div>
+
+              <img
+                src={track.thumbnail}
+                alt=""
+                className="w-full max-w-[340px] aspect-square object-cover rounded-[20px] shadow-popover ring-1 ring-black/10 dark:ring-white/10 mx-auto"
+              />
+
+              <div className="flex items-start justify-between gap-3 mt-5 max-w-[340px] mx-auto w-full">
+                <div className="min-w-0">
+                  <div className="text-lg font-bold truncate" title={track.title}>
+                    {track.title}
+                  </div>
+                  <div className="text-sm text-ink-secondary truncate" title={track.artist}>
+                    {track.artist}
+                  </div>
+                </div>
+                <button
+                  className={`btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
+                  aria-label={liked.some((t) => t.id === track.id) ? "Remove from Liked Songs" : "Save to Liked Songs"}
+                  aria-pressed={liked.some((t) => t.id === track.id)}
+                  onClick={() => toggleLike(track)}
+                >
+                  <HeartIcon className="text-xl" />
+                </button>
+              </div>
+
+              <div className="max-w-[420px] mx-auto w-full mt-4">
+                <input
+                  ref={sheetSeekRef}
+                  type="range"
+                  className="spotify w-full"
+                  min={0}
+                  max={dur || 100}
+                  value={Math.min(seekPreview ?? liveMs, dur || 0)}
+                  disabled={!hostCanControl}
+                  style={
+                    {
+                      ["--track" as any]: `linear-gradient(to right, #fa2d48 ${progress}%, #dcdce3 ${progress}%)`,
+                      ["--thumb" as any]: "#fff",
+                    } as React.CSSProperties
+                  }
+                  onPointerDown={() => {
+                    if (hostCanControl) setSeeking(true);
+                  }}
+                  onChange={(e) => {
+                    if (!hostCanControl) return;
+                    setSeekPreview(Number(e.target.value));
+                  }}
+                  onPointerUp={() => {
+                    if (!hostCanControl) return;
+                    commitSeek(seekPreview ?? liveMs);
+                    setSeekPreview(null);
+                    setSeeking(false);
+                  }}
+                  onPointerCancel={() => {
+                    setSeekPreview(null);
+                    setSeeking(false);
+                  }}
+                  aria-label="Seek"
+                />
+                <div className="flex justify-between text-xs text-ink-secondary tabular-nums mt-1">
+                  <span ref={sheetTimeRef}>{fmt(liveMs)}</span>
+                  <span ref={sheetDurRef}>{fmt(dur)}</span>
+                </div>
+                {audioError && <div className="text-xs text-brand text-center mt-1">{audioError}</div>}
+              </div>
+
+              <div className="flex items-center justify-center gap-5 sm:gap-7 mt-4 text-ink-secondary">
+                <button
+                  className={`btn-icon !p-2 relative ${shuffle && !inJam ? "!text-brand" : "hover:text-ink-primary"} disabled:opacity-40`}
+                  aria-label="Shuffle"
+                  aria-pressed={shuffle}
+                  title={inJam ? "Shuffle is for your personal queue" : "Shuffle"}
+                  disabled={inJam}
+                  onClick={toggleShuffle}
+                >
+                  <ShuffleIcon className="text-lg" />
+                  {shuffle && !inJam && (
+                    <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-brand" />
+                  )}
+                </button>
+                <button
+                  className="btn-icon !p-2 disabled:opacity-40"
+                  aria-label="Previous"
+                  disabled={inJam ? !hostCanControl : personalIdx <= 0}
+                  onClick={doPrev}
+                >
+                  <SkipPrevIcon className="text-2xl" />
+                </button>
+                <button
+                  className="btn-circle-lg w-14 h-14 disabled:opacity-40"
+                  aria-label={isPlaying ? "Pause" : "Play"}
+                  onClick={actuallyPaused ? doPlay : doPause}
+                >
+                  {actuallyPaused ? <PlayIcon className="text-2xl ml-0.5" /> : <PauseIcon className="text-2xl" />}
+                </button>
+                <button
+                  className="btn-icon !p-2 disabled:opacity-40"
+                  aria-label="Next"
+                  disabled={inJam ? !hostCanControl : false}
+                  onClick={doNext}
+                >
+                  <SkipNextIcon className="text-2xl" />
+                </button>
+                <button
+                  className={`btn-icon !p-2 relative ${repeatMode !== "off" && !inJam ? "!text-brand" : "hover:text-ink-primary"} disabled:opacity-40`}
+                  aria-label="Repeat"
+                  aria-pressed={repeatMode !== "off"}
+                  title={inJam ? "Repeat is for your personal queue" : `Repeat: ${repeatMode}`}
+                  disabled={inJam}
+                  onClick={cycleRepeat}
+                >
+                  <RepeatIcon className="text-lg" />
+                  {repeatMode === "one" && !inJam && (
+                    <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-brand text-white text-[8px] font-bold flex items-center justify-center">1</span>
+                  )}
+                  {repeatMode === "all" && !inJam && (
+                    <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-brand" />
+                  )}
+                </button>
+              </div>
+
+              <div className="mt-6">
+                <h4 className="text-[11px] uppercase tracking-[0.18em] font-bold text-ink-secondary mb-2">
+                  {inJam ? "Jam Queue" : "Up Next"}
+                </h4>
+                <ol className="max-h-64 overflow-y-auto pr-1">
+                  {(inJam ? (room?.queue ?? []) : personalQueue).map((t, i) => {
+                    const isCurrent = inJam ? t.id === room?.currentTrackId : i === personalIdx;
+                    return (
+                      <li key={`${t.id}-${i}`}>
+                        <button
+                          className={`w-full flex items-center gap-3 px-2 py-2 rounded-[14px] text-left active:bg-black/[0.04] dark:active:bg-white/5 ${
+                            isCurrent ? "bg-brand/10" : ""
+                          }`}
+                          onClick={() => {
+                            if (!inJam) personalJump(i);
+                            else if (isHost) jumpToTrack(t.id);
+                          }}
+                        >
+                          <img
+                            src={t.thumbnail}
+                            alt=""
+                            className="w-10 h-10 rounded-[7px] object-cover ring-1 ring-black/5 dark:ring-white/10 shrink-0"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className={`block truncate text-sm ${isCurrent ? "text-brand font-semibold" : "text-ink-primary"}`}>
+                              {t.title}
+                            </span>
+                            <span className="block truncate text-xs text-ink-secondary">{t.artist}</span>
+                          </span>
+                          {isCurrent && <span className="text-brand text-xs shrink-0">▶</span>}
+                        </button>
+                      </li>
+                    );
+                    })}
+                </ol>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </footer>
   );

@@ -2,7 +2,12 @@ import { create } from "zustand";
 import type { RoomSnapshot, Track } from "./types";
 import { getSocket } from "./socket";
 import { apiOrigin } from "./config";
-import { searchJioSaavn } from "./jiosaavn";
+import {
+  searchJioSaavn,
+  searchJioSaavnPlaylists,
+  getJioSaavnSuggestions,
+  type SaavnPlaylist,
+} from "./jiosaavn";
 
 interface JamState {
   // ---- Identity / room -----------------------------------------------
@@ -51,6 +56,8 @@ interface JamState {
   personalSeek: (positionMs: number) => void;
   personalRemove: (idx: number) => void;
   personalClear: () => void;
+  personalPlayList: (tracks: Track[]) => void;
+  personalJump: (idx: number) => void;
   acknowledgePlayIntent: () => void;
   // Personal-mode extras (Spotify/Apple-style toggles, local only).
   shuffle: boolean;
@@ -65,6 +72,7 @@ interface JamState {
 
   // ---- Search --------------------------------------------------------
   searchResults: Track[];
+  searchPlaylists: SaavnPlaylist[];
   setSearchResults: (tracks: Track[]) => void;
   search: (q: string) => Promise<void>;
 
@@ -179,6 +187,7 @@ export const useJamStore = create<JamState>((set, get) => {
     history: loadHistory(),
 
     searchResults: [],
+    searchPlaylists: [],
 
     bindAudio: (el) => set({ audioRef: el }),
 
@@ -244,6 +253,35 @@ export const useJamStore = create<JamState>((set, get) => {
       if (nextIdx >= personalQueue.length) {
         if (repeatMode === "all" && personalQueue.length > 0) {
           nextIdx = shuffle ? randomIdx() : 0;
+        } else if (auto && personalQueue[personalIdx]?.source === "jiosaavn") {
+          // Endless radio: queue suggestions of the finished song and
+          // keep playing (Apple Music autoplay behaviour).
+          const cur = personalQueue[personalIdx];
+          const baseQueue = personalQueue;
+          void (async () => {
+            try {
+              const fresh = (await getJioSaavnSuggestions(cur.id, 15)).filter(
+                (t) => !baseQueue.some((x) => x.id === t.id),
+              );
+              if (fresh.length === 0) throw new Error("no suggestions");
+              const merged = [...baseQueue, ...fresh];
+              set({
+                personalQueue: merged,
+                personalIdx: baseQueue.length,
+                personalPositionMs: 0,
+                personalPlaying: true,
+                playIntent: true,
+              });
+              get().recordPlay(fresh[0]);
+              const ar = get().audioRef;
+              if (ar) ar.play().catch(() => {});
+              get()._syncPersonal();
+            } catch {
+              set({ personalPlaying: false, personalPositionMs: 0, playIntent: false });
+              get()._syncPersonal();
+            }
+          })();
+          return;
         } else {
           set({ personalPlaying: false, personalPositionMs: 0, playIntent: false });
           get()._syncPersonal();
@@ -287,6 +325,34 @@ export const useJamStore = create<JamState>((set, get) => {
     },
 
     acknowledgePlayIntent: () => set({ playIntent: false }),
+
+    personalPlayList(tracks) {
+      if (!tracks || tracks.length === 0) return;
+      const { audioRef } = get();
+      set({
+        personalQueue: tracks,
+        personalIdx: 0,
+        personalPlaying: true,
+        personalPositionMs: 0,
+        playIntent: true,
+      });
+      get().recordPlay(tracks[0]);
+      if (audioRef) audioRef.play().catch(() => {});
+      get()._syncPersonal();
+    },
+    personalJump(idx) {
+      const { personalQueue, audioRef } = get();
+      if (idx < 0 || idx >= personalQueue.length) return;
+      set({
+        personalIdx: idx,
+        personalPositionMs: 0,
+        personalPlaying: true,
+        playIntent: true,
+      });
+      get().recordPlay(personalQueue[idx]);
+      if (audioRef) audioRef.play().catch(() => {});
+      get()._syncPersonal();
+    },
 
     toggleShuffle() {
       const next = !get().shuffle;
@@ -440,9 +506,12 @@ export const useJamStore = create<JamState>((set, get) => {
         // personal listening (works with our server off / in the APK
         // on any network). Falls through to the backend YouTube
         // search below when both mirrors are unreachable.
-        const songs = await searchJioSaavn(q, 25);
-        if (songs.length > 0) {
-          set({ searchResults: songs });
+        const [songs, playlists] = await Promise.all([
+          searchJioSaavn(q, 25),
+          searchJioSaavnPlaylists(q, 12),
+        ]);
+        if (songs.length > 0 || playlists.length > 0) {
+          set({ searchResults: songs, searchPlaylists: playlists });
           return;
         }
       } catch {
@@ -456,18 +525,29 @@ export const useJamStore = create<JamState>((set, get) => {
             signal: ctrl.signal,
           });
           const data = await res.json();
-          set({ searchResults: data.tracks ?? [] });
+          set({ searchResults: data.tracks ?? [], searchPlaylists: [] });
         } finally {
           clearTimeout(timer);
         }
       } catch {
         // Server unreachable (PC off / not on same WiFi): fail soft to an
         // empty result instead of leaving the spinner hanging forever.
-        set({ searchResults: [] });
+        set({ searchResults: [], searchPlaylists: [] });
       }
     },
 
     async addToQueue(track) {
+      // Resolve the direct stream URL on the host first so every
+      // client in the room can start instantly with no per-client
+      // resolve delay. JioSaavn tracks already carry their URL.
+      if (!track.streamUrl && track.source !== "jiosaavn") {
+        try {
+          const r = await resolveAudioUrl(track.id);
+          track = { ...track, streamUrl: r.url, streamExpiresAt: r.expiresAt };
+        } catch {
+          /* queue as-is; clients will resolve themselves */
+        }
+      }
       const sock = getSocket();
       await new Promise<void>((resolve, reject) => {
         sock.emit("add_to_queue", { track }, (resp: any) => {
@@ -524,7 +604,7 @@ async _syncAudio(room) {
         // JioSaavn track queued in the room: its CDN stream URL
         // travelled with the track object, play it directly.
         url = jamTrack.streamUrl;
-        expiresAt = Date.now() + 4 * 60 * 60 * 1000;
+        expiresAt = jamTrack.streamExpiresAt ?? Date.now() + 4 * 60 * 60 * 1000;
         set({ audioUrl: url, audioUrlExpiresAt: expiresAt, audioUrlTrackId: wantTrackId });
         needSrcUpdate = true;
       } else if (audioUrlTrackId !== wantTrackId || !audioUrl || srcExpired) {
@@ -559,7 +639,7 @@ async _syncAudio(room) {
         // actually hear audio without waiting for a host action.
         const onLoaded = () => {
           const drift = Math.abs(audioRef.currentTime * 1000 - extrapolatedMs);
-          if (drift > 1500) audioRef.currentTime = extrapolatedMs / 1000;
+          if (drift > 750) audioRef.currentTime = extrapolatedMs / 1000;
           audioRef.removeEventListener("loadedmetadata", onLoaded);
         };
         const onCanPlay = () => {
@@ -603,7 +683,7 @@ async _syncAudio(room) {
         set({ _lastSyncedRoomIsPlaying: room.isPlaying });
       }
 
-      if (driftMs > 1500) {
+      if (driftMs > 750) {
         audioRef.currentTime = target;
       }
     },
@@ -628,7 +708,7 @@ async _syncAudio(room) {
         // JioSaavn track: CDN stream URL travels with the track, so
         // playback never calls the backend resolver (server can be off).
         audioUrl = track.streamUrl;
-        audioUrlExpiresAt = Date.now() + 4 * 60 * 60 * 1000;
+        audioUrlExpiresAt = track.streamExpiresAt ?? Date.now() + 4 * 60 * 60 * 1000;
         audioUrlTrackId = track.id;
         set({ audioUrl, audioUrlExpiresAt, audioUrlTrackId });
         needSrcUpdate = true;

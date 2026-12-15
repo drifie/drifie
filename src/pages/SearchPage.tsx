@@ -2,6 +2,7 @@ import React from "react";
 import { useState } from "react";
 import { useJamStore } from "../lib/store";
 import type { Track } from "../lib/types";
+import { getJioSaavnPlaylistSongs } from "../lib/jiosaavn";
 import { SearchIcon, XIcon } from "../components/icons";
 
 const SUGGESTIONS = [
@@ -162,7 +163,8 @@ function SongRow({
 }
 
 export default function SearchPage() {
-  const { search, searchResults, personalAdd, history } = useJamStore();
+  const { search, searchResults, searchPlaylists, personalAdd, personalPlayList, history } =
+    useJamStore();
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
@@ -272,6 +274,34 @@ export default function SearchPage() {
         </>
       ) : (
         <section>
+          {searchPlaylists.length > 0 && (
+            <div className="mb-6">
+              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Playlists</h3>
+              <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+                {searchPlaylists.map((p) => (
+                  <button
+                    key={p.id}
+                    className="w-36 shrink-0 text-left active:scale-95 transition"
+                    onClick={async () => {
+                      const tracks = await getJioSaavnPlaylistSongs(p.id);
+                      if (tracks.length > 0) personalPlayList(tracks);
+                    }}
+                  >
+                    <img
+                      src={p.thumbnail}
+                      alt=""
+                      className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/10 dark:ring-white/10"
+                      loading="lazy"
+                    />
+                    <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{p.title}</span>
+                    {p.songCount && (
+                      <span className="block text-[13px] text-ink-secondary">{p.songCount} songs</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex items-baseline gap-2 mb-1">
             <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
               Results for &ldquo;{q.trim()}&rdquo;
