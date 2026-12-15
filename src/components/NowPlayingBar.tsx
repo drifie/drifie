@@ -1122,6 +1122,10 @@ export default function NowPlayingBar() {
     durRef.current = dur;
   }, [dur]);
 
+  // No track anywhere: show nothing (no empty placeholder bar).
+  // The music bar only appears once a song is queued/playing.
+  if (!track) return null;
+
   return (
     <footer className="bg-white/80 dark:bg-neutral-900/85 backdrop-blur-md shadow-popover ring-1 ring-black/5 dark:ring-white/10 min-h-16 sm:h-[76px] mx-3 mb-2 mt-1 rounded-[28px] px-3 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
       {track ? (
