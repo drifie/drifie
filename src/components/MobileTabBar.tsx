@@ -25,7 +25,7 @@ export default function MobileTabBar() {
       style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
       aria-label="Primary"
     >
-      <div className="glass-strong rounded-[28px] flex items-center justify-around px-2 py-1.5">
+      <div className="rounded-[28px] bg-white/85 dark:bg-neutral-900/90 backdrop-blur-md shadow-popover ring-1 ring-black/5 dark:ring-white/10 flex items-center justify-around px-2 py-1.5">
         <NavLink to="/" end className={({ isActive }) => item(isActive)}>
           <HomeIcon className="text-[22px]" />
           <span className="text-[10px] font-semibold">Home</span>

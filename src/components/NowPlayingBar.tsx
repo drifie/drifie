@@ -761,6 +761,7 @@ export default function NowPlayingBar() {
   const countedRef = React.useRef<string | null>(null);
   const lyricRefs = React.useRef<(HTMLParagraphElement | null)[]>([]);
   const lyricsScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const autoScrollPauseRef = React.useRef(0);
   React.useEffect(() => {
     setAudioError(null);
     countedRef.current = null;
@@ -935,6 +936,8 @@ export default function NowPlayingBar() {
       : -1;
   React.useEffect(() => {
     if (!sheetOpen || !lyricsFull || activeLyricIdx < 0) return;
+    // Don't fight the user's own scrolling.
+    if (Date.now() < autoScrollPauseRef.current) return;
     const container = lyricsScrollRef.current;
     const el = lyricRefs.current[activeLyricIdx];
     if (!container || !el) return;
@@ -1102,7 +1105,7 @@ export default function NowPlayingBar() {
   }, [dur]);
 
   return (
-    <footer className="glass-strong min-h-16 sm:h-[76px] mx-3 mb-2 mt-1 rounded-[28px] px-3 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
+    <footer className="bg-white/80 dark:bg-neutral-900/85 backdrop-blur-md shadow-popover ring-1 ring-black/5 dark:ring-white/10 min-h-16 sm:h-[76px] mx-3 mb-2 mt-1 rounded-[28px] px-3 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
       {track ? (
         <>
           {/* Left: track info */}
@@ -1356,7 +1359,7 @@ export default function NowPlayingBar() {
                             isCurrent ? "bg-brand/10" : ""
                           }`}
                         >
-                          <img src={t.thumbnail} alt="" className="w-9 h-9 rounded object-cover" />
+                          <span className="relative block w-9 h-9 rounded-[8px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10"><img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" /></span>
                           <div className="min-w-0 flex-1">
                             <div
                               className={`min-w-0 truncate text-sm ${isCurrent ? "text-brand" : ""}`}
@@ -1452,7 +1455,7 @@ export default function NowPlayingBar() {
           />
           <div className="relative min-h-full flex justify-center p-3 sm:p-6">
             <div
-              className={`glass-strong relative w-full max-w-[600px] rounded-[36px] overflow-hidden p-5 sm:p-7 my-auto shadow-popover text-ink-primary ${
+              className={`relative w-full max-w-[600px] rounded-[36px] overflow-hidden bg-white/85 dark:bg-neutral-900/90 p-5 sm:p-7 my-auto shadow-popover text-ink-primary ${
                 sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
               }`}
             >
@@ -1875,7 +1878,16 @@ export default function NowPlayingBar() {
               )}
 
               {lyricsFull && (
-                <div ref={lyricsScrollRef} className="fixed inset-0 z-20 glass-strong overflow-y-auto anim-fade-in">
+                <div
+                  ref={lyricsScrollRef}
+                  className="fixed inset-0 z-20 bg-white/95 dark:bg-neutral-950/95 overflow-y-auto anim-fade-in"
+                  onTouchStart={() => {
+                    autoScrollPauseRef.current = Date.now() + 2500;
+                  }}
+                  onWheel={() => {
+                    autoScrollPauseRef.current = Date.now() + 2500;
+                  }}
+                >
                   <div className="min-h-full flex flex-col max-w-[640px] mx-auto w-full">
                     <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3">
                       <button
@@ -1948,7 +1960,7 @@ export default function NowPlayingBar() {
                                 ref={(el) => {
                                   lyricRefs.current[idx] = el;
                                 }}
-                                className={`leading-[1.3] font-extrabold text-[24px] [transition-property:color,opacity,transform] duration-500 ease-out ${
+                                className={`leading-[1.3] font-extrabold text-[24px] [content-visibility:auto] [transition-property:color,opacity,transform] duration-500 ease-out ${
                                   isActiveLine ? "scale-[1.06] origin-left" : ""
                                 } ${hostCanControl ? "cursor-pointer" : ""}`}
                                 onClick={() => {
@@ -1989,7 +2001,7 @@ export default function NowPlayingBar() {
                     </div>
 
                     <div className="sticky bottom-4 z-10 px-4 pb-1">
-                      <div className="rounded-full bg-black/60 backdrop-blur-xl ring-1 ring-white/20 shadow-popover px-4 py-3 flex items-center gap-3 text-white">
+                      <div className="rounded-full bg-black/85 ring-1 ring-white/20 shadow-popover px-4 py-3 flex items-center gap-3 text-white">
                         <button
                           className="w-11 h-11 shrink-0 rounded-full bg-white text-black shadow-popover flex items-center justify-center active:scale-95 transition disabled:opacity-40"
                           aria-label={actuallyPaused ? "Play" : "Pause"}

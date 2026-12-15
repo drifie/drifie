@@ -80,9 +80,11 @@ export default function Sidebar() {
               personalQueue.map((t, i) => (
                 <li
                   key={`${t.id}-${i}`}
-                  className="grid grid-cols-[auto_1fr] gap-3 items-center p-2 rounded-lg hover:bg-black/[0.04] cursor-pointer"
+                  className="grid grid-cols-[auto_1fr] gap-3 items-center p-2 rounded-[14px] overflow-hidden hover:bg-black/[0.04] cursor-pointer"
                 >
-                  <img src={t.thumbnail} alt="" className="w-12 h-12 rounded-md object-cover ring-1 ring-black/5" />
+                  <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
+                    <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" />
+                  </span>
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium">{t.title}</div>
                     <div className="truncate text-xs text-ink-secondary">{t.artist}</div>

@@ -89,7 +89,7 @@ function JamQueueRow({
           onTap(t);
         }}
       >
-        <img src={t.thumbnail} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
+        <span className="relative block w-10 h-10 rounded-[8px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10"><img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" /></span>
         <div className="min-w-0 flex-1">
           <div className="min-w-0 truncate text-sm text-ink-primary" title={t.title}>
             {t.title}
@@ -586,7 +586,7 @@ export default function JamRoom() {
                       isCurrent ? "bg-brand/10" : ""
                     }`}
                   >
-                    <img src={t.thumbnail} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
+                    <span className="relative block w-10 h-10 rounded-[8px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10"><img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" /></span>
                     <div className="min-w-0 flex-1">
                       <div
                         className={`truncate text-sm ${isCurrent ? "text-brand" : ""}`}

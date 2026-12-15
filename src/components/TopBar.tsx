@@ -47,7 +47,7 @@ export default function TopBar({ title }: { title: string }) {
   }, [theme]);
 
   return (
-    <header className="min-h-[56px] sm:h-16 pt-[env(safe-area-inset-top)] px-2.5 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 gap-1.5 bg-white/45 dark:bg-black/40 backdrop-blur-2xl backdrop-saturate-150 border-b border-white/50 dark:border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
+    <header className="min-h-[56px] sm:h-16 pt-[env(safe-area-inset-top)] px-2.5 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 gap-1.5 bg-white/75 dark:bg-black/70 backdrop-blur-md border-b border-white/50 dark:border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
       <div className="flex flex-1 items-center gap-1 sm:gap-2 min-w-0">
         <button
           className="btn-circle-md w-8 h-8 hidden sm:inline-flex"

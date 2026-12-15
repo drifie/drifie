@@ -113,7 +113,9 @@ function HomeListRow({
         }}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <img src={t.thumbnail} alt="" className="w-12 h-12 rounded-[7px] object-cover ring-1 ring-black/5 dark:ring-white/10 shrink-0" />
+          <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
+            <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" />
+          </span>
           <div className="min-w-0">
             <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>{t.title}</div>
             <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
