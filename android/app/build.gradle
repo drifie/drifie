@@ -23,6 +23,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Not debuggable: blocks run-as / data tampering with the
+            // app's storage (e.g. forcing the unlocked flag).
+            debuggable false
+        }
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

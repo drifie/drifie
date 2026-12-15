@@ -7,6 +7,7 @@ import TopBar from "./TopBar";
 import NowPlayingBar from "./NowPlayingBar";
 import MobileTabBar from "./MobileTabBar";
 import { useJamStore } from "../lib/store";
+import { passwordMatches } from "../lib/passwordHash";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Home",
@@ -27,7 +28,6 @@ export default function AppShell() {
   // One-time app password: asked on first launch after install;
   // once unlocked correctly it is remembered until the app data
   // is cleared / reinstalled.
-  const APP_PASSWORD = "nitin561";
   const [locked, setLocked] = React.useState<boolean>(() => {
     try {
       return localStorage.getItem("drifie:unlocked") !== "1";
@@ -39,7 +39,7 @@ export default function AppShell() {
   const [lockError, setLockError] = React.useState(false);
   const [lockAttempts, setLockAttempts] = React.useState(0);
   const unlock = () => {
-    if (lockPw === APP_PASSWORD) {
+    if (passwordMatches(lockPw)) {
       try {
         localStorage.setItem("drifie:unlocked", "1");
       } catch {

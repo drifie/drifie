@@ -203,6 +203,7 @@ function WaveSeek({
   durMs,
   disabled,
   playing,
+  getValueMs,
   onScrub,
   onCommit,
 }: {
@@ -210,44 +211,69 @@ function WaveSeek({
   durMs: number;
   disabled?: boolean;
   playing?: boolean;
+  // Live position reader (audio element) so the wave and thumb can
+  // update directly in rAF at the display's native refresh rate
+  // (60–144Hz) instead of through React state.
+  getValueMs?: () => number;
   onScrub: (ms: number | null) => void;
   onCommit: (ms: number) => void;
 }) {
-  const [phase, setPhase] = React.useState(0);
-  React.useEffect(() => {
-    if (!playing) return;
-    let rafId = 0;
-    let last = 0;
-    const tick = (t: number) => {
-      if (t - last >= 33) {
-        last = t;
-        setPhase((p) => p + 0.32);
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [playing]);
   const barRef = React.useRef<HTMLDivElement | null>(null);
   const scrubbingRef = React.useRef(false);
+  const pathRef = React.useRef<SVGPathElement | null>(null);
+  const bgLineRef = React.useRef<SVGLineElement | null>(null);
+  const thumbRef = React.useRef<HTMLDivElement | null>(null);
+  const phaseRef = React.useRef(0);
+  const progressRef = React.useRef(0);
+  const playingRef = React.useRef(!!playing);
+  const durMsRef = React.useRef(durMs);
+  const getValueRef = React.useRef(getValueMs);
+  playingRef.current = !!playing;
+  durMsRef.current = durMs;
+  getValueRef.current = getValueMs;
   const progress = durMs > 0 ? Math.max(0, Math.min(1, valueMs / durMs)) : 0;
+  progressRef.current = progress;
   const endX = progress * 100;
   // Straight played line, with a small wave only in the stretch
   // just behind the playhead (Spotify lock-screen style).
-  const playedPath = (() => {
-    if (endX <= 0.5) return "";
-    const waveStart = Math.max(0, endX - 16);
+  const buildPath = (end: number, phase: number) => {
+    if (end <= 0.5) return "";
+    const waveStart = Math.max(0, end - 16);
     let d = `M0 12`;
     if (waveStart > 0) d += ` L${waveStart.toFixed(1)} 12`;
-    const seg = Math.max(0.1, endX - waveStart);
-    for (let x = waveStart; x <= endX; x += 1.5) {
+    const seg = Math.max(0.1, end - waveStart);
+    for (let x = waveStart; x <= end; x += 1.5) {
       const u = Math.min(1, (x - waveStart) / seg);
       const y = 12 + 3.4 * Math.sin(Math.PI * u) * Math.sin(x * 0.9 - phase);
       d += ` L${x.toFixed(1)} ${y.toFixed(2)}`;
     }
-    d += ` L${endX.toFixed(1)} 12`;
+    d += ` L${end.toFixed(1)} 12`;
     return d;
-  })();
+  };
+  const playedPath = buildPath(endX, 0);
+  // Display-refresh loop written as direct DOM attribute updates —
+  // no React re-renders, so it tracks 60/90/120/144Hz panels natively.
+  React.useEffect(() => {
+    let rafId = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(50, now - last);
+      last = now;
+      if (playingRef.current) phaseRef.current += dt * 0.02;
+      let end = progressRef.current * 100;
+      const getValue = getValueRef.current;
+      if (getValue && !scrubbingRef.current && durMsRef.current > 0) {
+        end = Math.max(0, Math.min(100, (getValue() / durMsRef.current) * 100));
+      }
+      if (pathRef.current) pathRef.current.setAttribute("d", buildPath(end, phaseRef.current));
+      if (bgLineRef.current) bgLineRef.current.setAttribute("x1", end.toFixed(2));
+      if (thumbRef.current) thumbRef.current.style.left = `${end}%`;
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const fracFromEvent = (e: React.PointerEvent) => {
     const r = barRef.current?.getBoundingClientRect();
     if (!r || r.width <= 0) return 0;
@@ -308,6 +334,7 @@ function WaveSeek({
         aria-hidden="true"
       >
         <line
+          ref={bgLineRef}
           x1={endX}
           y1="12"
           x2="100"
@@ -317,8 +344,8 @@ function WaveSeek({
           strokeLinecap="round"
           vectorEffect="non-scaling-stroke"
         />
-        {playedPath && (
-          <path
+        <path
+            ref={pathRef}
             d={playedPath}
             fill="none"
             stroke="#fa2d48"
@@ -327,9 +354,9 @@ function WaveSeek({
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
           />
-        )}
       </svg>
       <div
+        ref={thumbRef}
         className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full bg-white shadow-md ring-1 ring-black/15 pointer-events-none"
         style={{ left: `${progress * 100}%` }}
       />
@@ -1633,6 +1660,10 @@ export default function NowPlayingBar() {
                   durMs={dur || 100}
                   disabled={!hostCanControl}
                   playing={actuallyPlaying && seekPreview == null}
+                  getValueMs={() => {
+                    const a = audioRef;
+                    return a ? a.currentTime * 1000 : liveMs;
+                  }}
                   onScrub={(ms) => {
                     if (ms == null) {
                       setSeekPreview(null);
