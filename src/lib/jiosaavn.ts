@@ -138,6 +138,20 @@ export async function getJioSaavnSuggestions(
   return data ? songsFrom(data) : [];
 }
 
+// Fresh single-track fetch (new CDN stream URL). Used to revive
+// saved/history/queue tracks whose stored stream URL has expired.
+export async function getJioSaavnTrack(id: string): Promise<Track | null> {
+  const data = await fetchFirst(`/api/songs/${encodeURIComponent(id)}`);
+  if (!data) return null;
+  const d = data?.data;
+  const arr = Array.isArray(d) ? d : d ? [d] : [];
+  const tracks = arr
+    .filter((s: any) => s?.id)
+    .map(mapSong)
+    .filter((t: Track) => !!t.streamUrl);
+  return tracks.find((t) => t.id === id) ?? tracks[0] ?? null;
+}
+
 export interface SaavnArtist {
   id: string;
   name: string;

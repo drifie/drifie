@@ -7,6 +7,7 @@ import {
   searchJioSaavnPlaylists,
   searchJioSaavnArtists,
   getJioSaavnSuggestions,
+  getJioSaavnTrack,
   type SaavnPlaylist,
   type SaavnArtist,
 } from "./jiosaavn";
@@ -112,6 +113,10 @@ async function resolveAudioUrl(videoId: string): Promise<{ url: string; expiresA
     expiresAt: Date.now() + 6 * 60 * 60 * 1000,
   };
 }
+
+// Per-track cooldown for stream re-resolves after an audio error,
+// so a persistently failing source does not retry in a tight loop.
+const streamRetryAt = new Map<string, number>();
 
 function loadLiked(): Track[] {
   try {
@@ -704,18 +709,43 @@ async _syncAudio(room) {
       let needSrcUpdate = false;
       const jamTrack = room.queue.find((t) => t.id === wantTrackId) ?? null;
       const srcExpired = (expiresAt ?? 0) < Date.now() + 30_000;
-      if (jamTrack?.streamUrl && (audioUrlTrackId !== wantTrackId || srcExpired || !url)) {
+      const jamStreamStale =
+        jamTrack?.streamExpiresAt != null &&
+        jamTrack.streamExpiresAt < Date.now() + 30_000;
+      const jamSrcBroken = audioRef?.error != null;
+      if (
+        jamTrack?.streamUrl &&
+        !jamStreamStale &&
+        !jamSrcBroken &&
+        (audioUrlTrackId !== wantTrackId || srcExpired || !url)
+      ) {
         // JioSaavn track queued in the room: its CDN stream URL
         // travelled with the track object, play it directly.
         url = jamTrack.streamUrl;
         expiresAt = jamTrack.streamExpiresAt ?? Date.now() + 4 * 60 * 60 * 1000;
         set({ audioUrl: url, audioUrlExpiresAt: expiresAt, audioUrlTrackId: wantTrackId });
         needSrcUpdate = true;
-      } else if (audioUrlTrackId !== wantTrackId || !audioUrl || srcExpired) {
+      } else if (
+        audioUrlTrackId !== wantTrackId ||
+        !audioUrl ||
+        srcExpired ||
+        jamStreamStale ||
+        jamSrcBroken
+      ) {
         try {
-          const r = await resolveAudioUrl(wantTrackId);
-          url = r.url;
-          expiresAt = r.expiresAt;
+          let freshUrl: string | null = null;
+          let freshExpires = Date.now() + 4 * 60 * 60 * 1000;
+          if (jamTrack?.source === "jiosaavn") {
+            const fresh = await getJioSaavnTrack(wantTrackId);
+            if (fresh?.streamUrl) freshUrl = fresh.streamUrl;
+          }
+          if (!freshUrl) {
+            const r = await resolveAudioUrl(wantTrackId);
+            freshUrl = r.url;
+            freshExpires = r.expiresAt;
+          }
+          url = freshUrl;
+          expiresAt = freshExpires;
           set({ audioUrl: url, audioUrlExpiresAt: expiresAt, audioUrlTrackId: wantTrackId });
           needSrcUpdate = true;
         } catch (err) {
@@ -814,19 +844,57 @@ async _syncAudio(room) {
       let { audioUrl, audioUrlExpiresAt, audioUrlTrackId } = get();
       let needSrcUpdate = false;
       const srcExpired = (audioUrlExpiresAt ?? 0) < Date.now() + 30_000;
-      if (track.streamUrl && (audioUrlTrackId !== track.id || srcExpired || !audioUrl)) {
-        // JioSaavn track: CDN stream URL travels with the track, so
+      const streamStale =
+        track.streamExpiresAt != null && track.streamExpiresAt < Date.now() + 30_000;
+      const srcBroken = audioRef?.error != null;
+      const canRetry = Date.now() - (streamRetryAt.get(track.id) ?? 0) > 10_000;
+      const needsResolve =
+        audioUrlTrackId !== track.id ||
+        !audioUrl ||
+        srcExpired ||
+        streamStale ||
+        (srcBroken && canRetry);
+      if (
+        track.streamUrl &&
+        !streamStale &&
+        !srcBroken &&
+        (audioUrlTrackId !== track.id || srcExpired || !audioUrl)
+      ) {
+        // Fresh-enough CDN stream URL travels with the track, so
         // playback never calls the backend resolver (server can be off).
         audioUrl = track.streamUrl;
         audioUrlExpiresAt = track.streamExpiresAt ?? Date.now() + 4 * 60 * 60 * 1000;
         audioUrlTrackId = track.id;
         set({ audioUrl, audioUrlExpiresAt, audioUrlTrackId });
         needSrcUpdate = true;
-      } else if (audioUrlTrackId !== track.id || !audioUrl || srcExpired) {
+      } else if (needsResolve) {
         try {
-          const r = await resolveAudioUrl(track.id);
-          audioUrl = r.url;
-          audioUrlExpiresAt = r.expiresAt;
+          streamRetryAt.set(track.id, Date.now());
+          let freshUrl: string | null = null;
+          let freshExpires = Date.now() + 4 * 60 * 60 * 1000;
+          if (track.source === "jiosaavn") {
+            const fresh = await getJioSaavnTrack(track.id);
+            if (fresh?.streamUrl) {
+              freshUrl = fresh.streamUrl;
+              const q = get().personalQueue.map((t) =>
+                t.id === track.id
+                  ? { ...t, streamUrl: fresh.streamUrl, streamExpiresAt: freshExpires }
+                  : t,
+              );
+              set({ personalQueue: q });
+            }
+          }
+          if (!freshUrl && track.streamUrl && !streamStale && !srcBroken) {
+            freshUrl = track.streamUrl;
+            freshExpires = track.streamExpiresAt ?? freshExpires;
+          }
+          if (!freshUrl) {
+            const r = await resolveAudioUrl(track.id);
+            freshUrl = r.url;
+            freshExpires = r.expiresAt;
+          }
+          audioUrl = freshUrl;
+          audioUrlExpiresAt = freshExpires;
           audioUrlTrackId = track.id;
           set({ audioUrl, audioUrlExpiresAt, audioUrlTrackId });
           needSrcUpdate = true;

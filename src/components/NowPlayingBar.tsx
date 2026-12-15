@@ -667,6 +667,11 @@ export default function NowPlayingBar() {
         1: "Aborted", 2: "Network", 3: "Decode", 4: "Not supported",
       };
       setAudioError(msgs[code ?? -1] ?? `Audio ${code}`);
+      // Personal mode: a stale/expired stream URL (old queue/history
+      // entries) recovers automatically by re-resolving a fresh one.
+      if (!room) {
+        void useJamStore.getState()._syncPersonal().catch(() => {});
+      }
     };
     const onCanPlay = () => {
       setReadyState(a.readyState);
