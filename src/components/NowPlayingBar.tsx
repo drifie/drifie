@@ -1,4 +1,5 @@
 import React from "react";
+import { createPortal } from "react-dom";
 import { useJamStore } from "../lib/store";
 import {
   PlayIcon,
@@ -672,7 +673,9 @@ export default function NowPlayingBar() {
       )}
 
       {/* Expanded Now Playing sheet (Apple Music style full player) */}
-      {sheetOpen && track && (
+      {sheetOpen &&
+        track &&
+        createPortal(
         <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-label="Now Playing">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSheetOpen(false)} />
           <div className="relative min-h-full flex items-start sm:items-center justify-center p-3 sm:p-6">
@@ -849,7 +852,8 @@ export default function NowPlayingBar() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </footer>
   );
