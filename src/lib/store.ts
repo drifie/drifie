@@ -58,6 +58,9 @@ interface JamState {
   cycleRepeat: () => void;
   liked: Track[];
   toggleLike: (track: Track) => void;
+  // Play history (drives Most Listened + Recently Played on Home).
+  history: { track: Track; plays: number; lastPlayedAt: number }[];
+  recordPlay: (track: Track) => void;
 
   // ---- Search --------------------------------------------------------
   searchResults: Track[];
@@ -97,6 +100,18 @@ function loadLiked(): Track[] {
     const raw = localStorage.getItem("jamify:liked");
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter((t: any) => t?.id) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadHistory(): JamState["history"] {
+  try {
+    const raw = localStorage.getItem("jamify:history");
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((e: any) => e?.track?.id && typeof e.plays === "number")
+      : [];
   } catch {
     return [];
   }
@@ -160,6 +175,7 @@ export const useJamStore = create<JamState>((set, get) => {
     repeatMode:
       (localStorage.getItem("jamify:repeat") as JamState["repeatMode"]) || "off",
     liked: loadLiked(),
+    history: loadHistory(),
 
     searchResults: [],
 
@@ -171,6 +187,7 @@ export const useJamStore = create<JamState>((set, get) => {
     personalAdd(track, playNow) {
       const q = [...get().personalQueue, track];
       if (playNow || get().personalIdx === -1) {
+        get().recordPlay(track);
         const { audioRef } = get();
         set({
           personalQueue: q,
@@ -233,6 +250,7 @@ export const useJamStore = create<JamState>((set, get) => {
         }
       }
       set({ personalIdx: nextIdx, personalPositionMs: 0, personalPlaying: true, playIntent: true });
+      get().recordPlay(personalQueue[nextIdx]);
       if (audioRef) audioRef.play().catch(() => {});
       get()._syncPersonal();
     },
@@ -287,6 +305,24 @@ export const useJamStore = create<JamState>((set, get) => {
       const next = exists ? liked.filter((t) => t.id !== track.id) : [track, ...liked];
       try { localStorage.setItem("jamify:liked", JSON.stringify(next)); } catch { /* ignore */ }
       set({ liked: next });
+    },
+    recordPlay(track) {
+      const h = [...get().history];
+      const i = h.findIndex((e) => e.track.id === track.id);
+      if (i >= 0) {
+        h[i] = { track, plays: h[i].plays + 1, lastPlayedAt: Date.now() };
+      } else {
+        h.unshift({ track, plays: 1, lastPlayedAt: Date.now() });
+      }
+      const trimmed = h
+        .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt)
+        .slice(0, 50);
+      try {
+        localStorage.setItem("jamify:history", JSON.stringify(trimmed));
+      } catch {
+        /* ignore */
+      }
+      set({ history: trimmed });
     },
 
     // ------------------------------------------------------------------

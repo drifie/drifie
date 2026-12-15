@@ -3,14 +3,44 @@ import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { ChevronLeftIcon, ChevronRightIcon, GroupIcon } from "./icons";
 
+const MoonIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+  </svg>
+);
+
+const SunIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </svg>
+);
+
 export default function TopBar({ title }: { title: string }) {
   const nav = useNavigate();
   const room = useJamStore((s) => s.room);
   const myId = useJamStore((s) => s.myId);
   const myName = useJamStore((s) => s.myName);
+  const [theme, setTheme] = React.useState<"light" | "dark">(() => {
+    try {
+      const saved = localStorage.getItem("drifie:theme");
+      if (saved === "dark" || saved === "light") return saved;
+      return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try {
+      localStorage.setItem("drifie:theme", theme);
+    } catch {
+      /* ignore */
+    }
+  }, [theme]);
 
   return (
-    <header className="h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 gap-2 bg-white/45 backdrop-blur-2xl backdrop-saturate-150 border-b border-white/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
+    <header className="h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 gap-2 bg-white/45 dark:bg-black/40 backdrop-blur-2xl backdrop-saturate-150 border-b border-white/50 dark:border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
       <div className="flex items-center gap-1 sm:gap-2 min-w-0">
         <button
           className="btn-circle-md w-8 h-8 hidden sm:inline-flex"
@@ -51,6 +81,14 @@ export default function TopBar({ title }: { title: string }) {
             <span className="sm:hidden">Jam</span>
           </button>
         )}
+        <button
+          className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary shrink-0 transition active:scale-95"
+          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          title={theme === "dark" ? "Light mode" : "Dark mode"}
+        >
+          {theme === "dark" ? <SunIcon className="text-[17px]" /> : <MoonIcon className="text-[17px]" />}
+        </button>
         <div
           className="w-8 h-8 rounded-full bg-brand text-white ring-2 ring-white/60 shadow-card flex items-center justify-center font-bold text-xs sm:text-sm shrink-0"
           title={myName || "guest"}

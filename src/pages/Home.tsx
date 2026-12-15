@@ -2,6 +2,7 @@ import React from "react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
+import type { Track } from "../lib/types";
 import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon } from "../components/icons";
 
 const SUGGESTIONS = [
@@ -13,9 +14,57 @@ const SUGGESTIONS = [
   "Black Sabbath",
 ];
 
+function HistoryRow({
+  title,
+  entries,
+  showPlays = false,
+  onPlay,
+}: {
+  title: string;
+  entries: { track: Track; plays: number }[];
+  showPlays?: boolean;
+  onPlay: (t: Track) => void;
+}) {
+  return (
+    <section className="mb-6 sm:mb-8">
+      <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">{title}</h3>
+      <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+        {entries.map((e, i) => (
+          <button
+            key={e.track.id}
+            onClick={() => onPlay(e.track)}
+            className="w-32 sm:w-36 shrink-0 text-left active:scale-95 transition"
+          >
+            <span className="relative block">
+              <img
+                src={e.track.thumbnail}
+                alt=""
+                className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/5 dark:ring-white/10"
+                loading="lazy"
+              />
+              {showPlays && (
+                <span className="glass-chip absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold text-ink-primary">
+                  #{i + 1}
+                </span>
+              )}
+            </span>
+            <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{e.track.title}</span>
+            <span className="block text-[13px] text-ink-secondary truncate">{e.track.artist}</span>
+            {showPlays && (
+              <span className="block text-[11px] text-ink-secondary">
+                {e.plays} {e.plays === 1 ? "play" : "plays"}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
   const nav = useNavigate();
-  const { search, searchResults, personalAdd } = useJamStore();
+  const { search, searchResults, personalAdd, history } = useJamStore();
   const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [loading, setLoading] = useState(false);
@@ -70,6 +119,12 @@ export default function Home() {
 
   const showEmpty = q.trim().length > 0 && searchResults.length === 0 && !loading;
   const showInitial = q.trim().length === 0;
+  const mostListened = [...history]
+    .sort((a, b) => b.plays - a.plays || b.lastPlayedAt - a.lastPlayedAt)
+    .slice(0, 10);
+  const recentlyPlayed = [...history]
+    .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt)
+    .slice(0, 8);
 
   return (
     <div className="pt-2">
@@ -114,7 +169,7 @@ export default function Home() {
             aria-label="Loading"
           />
         ) : (
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-white/70 ring-1 ring-black/10 text-[10px] text-ink-secondary font-mono shrink-0">
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/15 text-[10px] text-ink-secondary font-mono shrink-0">
             ⌘K
           </kbd>
         )}
@@ -134,19 +189,49 @@ export default function Home() {
         </div>
       )}
 
+      {showInitial && (
+        <>
+          {mostListened.length > 0 ? (
+            <HistoryRow
+              title="Most Listened"
+              entries={mostListened}
+              showPlays
+              onPlay={(t) => personalAdd(t, true)}
+            />
+          ) : (
+            <section className="mb-6 sm:mb-8">
+              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Most Listened</h3>
+              <div className="glass rounded-[20px] p-5">
+                <p className="font-semibold text-ink-primary">Nothing here yet</p>
+                <p className="text-sm text-ink-secondary mt-0.5">
+                  Songs you play most will show up here. Play a few songs and this list will fill up.
+                </p>
+              </div>
+            </section>
+          )}
+          {recentlyPlayed.length > 0 && (
+            <HistoryRow
+              title="Recently Played"
+              entries={recentlyPlayed}
+              onPlay={(t) => personalAdd(t, true)}
+            />
+          )}
+        </>
+      )}
+
       <div className="flex items-baseline justify-between mb-3 sm:mb-4 gap-2">
         <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
           {showInitial ? "Trending" : `Results for "${q.trim()}"`}
         </h3>
         <div className="glass-chip flex items-center gap-0.5 p-0.5 rounded-full shrink-0">
           <button
-            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "grid" ? "bg-white text-ink-primary shadow-card ring-1 ring-black/10" : "text-ink-secondary hover:text-ink-primary"}`}
+            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "grid" ? "bg-white dark:bg-white/20 text-ink-primary shadow-card ring-1 ring-black/10 dark:ring-white/20" : "text-ink-secondary hover:text-ink-primary"}`}
             onClick={() => setView("grid")}
           >
             Grid
           </button>
           <button
-            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "list" ? "bg-white text-ink-primary shadow-card ring-1 ring-black/10" : "text-ink-secondary hover:text-ink-primary"}`}
+            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "list" ? "bg-white dark:bg-white/20 text-ink-primary shadow-card ring-1 ring-black/10 dark:ring-white/20" : "text-ink-secondary hover:text-ink-primary"}`}
             onClick={() => setView("list")}
           >
             List

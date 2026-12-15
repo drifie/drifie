@@ -7,33 +7,38 @@
 // classes (bg-spotify-surface, text-brand, text-ink-secondary, ...)
 // restyle everywhere without touching component logic.
 export default {
+  // Class-based dark mode: `dark` class on <html> (toggled in TopBar,
+  // persisted in localStorage, defaults to the system preference).
+  // Colors below are CSS-variable driven so one token swap themes the
+  // whole app; variable values live in src/index.css (:root vs .dark).
+  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
         spotify: {
-          bg: "#ffffff",
-          "bg-elevated": "#f5f5f7",
-          "bg-highlight": "#f2f2f7",
-          "bg-press": "#e8e8ed",
-          surface: "#f5f5f7",
-          "surface-hover": "#ececf1",
-          "surface-2": "#e9e9ee",
-          "surface-3": "#dedee4",
-          deco: "#e5e5ea",
+          bg: "rgb(var(--spotify-bg) / <alpha-value>)",
+          "bg-elevated": "rgb(var(--spotify-bg-elevated) / <alpha-value>)",
+          "bg-highlight": "rgb(var(--spotify-bg-highlight) / <alpha-value>)",
+          "bg-press": "rgb(var(--spotify-bg-press) / <alpha-value>)",
+          surface: "rgb(var(--spotify-surface) / <alpha-value>)",
+          "surface-hover": "rgb(var(--spotify-surface-hover) / <alpha-value>)",
+          "surface-2": "rgb(var(--spotify-surface-2) / <alpha-value>)",
+          "surface-3": "rgb(var(--spotify-surface-3) / <alpha-value>)",
+          deco: "rgb(var(--spotify-deco) / <alpha-value>)",
         },
         brand: {
-          DEFAULT: "#fa2d48",
-          hover: "#e8263f",
-          press: "#c81e33",
-          accent: "#fc5c7c",
+          DEFAULT: "rgb(var(--brand) / <alpha-value>)",
+          hover: "rgb(var(--brand-hover) / <alpha-value>)",
+          press: "rgb(var(--brand-press) / <alpha-value>)",
+          accent: "rgb(var(--brand-accent) / <alpha-value>)",
         },
         ink: {
-          DEFAULT: "#1d1d1f",
-          primary: "#1d1d1f",
-          secondary: "#6e6e73",
-          muted: "#86868b",
-          tertiary: "#aeaeb2",
+          DEFAULT: "rgb(var(--ink) / <alpha-value>)",
+          primary: "rgb(var(--ink-primary) / <alpha-value>)",
+          secondary: "rgb(var(--ink-secondary) / <alpha-value>)",
+          muted: "rgb(var(--ink-muted) / <alpha-value>)",
+          tertiary: "rgb(var(--ink-tertiary) / <alpha-value>)",
         },
       },
       fontFamily: {

@@ -2,10 +2,56 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme tokens (RGB triplets consumed by tailwind.config.js).
+   Light is the default; `.dark` on <html> swaps every token at once. */
+:root {
+  color-scheme: light;
+  --spotify-bg: 255 255 255;
+  --spotify-bg-elevated: 245 245 247;
+  --spotify-bg-highlight: 242 242 247;
+  --spotify-bg-press: 232 232 237;
+  --spotify-surface: 245 245 247;
+  --spotify-surface-hover: 236 236 241;
+  --spotify-surface-2: 233 233 238;
+  --spotify-surface-3: 222 222 228;
+  --spotify-deco: 229 229 234;
+  --brand: 250 45 72;
+  --brand-hover: 232 38 63;
+  --brand-press: 200 30 51;
+  --brand-accent: 252 92 124;
+  --ink: 29 29 31;
+  --ink-primary: 29 29 31;
+  --ink-secondary: 110 110 115;
+  --ink-muted: 134 134 139;
+  --ink-tertiary: 174 174 178;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --spotify-bg: 0 0 0;
+  --spotify-bg-elevated: 28 28 30;
+  --spotify-bg-highlight: 44 44 46;
+  --spotify-bg-press: 58 58 60;
+  --spotify-surface: 28 28 30;
+  --spotify-surface-hover: 44 44 46;
+  --spotify-surface-2: 58 58 60;
+  --spotify-surface-3: 72 72 74;
+  --spotify-deco: 54 54 58;
+  --brand: 250 45 72;
+  --brand-hover: 252 92 124;
+  --brand-press: 200 30 51;
+  --brand-accent: 252 92 124;
+  --ink: 245 245 247;
+  --ink-primary: 245 245 247;
+  --ink-secondary: 174 174 178;
+  --ink-muted: 142 142 147;
+  --ink-tertiary: 110 110 115;
+}
+
 html, body, #root {
   height: 100%;
-  background: #ffffff;
-  color: #1d1d1f;
+  background: rgb(var(--spotify-bg));
+  color: rgb(var(--ink-primary));
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   max-width: 100%;
@@ -24,6 +70,19 @@ body {
     linear-gradient(180deg, #ffffff 0%, #fbf7f8 55%, #f6f3f6 100%);
   background-attachment: fixed;
 }
+
+/* Dark ambient field behind the glass: pure black lifted by colour. */
+html.dark body {
+  background-color: #000000;
+  background-image:
+    radial-gradient(1100px 620px at 12% -10%, rgba(250, 45, 72, 0.28), transparent 60%),
+    radial-gradient(1000px 700px at 92% -5%, rgba(255, 90, 60, 0.16), transparent 55%),
+    radial-gradient(950px 800px at 50% 115%, rgba(110, 80, 255, 0.22), transparent 60%),
+    linear-gradient(180deg, #000000 0%, #070709 55%, #0a0a12 100%);
+}
+
+html.dark ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.28); border: 3px solid transparent; background-clip: padding-box; }
+html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.42); border: 3px solid transparent; background-clip: padding-box; }
 
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -196,6 +255,51 @@ body {
   }
 }
 
+/* Dark glass: a light tint that lifts the black backdrop (never a
+   grey veil), symmetric pale rim, stronger drop shadow. */
+html.dark .glass {
+  background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.08));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.22),
+    inset 0 1px 0 rgba(255,255,255,0.32),
+    inset 0 -1px 0 rgba(255,255,255,0.08),
+    0 0 0 0.5px rgba(0,0,0,0.4),
+    0 10px 34px rgba(0,0,0,0.5);
+}
+html.dark .glass-strong {
+  background: linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.11));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.26),
+    inset 0 1px 0 rgba(255,255,255,0.38),
+    inset 0 -1px 0 rgba(255,255,255,0.10),
+    0 0 0 0.5px rgba(0,0,0,0.45),
+    0 14px 44px rgba(0,0,0,0.55);
+}
+html.dark .glass-chip {
+  background: rgba(255,255,255,0.14);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.20),
+    inset 0 1px 0 rgba(255,255,255,0.28),
+    0 0 0 0.5px rgba(0,0,0,0.35),
+    0 4px 14px rgba(0,0,0,0.4);
+}
+html.dark .nav-item-active {
+  background: linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.12));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.24),
+    inset 0 1px 0 rgba(255,255,255,0.30),
+    0 0 0 0.5px rgba(0,0,0,0.35),
+    0 3px 10px rgba(0,0,0,0.35);
+}
+html.dark .search-pill {
+  background: linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.08));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.20),
+    inset 0 1px 0 rgba(255,255,255,0.28),
+    0 0 0 0.5px rgba(0,0,0,0.35),
+    0 6px 20px rgba(0,0,0,0.4);
+}
+
 /* Respect reduced-transparency: solid fallbacks, no blur passes. */
 @media (prefers-reduced-transparency: reduce) {
   .glass, .glass-strong, .search-pill {
@@ -205,6 +309,12 @@ body {
   }
   .glass-chip {
     background: #f2f2f7;
+  }
+  html.dark .glass, html.dark .glass-strong, html.dark .search-pill {
+    background: #1c1c1e;
+  }
+  html.dark .glass-chip {
+    background: #2c2c2e;
   }
 }
 

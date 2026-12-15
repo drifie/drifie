@@ -52,7 +52,7 @@ export default function JamLobby() {
       <div className="glass rounded-[24px] p-6 mb-4">
         <label className="text-xs uppercase font-bold text-ink-secondary tracking-wider">Your name</label>
         <input
-          className="w-full bg-white/60 backdrop-blur rounded-[12px] ring-1 ring-black/10 focus:ring-brand outline-none px-4 py-3 text-xl font-bold text-ink-primary mt-2"
+          className="w-full bg-white/60 dark:bg-white/10 backdrop-blur rounded-[12px] ring-1 ring-black/10 dark:ring-white/15 focus:ring-brand outline-none px-4 py-3 text-xl font-bold text-ink-primary mt-2"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Avery"
@@ -78,7 +78,7 @@ export default function JamLobby() {
           <div className="text-xl font-bold mb-1">Join with code</div>
           <p className="text-sm text-ink-secondary mb-4">Got a room code? Punch it in.</p>
           <input
-            className="w-full bg-white/60 backdrop-blur border border-black/10 focus:border-brand rounded-[12px] px-4 py-3 text-center text-2xl tracking-[0.4em] uppercase font-bold text-ink-primary outline-none"
+            className="w-full bg-white/60 dark:bg-white/10 backdrop-blur border border-black/10 dark:border-white/15 focus:border-brand rounded-[12px] px-4 py-3 text-center text-2xl tracking-[0.4em] uppercase font-bold text-ink-primary outline-none"
             value={joinCode}
             onChange={(e) => setJoinCode(e.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase())}
             placeholder="ROOM CODE"

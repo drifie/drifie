@@ -580,7 +580,7 @@ function LeaveConfirmDialog({
       aria-labelledby="leave-dialog-title"
     >
       <div
-        className="glass-strong bg-white/80 rounded-[24px] p-6 w-full max-w-sm"
+        className="glass-strong bg-white/80 dark:bg-black/50 rounded-[24px] p-6 w-full max-w-sm"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="leave-dialog-title" className="text-xl font-bold mb-2">
