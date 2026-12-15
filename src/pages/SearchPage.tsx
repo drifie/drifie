@@ -6,20 +6,6 @@ import { getJioSaavnPlaylistSongs } from "../lib/jiosaavn";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 import { SearchIcon, XIcon } from "../components/icons";
 
-const SUGGESTIONS = [
-  "Pink Floyd",
-  "King Crimson",
-  "Tool",
-  "Led Zeppelin",
-  "Black Sabbath",
-  "Black Label Society",
-  "Arijit Singh",
-  "AP Dhillon",
-  "Sidhu Moose Wala",
-  "Cheema Y",
-  "Gur Sidhu",
-];
-
 const ChartIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
     <path d="M3 17l6-6 4 4 8-8" />
@@ -208,7 +194,7 @@ function SongRow({
 }
 
 export default function SearchPage() {
-  const { search, searchResults, searchPlaylists, personalAdd, personalPlayList, history } =
+  const { search, searchResults, searchPlaylists, personalAdd, personalPlayList, history, searchedTerms } =
     useJamStore();
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
@@ -325,22 +311,24 @@ export default function SearchPage() {
             </div>
           </section>
 
-          <section className="mb-6">
-            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-1">Suggested</h3>
-            <div>
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setQ(s)}
-                  className="w-full flex items-center gap-3 py-3 border-b border-black/[0.08] dark:border-white/10 text-left active:opacity-60 transition"
-                >
-                  <SearchIcon className="text-ink-secondary text-base shrink-0" />
-                  <span className="text-[17px] text-ink-primary truncate">{s}</span>
-                  <span className="ml-auto text-ink-tertiary text-lg leading-none">›</span>
-                </button>
-              ))}
-            </div>
-          </section>
+          {searchedTerms.length > 0 && (
+            <section className="mb-6">
+              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-1">Frequently Searched</h3>
+              <div>
+                {searchedTerms.slice(0, 8).map((s) => (
+                  <button
+                    key={s.query}
+                    onClick={() => setQ(s.query)}
+                    className="w-full flex items-center gap-3 py-3 border-b border-black/[0.08] dark:border-white/10 text-left active:opacity-60 transition"
+                  >
+                    <SearchIcon className="text-ink-secondary text-base shrink-0" />
+                    <span className="text-[17px] text-ink-primary truncate">{s.query}</span>
+                    <span className="ml-auto text-sm text-ink-secondary shrink-0">{s.count}x</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
           {recentlyPlayed.length === 0 && mostListened.length === 0 && (
             <p className="text-sm text-ink-secondary">

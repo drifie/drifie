@@ -74,7 +74,8 @@ interface JamState {
   searchResults: Track[];
   searchPlaylists: SaavnPlaylist[];
   setSearchResults: (tracks: Track[]) => void;
-  search: (q: string) => Promise<void>;
+  search: (q: string, opts?: { record?: boolean }) => Promise<void>;
+  searchedTerms: { query: string; count: number; lastAt: number }[];
 
   // ---- Jam lifecycle -------------------------------------------------
   createRoom: (name: string) => Promise<void>;
@@ -114,6 +115,18 @@ function loadLiked(): Track[] {
     const raw = localStorage.getItem("jamify:liked");
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed.filter((t: any) => t?.id) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loadSearched(): JamState["searchedTerms"] {
+  try {
+    const raw = localStorage.getItem("jamify:searches");
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((s: any) => s?.query && typeof s.count === "number")
+      : [];
   } catch {
     return [];
   }
@@ -193,6 +206,7 @@ export const useJamStore = create<JamState>((set, get) => {
 
     searchResults: [],
     searchPlaylists: [],
+    searchedTerms: loadSearched(),
 
     bindAudio: (el) => set({ audioRef: el }),
 
@@ -525,7 +539,27 @@ export const useJamStore = create<JamState>((set, get) => {
     // Search + jam queue + host controls
     // ------------------------------------------------------------------
     setSearchResults: (tracks) => set({ searchResults: tracks }),
-    async search(q) {
+    async search(q, opts) {
+      const term = String(q ?? "").trim();
+      if (term && opts?.record !== false) {
+        const key = term.toLowerCase();
+        const list = [...get().searchedTerms];
+        const i = list.findIndex((s) => s.query.toLowerCase() === key);
+        if (i >= 0) {
+          list[i] = { query: list[i].query, count: list[i].count + 1, lastAt: Date.now() };
+        } else {
+          list.unshift({ query: term, count: 1, lastAt: Date.now() });
+        }
+        const trimmed = list
+          .sort((a, b) => b.count - a.count || b.lastAt - a.lastAt)
+          .slice(0, 30);
+        try {
+          localStorage.setItem("jamify:searches", JSON.stringify(trimmed));
+        } catch {
+          /* ignore */
+        }
+        set({ searchedTerms: trimmed });
+      }
       try {
         // JioSaavn first: direct public API, no backend needed for
         // personal listening (works with our server off / in the APK

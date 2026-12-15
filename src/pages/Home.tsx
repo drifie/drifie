@@ -6,15 +6,6 @@ import { LOCAL_TRACKS } from "../lib/localTracks";
 import type { Track } from "../lib/types";
 import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon, HeartIcon } from "../components/icons";
 
-const SUGGESTIONS = [
-  "Pink Floyd",
-  "King Crimson",
-  "Tool",
-  "Black Label Society",
-  "Led Zeppelin",
-  "Black Sabbath",
-];
-
 const HistoryIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
@@ -210,7 +201,7 @@ function HistoryRow({
 
 export default function Home() {
   const nav = useNavigate();
-  const { search, searchResults, personalAdd, history, liked } = useJamStore();
+  const { search, searchResults, personalAdd, history, liked, searchedTerms } = useJamStore();
   const customTrack = LOCAL_TRACKS[0];
   const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
@@ -219,7 +210,7 @@ export default function Home() {
 
   // Initial browse.
   React.useEffect(() => {
-    search("Pink Floyd greatest hits");
+    search("Pink Floyd greatest hits", { record: false });
   }, [search]);
 
   // Debounced auto-search as the user types.
@@ -322,15 +313,15 @@ export default function Home() {
         )}
       </form>
 
-      {showInitial && (
+      {showInitial && searchedTerms.length > 0 && (
         <div className="flex flex-wrap gap-2 mb-4 sm:mb-6">
-          {SUGGESTIONS.map((s) => (
+          {searchedTerms.slice(0, 6).map((s) => (
             <button
-              key={s}
+              key={s.query}
               className="glass-chip px-3.5 py-1.5 rounded-full text-sm text-ink-primary transition active:scale-95"
-              onClick={() => setQ(s)}
+              onClick={() => setQ(s.query)}
             >
-              {s}
+              {s.query}
             </button>
           ))}
         </div>

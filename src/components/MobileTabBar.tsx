@@ -13,8 +13,10 @@ export default function MobileTabBar() {
   const jamTarget = room ? `/jam/${room.id}` : "/jam";
 
   const item = (active: boolean) =>
-    `flex flex-col items-center justify-center gap-0.5 min-w-[64px] min-h-[44px] rounded-full transition active:scale-95 [&>svg]:transition-transform [&>svg]:duration-300 ${
-      active ? "text-brand [&>svg]:scale-110" : "text-ink-secondary"
+    `flex flex-col items-center justify-center gap-0.5 min-w-[64px] min-h-[44px] px-2 rounded-full transition active:scale-95 [&>svg]:transition-transform [&>svg]:duration-300 ${
+      active
+        ? "text-brand bg-white/60 dark:bg-white/15 shadow-card ring-1 ring-white/50 dark:ring-white/20 [&>svg]:scale-110"
+        : "text-ink-secondary"
     }`;
 
   return (
