@@ -1,0 +1,97 @@
+name: Build Mobile Apps
+
+# Builds a sideload-ready iOS .ipa (unsigned) and an Android debug APK.
+# Generated native projects (ios/, android/) are created fresh on the
+# runners, so this works from a Windows checkout too — no Mac needed
+# locally. The .ipa still needs signing at install time (AltStore /
+# Sideloadly / your own certificate), which is the usual sideload flow.
+#
+# Backend URL: set the repo variable VITE_API_URL (Settings > Secrets
+# and variables > Actions > Variables) to the deployed backend, e.g.
+# https://jamify-api.onrender.com — otherwise the workflow falls back
+# to that Render URL.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  ios-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Resolve backend URL
+        env:
+          REPO_API_URL: ${{ vars.VITE_API_URL }}
+          REPO_PUBLIC_URL: ${{ vars.VITE_PUBLIC_URL }}
+        run: |
+          echo "VITE_API_URL=${REPO_API_URL:-https://jamify-api.onrender.com}" >> "$GITHUB_ENV"
+          echo "VITE_PUBLIC_URL=$REPO_PUBLIC_URL" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap add ios
+      - run: npx cap sync ios
+
+      - name: Build unsigned .app
+        run: |
+          cd ios/App
+          pod install
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" clean build
+
+      - name: Package .ipa
+        run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r drifie.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drifie-iOS-IPA
+          path: drifie.ipa
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Resolve backend URL
+        env:
+          REPO_API_URL: ${{ vars.VITE_API_URL }}
+          REPO_PUBLIC_URL: ${{ vars.VITE_PUBLIC_URL }}
+        run: |
+          echo "VITE_API_URL=${REPO_API_URL:-https://jamify-api.onrender.com}" >> "$GITHUB_ENV"
+          echo "VITE_PUBLIC_URL=$REPO_PUBLIC_URL" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap add android
+      - run: npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drifie-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk

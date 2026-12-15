@@ -27,6 +27,12 @@ export default function NowPlayingBar() {
   const personalIdx = useJamStore((s) => s.personalIdx);
   const personalPlaying = useJamStore((s) => s.personalPlaying);
   const personalPositionMs = useJamStore((s) => s.personalPositionMs);
+  const shuffle = useJamStore((s) => s.shuffle);
+  const repeatMode = useJamStore((s) => s.repeatMode);
+  const toggleShuffle = useJamStore((s) => s.toggleShuffle);
+  const cycleRepeat = useJamStore((s) => s.cycleRepeat);
+  const liked = useJamStore((s) => s.liked);
+  const toggleLike = useJamStore((s) => s.toggleLike);
   const personalPlay = useJamStore((s) => s.personalPlay);
   const personalPause = useJamStore((s) => s.personalPause);
   const personalNext = useJamStore((s) => s.personalNext);
@@ -121,7 +127,7 @@ export default function NowPlayingBar() {
         if (seeking) return; // user is dragging — they're driving the visual
         slider.style.setProperty(
           "--track",
-          `linear-gradient(to right, #fff ${pct}%, #4d4d4d ${pct}%)`,
+          `linear-gradient(to right, #fa2d48 ${pct}%, #dcdce3 ${pct}%)`,
         );
       };
       trackStyle(desktopSeekRef.current);
@@ -160,7 +166,7 @@ export default function NowPlayingBar() {
         if (!slider || seeking) return;
         slider.style.setProperty(
           "--track",
-          `linear-gradient(to right, #fff ${pct}%, #4d4d4d ${pct}%)`,
+          `linear-gradient(to right, #fa2d48 ${pct}%, #dcdce3 ${pct}%)`,
         );
       };
       trackStyle(desktopSeekRef.current);
@@ -229,7 +235,7 @@ export default function NowPlayingBar() {
         // same stream) but they shouldn't drive the queue.
         if (state.myRole === "host") state.next();
       } else {
-        state.personalNext();
+        state.personalNext(true);
       }
     };
     a.addEventListener("timeupdate", onTime);
@@ -332,12 +338,12 @@ export default function NowPlayingBar() {
   }, [dur]);
 
   return (
-    <footer className="min-h-16 sm:h-20 bg-black border-t border-white/5 px-2 sm:px-4 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0">
+    <footer className="glass-strong min-h-16 sm:h-[76px] mx-3 mb-2 mt-1 rounded-[28px] px-3 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
       {track ? (
         <>
           {/* Left: track info */}
           <div className="flex items-center gap-2 sm:gap-3 w-2/5 sm:w-[30%] lg:w-[28%] min-w-0">
-            <img src={track.thumbnail} alt="" className="w-12 h-12 sm:w-14 sm:h-14 rounded shrink-0" />
+            <img src={track.thumbnail} alt="" className="w-12 h-12 sm:w-14 sm:h-14 rounded-[10px] ring-1 ring-black/5 shadow-card object-cover shrink-0" />
             <div className="min-w-0 flex-1">
               <div
                 className="min-w-0 text-xs sm:text-sm font-medium truncate hover:underline cursor-pointer"
@@ -346,15 +352,17 @@ export default function NowPlayingBar() {
                 {track.title}
               </div>
               <div
-                className="min-w-0 text-[10px] sm:text-xs text-ink-secondary truncate hover:underline hover:text-white cursor-pointer"
+                className="min-w-0 text-[10px] sm:text-xs text-ink-secondary truncate hover:underline hover:text-ink-primary cursor-pointer"
                 title={track.artist}
               >
                 {track.artist}
               </div>
             </div>
             <button
-              className="hidden md:inline-flex btn-icon !p-2 text-ink-secondary hover:text-brand"
-              aria-label="Save to your Liked Songs"
+              className={`inline-flex btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
+              aria-label={liked.some((t) => t.id === track.id) ? "Remove from Liked Songs" : "Save to your Liked Songs"}
+              aria-pressed={liked.some((t) => t.id === track.id)}
+              onClick={() => toggleLike(track)}
             >
               <HeartIcon className="text-base" />
             </button>
@@ -363,8 +371,16 @@ export default function NowPlayingBar() {
           {/* Center: full controls (md+) */}
           <div className="flex-1 hidden md:flex flex-col items-center gap-1 max-w-[40%]">
             <div className="flex items-center gap-4 lg:gap-5 text-ink-secondary">
-              <button className="btn-icon !p-1 text-ink-secondary hover:text-white" aria-label="Shuffle">
+              <button
+                className={`btn-icon !p-1.5 relative ${shuffle && !inJam ? "!text-brand" : "text-ink-secondary hover:text-ink-primary"} disabled:opacity-40`}
+                aria-label="Shuffle"
+                aria-pressed={shuffle}
+                title={inJam ? "Shuffle is for your personal queue" : "Shuffle"}
+                disabled={inJam}
+                onClick={toggleShuffle}
+              >
                 <ShuffleIcon className="text-base" />
+                {shuffle && !inJam && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-brand" />}
               </button>
               <button
                 className="btn-icon !p-1 disabled:opacity-40"
@@ -388,8 +404,19 @@ export default function NowPlayingBar() {
               >
                 <SkipNextIcon className="text-xl" />
               </button>
-              <button className="btn-icon !p-1 text-ink-secondary hover:text-white" aria-label="Repeat">
+              <button
+                className={`btn-icon !p-1.5 relative ${repeatMode !== "off" && !inJam ? "!text-brand" : "text-ink-secondary hover:text-ink-primary"} disabled:opacity-40`}
+                aria-label="Repeat"
+                aria-pressed={repeatMode !== "off"}
+                title={inJam ? "Repeat is for your personal queue" : `Repeat: ${repeatMode}`}
+                disabled={inJam}
+                onClick={cycleRepeat}
+              >
                 <RepeatIcon className="text-base" />
+                {repeatMode === "one" && !inJam && (
+                  <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-brand text-white text-[8px] font-bold flex items-center justify-center">1</span>
+                )}
+                {repeatMode === "all" && !inJam && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-brand" />}
               </button>
             </div>
 
@@ -404,7 +431,7 @@ export default function NowPlayingBar() {
                 defaultValue={Math.min(liveMs, dur)}
                 disabled={!hostCanControl}
                 style={{
-                  ["--track" as any]: `linear-gradient(to right, #fff ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #4d4d4d ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
+                  ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #dcdce3 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
                   ["--thumb" as any]: "#fff",
                 } as React.CSSProperties}
                 onPointerDown={() => {
@@ -430,7 +457,7 @@ export default function NowPlayingBar() {
               <span ref={desktopDurRef} className="text-[11px] tabular-nums text-ink-secondary w-10">{fmt(dur)}</span>
             </div>
             {audioError && (
-              <div className="text-[10px] text-red-400">{audioError}</div>
+              <div className="text-[10px] text-brand">{audioError}</div>
             )}
             {!audioError && playIntent && readyState >= 2 && !actuallyPlaying && (
               <button
@@ -446,8 +473,11 @@ export default function NowPlayingBar() {
           <div className="flex md:hidden flex-1 flex-col items-stretch justify-center min-w-0 gap-1">
             <div className="flex items-center gap-2">
               <button
-                className="btn-icon !p-1 text-ink-secondary hover:text-white shrink-0"
+                className={`btn-icon !p-1.5 relative shrink-0 ${shuffle && !inJam ? "!text-brand" : "text-ink-secondary hover:text-ink-primary"} disabled:opacity-40`}
                 aria-label="Shuffle"
+                aria-pressed={shuffle}
+                disabled={inJam}
+                onClick={toggleShuffle}
               >
                 <ShuffleIcon className="text-sm" />
               </button>
@@ -486,7 +516,7 @@ export default function NowPlayingBar() {
               defaultValue={Math.min(liveMs, dur)}
               disabled={!hostCanControl}
               style={{
-                ["--track" as any]: `linear-gradient(to right, #fff ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #4d4d4d ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
+                ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #dcdce3 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
                 ["--thumb" as any]: "#fff",
               } as React.CSSProperties}
               onPointerDown={() => {
@@ -509,7 +539,7 @@ export default function NowPlayingBar() {
               }}
               aria-label="Seek"
             />
-{audioError && <div className="text-[10px] text-red-400 text-center">{audioError}</div>}
+{audioError && <div className="text-[10px] text-brand text-center">{audioError}</div>}
               {!audioError && playIntent && readyState >= 2 && !actuallyPlaying && (
                 <button
                   className="text-[10px] text-brand underline text-center"
@@ -524,7 +554,7 @@ export default function NowPlayingBar() {
           <div className="flex items-center justify-end gap-1 sm:gap-2 w-1/5 sm:w-[30%] lg:w-[28%] shrink-0">
             <div ref={queueWrapRef} className="relative">
               <button
-                className="btn-icon !p-2 text-ink-secondary hover:text-white"
+                className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary"
                 aria-label="Now playing view"
                 aria-expanded={queueOpen}
                 onClick={() => setQueueOpen((o) => !o)}
@@ -532,7 +562,7 @@ export default function NowPlayingBar() {
                 <QueueIcon className="text-base" />
               </button>
               {queueOpen && (
-                <div className="absolute right-0 bottom-10 w-72 sm:w-80 max-h-96 overflow-y-auto bg-spotify-surface rounded-lg shadow-2xl p-2 ring-1 ring-white/10">
+                <div className="glass-strong absolute right-0 bottom-12 w-72 sm:w-80 max-h-96 overflow-y-auto rounded-[24px] p-2">
                   <div className="px-2 py-1 text-xs uppercase tracking-wider text-ink-secondary font-semibold">
                     {inJam ? "Jam queue" : "Playing next"}
                   </div>
@@ -544,8 +574,8 @@ export default function NowPlayingBar() {
                       return (
                         <li
                           key={`${t.id}-${i}`}
-                          className={`flex items-center gap-2 rounded px-2 py-1 ${
-                            isCurrent ? "bg-white/5" : ""
+                          className={`flex items-center gap-2 rounded-[14px] px-2 py-1.5 ${
+                            isCurrent ? "bg-brand/10" : ""
                           }`}
                         >
                           <img src={t.thumbnail} alt="" className="w-9 h-9 rounded object-cover" />
@@ -566,7 +596,7 @@ export default function NowPlayingBar() {
                           {isCurrent && <span className="text-brand text-xs">▶</span>}
                           {!inJam && (
                             <button
-                              className="text-ink-secondary hover:text-white text-xs"
+                              className="text-ink-secondary hover:text-ink-primary text-xs"
                               onClick={() => personalRemove(i)}
                               title="Remove"
                             >
@@ -579,7 +609,7 @@ export default function NowPlayingBar() {
                   </ol>
                   {!inJam && personalQueue.length > 0 && (
                     <button
-                      className="mt-2 w-full text-xs text-ink-secondary hover:text-white py-1"
+                      className="mt-2 w-full text-xs text-ink-secondary hover:text-ink-primary py-1"
                       onClick={() => personalClear()}
                     >
                       Clear queue
@@ -604,7 +634,7 @@ export default function NowPlayingBar() {
               value={muted ? 0 : vol}
               onChange={(e) => setVol(Number(e.target.value))}
               style={{
-                ["--track" as any]: `linear-gradient(to right, #fff ${(muted ? 0 : vol) * 100}%, #4d4d4d ${(muted ? 0 : vol) * 100}%)`,
+                ["--track" as any]: `linear-gradient(to right, #fa2d48 ${(muted ? 0 : vol) * 100}%, #dcdce3 ${(muted ? 0 : vol) * 100}%)`,
               } as React.CSSProperties}
               aria-label="Volume"
             />

@@ -8,7 +8,7 @@ import express from "express";
 import cors from "cors";
 import http from "node:http";
 import { Server, type Socket } from "socket.io";
-import { searchTracks, resolveStream, YT_DLP_BIN, selfInstallPath, ytDlpStatus } from "./innertube.js";
+import { searchTracks, resolveStream, YT_DLP_BIN, YT_DLP_BIN_NAME, selfInstallPath, ytDlpStatus } from "./innertube.js";
 import { createRoom, getRoom, isHostRecoverable, snapshotRoom, type Room } from "./rooms.js";
 import { ensureCookies, getCookiesState } from "./cookies.js";
 
@@ -55,7 +55,7 @@ app.get("/api/yt-dlp/status", (_req, res) => {
   res.json({
     ...ytDlpStatus(),
     note:
-      "If selfInstallExists is false and resolved is 'yt-dlp', the binary download hasn't completed yet. The build command on Render should install yt-dlp to .bin/yt-dlp so it's available before the first request.",
+      "If selfInstallExists is false and resolved is the bare binary name, the binary download hasn't completed yet. The build command on Render should install yt-dlp to .bin/ so it's available before the first request.",
   });
 });
 
@@ -388,14 +388,25 @@ io.on("connection", (socket: Socket) => {
   });
 });
 
-// Ensure yt-dlp is available before the first stream request. If none
-// of the candidate paths resolve, download the official release into
-// `<cwd>/.bin/yt-dlp` so the resolver's last candidate finds it.
+// Ensure yt-dlp is available before the first stream request. If a
+// working binary is already on PATH (or in YT_DLP_BIN), use that and
+// skip the download entirely. Otherwise download the official release
+// for this platform into `<cwd>/.bin/` (`yt-dlp.exe` on Windows).
 async function ensureYtDlp(): Promise<void> {
   const target = selfInstallPath();
   try {
     const { existsSync, mkdirSync } = await import("node:fs");
     const { spawnSync } = await import("node:child_process");
+    const usable = (bin: string) =>
+      spawnSync(bin, ["--version"], { encoding: "utf8" }).status === 0;
+    for (const bin of [process.env.YT_DLP_BIN, YT_DLP_BIN_NAME].filter(
+      (b): b is string => !!b,
+    )) {
+      if (usable(bin)) {
+        console.log(`[jamify] yt-dlp ready on PATH/env: ${bin}`);
+        return;
+      }
+    }
     if (existsSync(target)) {
       const v = spawnSync(target, ["--version"], { encoding: "utf8" });
       if (v.status === 0) {
@@ -408,7 +419,7 @@ async function ensureYtDlp(): Promise<void> {
     mkdirSync(dir, { recursive: true });
     console.log(`[jamify] yt-dlp missing — downloading to ${target}`);
     const res = await fetch(
-      "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp",
+      `https://github.com/yt-dlp/yt-dlp/releases/latest/download/${YT_DLP_BIN_NAME}`,
     );
     if (!res.ok) {
       console.warn(

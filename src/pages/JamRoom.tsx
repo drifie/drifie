@@ -124,7 +124,7 @@ export default function JamRoom() {
   if (!room && joinError) {
     return (
       <div className="py-16 text-center">
-        <p className="text-red-400 mb-2">{joinError}</p>
+        <p className="text-brand mb-2">{joinError}</p>
         <button className="btn-pill-white px-5 h-10 text-sm" onClick={() => nav("/jam")}>
           Try again
         </button>
@@ -138,7 +138,7 @@ export default function JamRoom() {
         <h2 className="text-3xl font-bold mb-2">Joining {params.roomId}</h2>
         <p className="text-ink-secondary mb-4">What's your name?</p>
         <input
-          className="w-full bg-spotify-surface border-b border-white/20 focus:border-white outline-none py-2 text-xl font-bold"
+          className="w-full glass-chip rounded-[12px] border border-black/10 focus:border-brand outline-none px-4 py-3 text-xl font-bold text-ink-primary"
           autoFocus
           value={nameDraft}
           onChange={(e) => setNameDraft(e.target.value)}
@@ -160,7 +160,7 @@ export default function JamRoom() {
           >
             Join
           </button>
-          <button className="btn-pill bg-white/10 text-white px-6 h-10 text-sm" onClick={() => nav("/jam")}>
+          <button className="btn-pill bg-black/[0.06] text-ink-primary px-6 h-10 text-sm" onClick={() => nav("/jam")}>
             Cancel
           </button>
         </div>
@@ -200,7 +200,7 @@ export default function JamRoom() {
       {room.isPlaying && (
         <button
           onClick={() => audioRef?.play().catch(() => {})}
-          className="md:hidden mb-4 w-full bg-brand text-black rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:scale-95 transition shadow-lg"
+          className="md:hidden mb-4 w-full bg-brand text-white rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:scale-95 transition shadow-lg"
         >
           <PlayIcon className="text-xl shrink-0" />
           <span className="flex-1 text-left">Tap to hear the music</span>
@@ -209,7 +209,7 @@ export default function JamRoom() {
 
       {/* Share row — stacks on mobile so the long room code doesn't
           crowd the buttons out of view. */}
-      <div className="bg-spotify-surface rounded-lg p-4 mb-4 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="glass rounded-[24px] p-4 mb-4 flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex items-baseline gap-3 min-w-0 sm:flex-1">
           <div className="text-xs uppercase font-bold text-ink-secondary tracking-wider shrink-0">
             Code
@@ -223,13 +223,13 @@ export default function JamRoom() {
         </div>
         <div className="flex gap-2 sm:gap-3 shrink-0">
           <button
-            className="btn-pill bg-white text-black px-4 h-9 text-sm flex-1 sm:flex-initial"
+            className="btn-pill-brand px-4 h-9 text-sm flex-1 sm:flex-initial"
             onClick={copyLink}
           >
             {copied ? "Link copied ✓" : "Copy invite link"}
           </button>
           <button
-            className="btn-icon text-ink-secondary hover:text-white text-sm gap-1.5 shrink-0"
+            className="btn-icon text-ink-secondary hover:text-ink-primary text-sm gap-1.5 shrink-0"
             onClick={() => setConfirmingLeave(true)}
             aria-label="Leave jam"
           >
@@ -252,13 +252,13 @@ export default function JamRoom() {
       <div className="grid lg:grid-cols-[1fr_320px] gap-4 sm:gap-6">
         {/* Left: now playing + search */}
         <div className="space-y-4 sm:space-y-6">
-          <div className="bg-gradient-to-b from-spotify-surface-2 to-spotify-surface rounded-lg p-4 sm:p-6">
+          <div className="glass rounded-[24px] p-4 sm:p-6">
             {currentTrack ? (
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-5">
                 <img
                   src={currentTrack.thumbnail}
                   alt=""
-                  className="w-32 h-32 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded shadow-xl object-cover shrink-0 mx-auto sm:mx-0"
+                  className="w-32 h-32 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-[16px] shadow-popover ring-1 ring-black/5 object-cover shrink-0 mx-auto sm:mx-0"
                 />
                 <div className="min-w-0 flex-1 max-w-md sm:max-w-lg flex flex-col justify-center sm:justify-end gap-1.5">
                   <div className="text-[10px] sm:text-xs uppercase font-bold text-ink-secondary tracking-wider">
@@ -287,7 +287,7 @@ export default function JamRoom() {
                       value={Math.min(seekPreview ?? livePosMs, dur)}
                       disabled={myRole !== "host"}
                       style={{
-                        ["--track" as any]: `linear-gradient(to right, #fff ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #4d4d4d ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
+                        ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #dcdce3 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
                       } as React.CSSProperties}
                       onPointerDown={() => {
                         if (myRole === "host") setSeeking(true);
@@ -369,7 +369,7 @@ export default function JamRoom() {
           </div>
 
           {/* Add to queue */}
-          <div className="bg-spotify-surface rounded-lg p-4 sm:p-6 overflow-hidden min-w-0">
+          <div className="glass rounded-[24px] p-4 sm:p-6 overflow-hidden min-w-0">
             <h3 className="text-xl font-bold mb-4">Add to queue</h3>
             <form onSubmit={onSearch} className="search-pill mb-4 min-w-0">
               <SearchIcon className="text-ink-secondary text-base shrink-0" />
@@ -406,7 +406,7 @@ export default function JamRoom() {
 
         {/* Right: members + queue */}
         <div className="space-y-4">
-          <div className="bg-spotify-surface rounded-lg p-5">
+          <div className="glass rounded-[24px] p-5">
             <h3 className="text-xs uppercase font-bold text-ink-secondary tracking-wider mb-3">
               People ({room.members.length})
             </h3>
@@ -415,7 +415,7 @@ export default function JamRoom() {
                 <li key={m.id} className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                      m.role === "host" ? "bg-brand text-black" : "bg-spotify-surface-2 text-white"
+                      m.role === "host" ? "bg-brand text-white" : "bg-spotify-surface-2 text-ink-primary"
                     }`}
                   >
                     {m.name.slice(0, 1).toUpperCase()}
@@ -449,7 +449,7 @@ export default function JamRoom() {
                   )}
                   {m.role === "host" && (
                     <span
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-brand text-black text-[10px] font-bold uppercase tracking-wider shrink-0"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-brand text-white text-[10px] font-bold uppercase tracking-wider shrink-0"
                       title="Host — drives playback"
                     >
                       <CrownIcon className="text-[10px]" />
@@ -458,7 +458,7 @@ export default function JamRoom() {
                   )}
                   {m.id === myId && !editingName && (
                     <button
-                      className="btn-icon !p-1 text-ink-secondary hover:text-white shrink-0"
+                      className="btn-icon !p-1 text-ink-secondary hover:text-ink-primary shrink-0"
                       onClick={() => setEditingName(true)}
                       aria-label="Rename"
                       title="Rename"
@@ -472,7 +472,7 @@ export default function JamRoom() {
             </ul>
           </div>
 
-          <div className="bg-spotify-surface rounded-lg p-5">
+          <div className="glass rounded-[24px] p-5">
             <h3 className="text-xs uppercase font-bold text-ink-secondary tracking-wider mb-3">
               Queue
             </h3>
@@ -483,8 +483,8 @@ export default function JamRoom() {
                 return (
                   <li
                     key={`${t.id}-${i}`}
-                    className={`group flex items-center gap-2 px-2 py-1.5 rounded min-w-0 hover:bg-white/5 ${
-                      isCurrent ? "bg-white/5" : ""
+                    className={`group flex items-center gap-2 px-2 py-1.5 rounded min-w-0 hover:bg-black/[0.04] ${
+                      isCurrent ? "bg-brand/10" : ""
                     }`}
                   >
                     <img src={t.thumbnail} alt="" className="w-10 h-10 rounded object-cover shrink-0" />
@@ -507,7 +507,7 @@ export default function JamRoom() {
                     ) : isHostControl ? (
                       <>
                         <button
-                          className="opacity-0 group-hover:opacity-100 btn-icon !p-1 text-ink-secondary hover:text-white shrink-0 disabled:opacity-20 disabled:cursor-not-allowed"
+                          className="opacity-0 group-hover:opacity-100 btn-icon !p-1 text-ink-secondary hover:text-ink-primary shrink-0 disabled:opacity-20 disabled:cursor-not-allowed"
                           onClick={() => moveInQueue(t.id, "up")}
                           disabled={i <= 1}
                           aria-label={`Move ${t.title} up in queue`}
@@ -524,7 +524,7 @@ export default function JamRoom() {
                           <PlayIcon className="text-sm" />
                         </button>
                         <button
-                          className="opacity-0 group-hover:opacity-100 btn-icon !p-1 text-ink-secondary hover:text-white shrink-0"
+                          className="opacity-0 group-hover:opacity-100 btn-icon !p-1 text-ink-secondary hover:text-ink-primary shrink-0"
                           onClick={() => removeFromQueue(t.id).catch((e) => alert(e.message))}
                           aria-label={`Remove ${t.title} from queue`}
                           title="Remove from queue"
@@ -580,25 +580,25 @@ function LeaveConfirmDialog({
       aria-labelledby="leave-dialog-title"
     >
       <div
-        className="bg-spotify-surface rounded-xl p-6 w-full max-w-sm shadow-2xl ring-1 ring-white/10"
+        className="glass-strong bg-white/80 rounded-[24px] p-6 w-full max-w-sm"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="leave-dialog-title" className="text-xl font-bold mb-2">
           Leave this jam?
         </h2>
         <p className="text-ink-secondary text-sm mb-6">
-          You'll be removed from room <span className="font-mono text-white">{roomId}</span>. The host keeps control — you can rejoin anytime with the code.
+          You'll be removed from room <span className="font-mono text-ink-primary font-semibold">{roomId}</span>. The host keeps control — you can rejoin anytime with the code.
         </p>
         <div className="flex justify-end gap-2">
           <button
-            className="btn-pill bg-white/10 text-white px-5 h-10 text-sm"
+            className="btn-pill bg-black/[0.06] text-ink-primary px-5 h-10 text-sm"
             onClick={onCancel}
             autoFocus
           >
             Cancel
           </button>
           <button
-            className="btn-pill bg-white text-black px-5 h-10 text-sm font-bold"
+            className="btn-pill-brand px-5 h-10 text-sm font-bold"
             onClick={onConfirm}
           >
             Leave

@@ -3,6 +3,7 @@ import { Outlet } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import NowPlayingBar from "./NowPlayingBar";
+import MobileTabBar from "./MobileTabBar";
 import { useJamStore } from "../lib/store";
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -33,7 +34,7 @@ export default function AppShell() {
   if (pathname.startsWith("/jam/")) title = "Jam Room";
 
   return (
-    <div className="h-full flex flex-col bg-spotify-bg overflow-hidden">
+    <div className="h-full flex flex-col bg-transparent overflow-hidden">
       {/* Audio is in flow but zero-sized and invisible. position:fixed
           instead of absolute so it can't be pushed by any flex layout. */}
       <audio
@@ -44,7 +45,7 @@ export default function AppShell() {
       />
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <Sidebar />
-        <main className="flex-1 min-w-0 flex flex-col bg-gradient-to-b from-spotify-surface to-spotify-bg overflow-hidden">
+        <main className="flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden">
           <TopBar title={title} />
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-[calc(theme(spacing.16)+1rem)] sm:pb-24">
             <div className="max-w-7xl mx-auto w-full min-w-0 px-3 sm:px-6 pt-2 pb-6 sm:pb-8">
@@ -54,6 +55,7 @@ export default function AppShell() {
         </main>
       </div>
       <NowPlayingBar />
+      <MobileTabBar />
     </div>
   );
 }

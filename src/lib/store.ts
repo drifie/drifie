@@ -45,12 +45,19 @@ interface JamState {
   personalAdd: (track: Track, playNow?: boolean) => void;
   personalPlay: () => void;
   personalPause: () => void;
-  personalNext: () => void;
+  personalNext: (auto?: boolean) => void;
   personalPrev: () => void;
   personalSeek: (positionMs: number) => void;
   personalRemove: (idx: number) => void;
   personalClear: () => void;
   acknowledgePlayIntent: () => void;
+  // Personal-mode extras (Spotify/Apple-style toggles, local only).
+  shuffle: boolean;
+  repeatMode: "off" | "all" | "one";
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  liked: Track[];
+  toggleLike: (track: Track) => void;
 
   // ---- Search --------------------------------------------------------
   searchResults: Track[];
@@ -83,6 +90,16 @@ async function resolveAudioUrl(videoId: string): Promise<{ url: string; expiresA
   if (!res.ok) throw new Error("stream fetch failed");
   const data = await res.json();
   return { url: data.audioUrl, expiresAt: data.expiresAt };
+}
+
+function loadLiked(): Track[] {
+  try {
+    const raw = localStorage.getItem("jamify:liked");
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((t: any) => t?.id) : [];
+  } catch {
+    return [];
+  }
 }
 
 export const useJamStore = create<JamState>((set, get) => {
@@ -139,6 +156,10 @@ export const useJamStore = create<JamState>((set, get) => {
     playIntent: false,
     hostDisconnected: false,
     hostReconnectGraceMs: null,
+    shuffle: localStorage.getItem("jamify:shuffle") === "1",
+    repeatMode:
+      (localStorage.getItem("jamify:repeat") as JamState["repeatMode"]) || "off",
+    liked: loadLiked(),
 
     searchResults: [],
 
@@ -182,17 +203,36 @@ export const useJamStore = create<JamState>((set, get) => {
       if (audioRef) audioRef.pause();
       get()._syncPersonal();
     },
-    personalNext() {
-      const { personalQueue, personalIdx } = get();
+    personalNext(auto = false) {
+      const { personalQueue, personalIdx, shuffle, repeatMode, audioRef } = get();
       if (personalIdx < 0) return;
-      const nextIdx = personalIdx + 1;
-      if (nextIdx >= personalQueue.length) {
-        set({ personalPlaying: false, personalPositionMs: 0, playIntent: false });
+      // Repeat one: restart the same track in place (auto-advance only;
+      // a manual Next still skips, like Spotify/Apple Music).
+      if (auto && repeatMode === "one") {
+        if (audioRef) { audioRef.currentTime = 0; audioRef.play().catch(() => {}); }
+        set({ personalPositionMs: 0, personalPlaying: true, playIntent: true });
         get()._syncPersonal();
         return;
       }
+      const randomIdx = () => {
+        if (personalQueue.length <= 1) return personalIdx;
+        let n = personalIdx;
+        for (let tries = 0; tries < 12 && n === personalIdx; tries++) {
+          n = Math.floor(Math.random() * personalQueue.length);
+        }
+        return n;
+      };
+      let nextIdx = shuffle ? randomIdx() : personalIdx + 1;
+      if (nextIdx >= personalQueue.length) {
+        if (repeatMode === "all" && personalQueue.length > 0) {
+          nextIdx = shuffle ? randomIdx() : 0;
+        } else {
+          set({ personalPlaying: false, personalPositionMs: 0, playIntent: false });
+          get()._syncPersonal();
+          return;
+        }
+      }
       set({ personalIdx: nextIdx, personalPositionMs: 0, personalPlaying: true, playIntent: true });
-      const { audioRef } = get();
       if (audioRef) audioRef.play().catch(() => {});
       get()._syncPersonal();
     },
@@ -228,6 +268,26 @@ export const useJamStore = create<JamState>((set, get) => {
     },
 
     acknowledgePlayIntent: () => set({ playIntent: false }),
+
+    toggleShuffle() {
+      const next = !get().shuffle;
+      try { localStorage.setItem("jamify:shuffle", next ? "1" : "0"); } catch { /* ignore */ }
+      set({ shuffle: next });
+    },
+    cycleRepeat() {
+      const cur = get().repeatMode;
+      const next: JamState["repeatMode"] =
+        cur === "off" ? "all" : cur === "all" ? "one" : "off";
+      try { localStorage.setItem("jamify:repeat", next); } catch { /* ignore */ }
+      set({ repeatMode: next });
+    },
+    toggleLike(track) {
+      const liked = get().liked;
+      const exists = liked.some((t) => t.id === track.id);
+      const next = exists ? liked.filter((t) => t.id !== track.id) : [track, ...liked];
+      try { localStorage.setItem("jamify:liked", JSON.stringify(next)); } catch { /* ignore */ }
+      set({ liked: next });
+    },
 
     // ------------------------------------------------------------------
     // Jam lifecycle

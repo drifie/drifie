@@ -73,13 +73,13 @@ export default function Home() {
 
   return (
     <div className="pt-2">
-      <h2 className="text-2xl sm:text-3xl font-bold mb-4 sm:mb-6">Good evening</h2>
+      <h2 className="text-[32px] sm:text-4xl font-bold tracking-tight text-ink-primary mb-4 sm:mb-6">Listen Now</h2>
 
       {/* Mobile-only entry point: on big screens the sidebar + topbar
           already expose the Jam lobby, but on phones both are hidden. */}
       <button
         onClick={() => nav("/jam")}
-        className="md:hidden mb-4 w-full flex items-center gap-3 bg-gradient-to-r from-brand to-brand-accent text-black rounded-xl px-4 py-3 font-bold shadow-lg active:scale-95 transition"
+        className="md:hidden mb-4 w-full flex items-center gap-3 bg-gradient-to-r from-brand to-brand-accent text-white rounded-[20px] px-4 py-3.5 font-semibold shadow-popover active:scale-95 transition"
       >
         <GroupIcon className="text-xl shrink-0" />
         <span className="flex-1 text-left">Start or join a jam</span>
@@ -98,7 +98,7 @@ export default function Home() {
         {q && (
           <button
             type="button"
-            className="btn-icon !p-1 text-ink-secondary hover:text-white shrink-0"
+            className="btn-icon !p-1 text-ink-secondary hover:text-ink-primary shrink-0"
             onClick={() => {
               setQ("");
               inputRef.current?.focus();
@@ -114,7 +114,7 @@ export default function Home() {
             aria-label="Loading"
           />
         ) : (
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-black/40 text-[10px] text-ink-secondary font-mono shrink-0">
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-white/70 ring-1 ring-black/10 text-[10px] text-ink-secondary font-mono shrink-0">
             ⌘K
           </kbd>
         )}
@@ -125,7 +125,7 @@ export default function Home() {
           {SUGGESTIONS.map((s) => (
             <button
               key={s}
-              className="px-3 py-1 rounded-full bg-spotify-surface-2 hover:bg-spotify-surface-3 text-sm text-ink-secondary hover:text-white transition"
+              className="glass-chip px-3.5 py-1.5 rounded-full text-sm text-ink-primary transition active:scale-95"
               onClick={() => setQ(s)}
             >
               {s}
@@ -135,18 +135,18 @@ export default function Home() {
       )}
 
       <div className="flex items-baseline justify-between mb-3 sm:mb-4 gap-2">
-        <h3 className="text-lg sm:text-2xl font-bold truncate">
+        <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
           {showInitial ? "Trending" : `Results for "${q.trim()}"`}
         </h3>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="glass-chip flex items-center gap-0.5 p-0.5 rounded-full shrink-0">
           <button
-            className={`px-3 py-1 rounded-full text-xs ${view === "grid" ? "bg-white text-black" : "text-ink-secondary hover:text-white"}`}
+            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "grid" ? "bg-white text-ink-primary shadow-card ring-1 ring-black/10" : "text-ink-secondary hover:text-ink-primary"}`}
             onClick={() => setView("grid")}
           >
             Grid
           </button>
           <button
-            className={`px-3 py-1 rounded-full text-xs ${view === "list" ? "bg-white text-black" : "text-ink-secondary hover:text-white"}`}
+            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "list" ? "bg-white text-ink-primary shadow-card ring-1 ring-black/10" : "text-ink-secondary hover:text-ink-primary"}`}
             onClick={() => setView("list")}
           >
             List
@@ -156,7 +156,7 @@ export default function Home() {
 
       {showEmpty ? (
         <div className="py-16 text-center text-ink-secondary">
-          <p className="text-white font-semibold mb-1">No matches</p>
+          <p className="text-ink-primary font-semibold mb-1">No matches</p>
           <p className="text-sm">Try different keywords or one of the trending searches.</p>
         </div>
       ) : view === "grid" ? (
@@ -167,7 +167,7 @@ export default function Home() {
                 <img
                   src={t.thumbnail}
                   alt=""
-                  className="w-full aspect-square object-cover rounded shadow-lg"
+                  className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/5"
                   loading="lazy"
                 />
                 <button
@@ -181,25 +181,25 @@ export default function Home() {
                   <PlayIcon className="text-lg ml-0.5" />
                 </button>
               </div>
-              <div className="mt-3">
-<div className="font-semibold truncate" title={t.title}>{t.title}</div>
+              <div className="mt-2.5">
+<div className="text-[15px] font-semibold text-ink-primary truncate" title={t.title}>{t.title}</div>
               <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
               </div>
             </article>
           ))}
         </div>
       ) : (
-        <div className="space-y-1">
-          {searchResults.map((t, i) => (
+        <div>
+          {searchResults.map((t) => (
             <article
               key={t.id}
-              className="grid grid-cols-[auto_1fr_auto_auto] gap-3 items-center px-2 py-2 rounded-md hover:bg-spotify-surface-2 group"
+              className="grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] hover:bg-black/[0.03] group cursor-pointer"
+              onDoubleClick={() => personalAdd(t, true)}
             >
-              <span className="text-ink-secondary w-6 text-right tabular-nums">{i + 1}</span>
               <div className="flex items-center gap-3 min-w-0">
-                <img src={t.thumbnail} alt="" className="w-10 h-10 rounded" />
+                <img src={t.thumbnail} alt="" className="w-12 h-12 rounded-[7px] object-cover ring-1 ring-black/5 shrink-0" />
                 <div className="min-w-0">
-                  <div className="truncate" title={t.title}>{t.title}</div>
+                  <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>{t.title}</div>
                   <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
                 </div>
               </div>
@@ -215,7 +215,7 @@ export default function Home() {
                   <PlayIcon className="text-base" />
                 </button>
                 <button
-                  className="btn-icon text-ink-secondary hover:text-white !p-1.5 opacity-0 group-hover:opacity-100"
+                  className="btn-icon text-ink-secondary hover:text-ink-primary !p-1.5 opacity-0 group-hover:opacity-100"
                   onClick={() => personalAdd(t, false)}
                   aria-label="Add to queue"
                   title="Add to queue"

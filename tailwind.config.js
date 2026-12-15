@@ -1,58 +1,58 @@
 /** @type {import('tailwindcss').Config} */
-// Spotify-inspired design tokens extracted from /Applications/Spotify.app's
-// xpui-snapshot.css. Implementation is original — no copied code or assets.
+// Apple Music-inspired light design tokens (reference:
+// github.com/aidinahmadian/AppleMusicUI — iOS Music app look:
+// white surfaces, #f5f5f7 sidebar fills, #fa2d48 brand red,
+// #1d1d1f primary text, #6e6e73 secondary text, system font).
+// Token names from the original Spotify palette are kept so existing
+// classes (bg-spotify-surface, text-brand, text-ink-secondary, ...)
+// restyle everywhere without touching component logic.
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        // Spotify's dark theme palette (backgrounds).
         spotify: {
-          bg: "#121212",          // base (--background-base)
-          "bg-elevated": "#1a1a1a",
-          "bg-highlight": "#1f1f1f",
-          "bg-press": "#000000",
-          surface: "#181818",      // sidebar, topbar, cards
-          "surface-hover": "#282828",
-          "surface-2": "#282828",  // list items, secondary surfaces
-          "surface-3": "#3a3a3a",
-          deco: "#2a2a2a",         // decorative (separators)
+          bg: "#ffffff",
+          "bg-elevated": "#f5f5f7",
+          "bg-highlight": "#f2f2f7",
+          "bg-press": "#e8e8ed",
+          surface: "#f5f5f7",
+          "surface-hover": "#ececf1",
+          "surface-2": "#e9e9ee",
+          "surface-3": "#dedee4",
+          deco: "#e5e5ea",
         },
-        // Spotify's brand green.
         brand: {
-          DEFAULT: "#1ed760",
-          hover: "#1fdf64",
-          press: "#169c46",
-          accent: "#1abc54",
+          DEFAULT: "#fa2d48",
+          hover: "#e8263f",
+          press: "#c81e33",
+          accent: "#fc5c7c",
         },
-        // Text palette.
         ink: {
-          DEFAULT: "#ffffff",
-          primary: "#ffffff",
-          secondary: "#b3b3b3",
-          muted: "#6a6a6a",
-          tertiary: "#727272",
+          DEFAULT: "#1d1d1f",
+          primary: "#1d1d1f",
+          secondary: "#6e6e73",
+          muted: "#86868b",
+          tertiary: "#aeaeb2",
         },
       },
       fontFamily: {
-        sans: ['"Inter"', '"SpotifyMixUI"', '"CircularSp-Arab"', "system-ui", "sans-serif"],
-        title: ['"Inter"', '"SpotifyMixUITitle"', "system-ui", "sans-serif"],
+        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"SF Pro Display"', '"Segoe UI"', "system-ui", "sans-serif"],
+        title: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"Segoe UI"', "system-ui", "sans-serif"],
         mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
       },
       fontSize: {
-        // Spotify's type scale (approx).
-        xxs: ["0.6875rem", { lineHeight: "1rem" }],     // 11px
-        xs: ["0.75rem", { lineHeight: "1rem" }],        // 12px
-        sm: ["0.8125rem", { lineHeight: "1rem" }],      // 13px
-        base: ["0.875rem", { lineHeight: "1rem" }],     // 14px
-        lg: ["1rem", { lineHeight: "1.25rem" }],        // 16px
-        xl: ["1.125rem", { lineHeight: "1.5rem" }],     // 18px
-        "2xl": ["1.5rem", { lineHeight: "2rem" }],       // 24px
-        "3xl": ["2rem", { lineHeight: "2.5rem" }],       // 32px
+        xxs: ["0.6875rem", { lineHeight: "1rem" }],
+        xs: ["0.75rem", { lineHeight: "1rem" }],
+        sm: ["0.8125rem", { lineHeight: "1rem" }],
+        base: ["0.875rem", { lineHeight: "1rem" }],
+        lg: ["1rem", { lineHeight: "1.25rem" }],
+        xl: ["1.125rem", { lineHeight: "1.5rem" }],
+        "2xl": ["1.5rem", { lineHeight: "2rem" }],
+        "3xl": ["2rem", { lineHeight: "2.5rem" }],
         "4xl": ["3rem", { lineHeight: "1.1", fontWeight: "700" }],
       },
       spacing: {
-        // Spotify's encore-spacing scale.
         "sp-2": "2px",
         "sp-4": "4px",
         "sp-6": "6px",
@@ -67,10 +67,14 @@ export default {
         "sp-64": "64px",
       },
       borderRadius: {
-        spotify: "4px",
-        "spotify-lg": "6px",
-        "spotify-xl": "8px",
+        spotify: "6px",
+        "spotify-lg": "10px",
+        "spotify-xl": "14px",
         pill: "9999px",
+      },
+      boxShadow: {
+        card: "0 1px 3px rgba(0,0,0,0.08)",
+        popover: "0 8px 30px rgba(0,0,0,0.12)",
       },
     },
   },

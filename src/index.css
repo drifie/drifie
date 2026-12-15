@@ -4,71 +4,75 @@
 
 html, body, #root {
   height: 100%;
-  background: #121212;
-  color: #fff;
-  font-family: "Inter", "SpotifyMixUI", system-ui, sans-serif;
+  background: #ffffff;
+  color: #1d1d1f;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  /* Belt + suspenders: nothing on this app should ever need to
-     horizontally scroll the document itself. Sub-scroll regions
-     carry their own overflow rules. */
   max-width: 100%;
   overflow-x: hidden;
 }
 
 body {
   overflow: hidden;
+  /* Soft colour field behind the glass (Apple-style ambient backdrop).
+     Glass panels blur this, so edges and tints read as real glass. */
+  background-color: #fdfdfe;
+  background-image:
+    radial-gradient(1100px 620px at 12% -10%, rgba(250, 45, 72, 0.16), transparent 60%),
+    radial-gradient(1000px 700px at 92% -5%, rgba(255, 170, 90, 0.18), transparent 55%),
+    radial-gradient(950px 800px at 50% 115%, rgba(130, 100, 255, 0.13), transparent 60%),
+    linear-gradient(180deg, #ffffff 0%, #fbf7f8 55%, #f6f3f6 100%);
+  background-attachment: fixed;
 }
 
-/* Spotify uses fully-rounded scrollbars but disables them on most surfaces.
-   These are subtle, dark, rounded thumbs. */
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 9999px; border: 3px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.18); border-radius: 9999px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.32); border: 3px solid transparent; background-clip: padding-box; }
 
 @layer components {
-  .spotify-ink-primary { @apply text-white; }
+  .spotify-ink-primary { @apply text-ink-primary; }
   .spotify-ink-secondary { @apply text-ink-secondary; }
 
-  /* Spotify-style pill button — the green play CTA. */
+  /* Apple-style pill button — red primary CTA. */
   .btn-pill {
-    @apply inline-flex items-center justify-center rounded-full font-bold
+    @apply inline-flex items-center justify-center rounded-full font-semibold
            transition-transform hover:scale-105 active:scale-95
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
-  .btn-pill-brand { @apply btn-pill bg-brand text-black hover:bg-brand-hover; }
-  .btn-pill-white { @apply btn-pill bg-white text-black hover:scale-105; }
+  .btn-pill-brand { @apply btn-pill bg-brand text-white hover:bg-brand-hover; }
+  /* Historically the white pill; now the primary (red) CTA. */
+  .btn-pill-white { @apply btn-pill bg-brand text-white hover:bg-brand-hover hover:scale-105; }
 
   .btn-circle {
     @apply inline-flex items-center justify-center rounded-full
            transition active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed;
   }
-  .btn-circle-lg { @apply btn-circle bg-brand text-black hover:bg-brand-hover hover:scale-105; }
-  .btn-circle-md { @apply btn-circle bg-spotify-surface-2 text-white hover:bg-spotify-surface-3; }
-  .btn-circle-sm { @apply btn-circle text-ink-secondary hover:text-white hover:bg-white/10; }
+  .btn-circle-lg { @apply btn-circle bg-brand text-white hover:bg-brand-hover hover:scale-105 shadow-card; }
+  .btn-circle-md { @apply btn-circle bg-spotify-surface-2 text-ink-primary hover:bg-spotify-surface-3; }
+  .btn-circle-sm { @apply btn-circle text-ink-secondary hover:text-brand hover:bg-black/5; }
 
-  /* Generic Spotify-style icon button. */
   .btn-icon {
     @apply inline-flex items-center justify-center rounded-full p-2
-           text-ink-secondary hover:text-white transition;
+           text-ink-secondary hover:text-ink-primary transition;
   }
 
-  /* "Tile" used in card grids — slightly raised, hover lifts. */
+  /* Apple Music album-grid tile: no card shell, artwork + captions. */
   .tile {
-    @apply bg-spotify-surface rounded-lg p-4 transition
-           hover:bg-spotify-surface-hover;
+    @apply bg-transparent rounded-[10px] transition;
   }
 
-  /* Sidebar nav item. */
+  /* Sidebar nav item (Apple Music style: red when selected). */
   .nav-item {
-    @apply flex items-center gap-4 px-3 py-2 rounded-md text-ink-secondary
-           font-bold text-sm transition hover:text-white;
+    @apply flex items-center gap-3 px-3 py-2 rounded-lg text-ink-secondary
+           font-semibold text-[15px] transition hover:text-ink-primary;
   }
   .nav-item-active {
-    @apply nav-item text-white;
+    @apply nav-item text-brand bg-black/5;
   }
 
-  /* Custom range slider (Spotify uses thin, brand-colored progress). */
+  /* Range slider: thin track, brand-red fill set via --track,
+     white thumb with a soft shadow (drawn in the component). */
   input[type="range"].spotify {
     -webkit-appearance: none;
     appearance: none;
@@ -77,7 +81,7 @@ body {
   }
   input[type="range"].spotify::-webkit-slider-runnable-track {
     height: 4px;
-    background: var(--track, #4d4d4d);
+    background: var(--track, #dcdce3);
     border-radius: 9999px;
   }
   input[type="range"].spotify::-webkit-slider-thumb {
@@ -87,6 +91,8 @@ body {
     width: 12px;
     border-radius: 9999px;
     background: var(--thumb, #fff);
+    border: 0.5px solid rgba(0,0,0,0.18);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
     margin-top: -4px;
     opacity: 0;
     transition: opacity 120ms ease;
@@ -94,26 +100,117 @@ body {
   input[type="range"].spotify:hover::-webkit-slider-thumb { opacity: 1; }
   input[type="range"].spotify::-moz-range-track {
     height: 4px;
-    background: var(--track, #4d4d4d);
+    background: var(--track, #dcdce3);
     border-radius: 9999px;
   }
   input[type="range"].spotify::-moz-range-thumb {
     height: 12px;
     width: 12px;
-    border: none;
     border-radius: 9999px;
+    border: 0.5px solid rgba(0,0,0,0.18);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.28);
     background: var(--thumb, #fff);
     opacity: 0;
     transition: opacity 120ms ease;
   }
   input[type="range"].spotify:hover::-moz-range-thumb { opacity: 1; }
 
-  /* Input pill (search). */
+  /* Apple-style search field: light gray fill, 10px radius. */
   .search-pill {
-    @apply bg-spotify-surface-2 hover:bg-spotify-surface-3 focus-within:bg-spotify-surface-3
-           rounded-full flex items-center gap-3 px-4 h-10 max-w-sm w-full transition;
+    @apply bg-black/[0.06] hover:bg-black/[0.08] focus-within:bg-black/[0.08]
+           focus-within:ring-1 focus-within:ring-brand/60
+           rounded-[10px] flex items-center gap-2.5 px-3.5 h-10 max-w-xl w-full transition;
   }
   .search-pill input {
-    @apply bg-transparent outline-none text-sm text-white placeholder:text-ink-secondary flex-1 min-w-0;
+    @apply bg-transparent outline-none text-[15px] text-ink-primary placeholder:text-ink-secondary flex-1 min-w-0;
+  }
+
+  /* ---- Liquid Glass materials (iOS 26/27 fidelity, per BitChord #1107) ----
+     Cheap by design: one backdrop blur+saturate pass per large surface,
+     a symmetric rim (light edge all round + faint dark outline) instead
+     of a single diagonal highlight, and a light tint that lifts the
+     backdrop rather than veiling it grey. Small chips use .glass-chip
+     translucent fills with NO blur pass to keep scrolling cheap. */
+  .glass {
+    background: linear-gradient(180deg, rgba(255,255,255,0.52), rgba(255,255,255,0.34));
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    backdrop-filter: blur(22px) saturate(180%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.55),
+      inset 0 1px 0 rgba(255,255,255,0.75),
+      inset 0 -1px 0 rgba(255,255,255,0.22),
+      0 0 0 0.5px rgba(0,0,0,0.05),
+      0 10px 34px rgba(30, 20, 40, 0.10);
+  }
+  .glass-strong {
+    background: linear-gradient(180deg, rgba(255,255,255,0.66), rgba(255,255,255,0.46));
+    -webkit-backdrop-filter: blur(30px) saturate(190%);
+    backdrop-filter: blur(30px) saturate(190%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.6),
+      inset 0 1px 0 rgba(255,255,255,0.8),
+      inset 0 -1px 0 rgba(255,255,255,0.25),
+      0 0 0 0.5px rgba(0,0,0,0.06),
+      0 14px 44px rgba(30, 20, 40, 0.14);
+  }
+  .glass-chip {
+    background: rgba(255,255,255,0.55);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.6),
+      inset 0 1px 0 rgba(255,255,255,0.7),
+      0 0 0 0.5px rgba(0,0,0,0.05),
+      0 4px 14px rgba(30, 20, 40, 0.08);
+  }
+
+  /* Tinted glass primary buttons: red glass with a top gloss. */
+  .btn-pill-brand, .btn-pill-white, .btn-circle-lg {
+    background-image:
+      linear-gradient(180deg, rgba(255,255,255,0.38), rgba(255,255,255,0) 48%, rgba(0,0,0,0.07)),
+      linear-gradient(180deg, #fb3a55, #f41f3c);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.55),
+      inset 0 0 0 0.5px rgba(255,255,255,0.25),
+      0 6px 18px rgba(250, 45, 72, 0.32);
+  }
+
+  /* Selected sidebar item: glass pill. */
+  .nav-item-active {
+    background: linear-gradient(180deg, rgba(255,255,255,0.72), rgba(255,255,255,0.5));
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.65),
+      inset 0 1px 0 rgba(255,255,255,0.8),
+      0 0 0 0.5px rgba(0,0,0,0.05),
+      0 3px 10px rgba(30, 20, 40, 0.08);
+  }
+
+  /* Search field as glass. */
+  .search-pill {
+    background: linear-gradient(180deg, rgba(255,255,255,0.58), rgba(255,255,255,0.42));
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
+    box-shadow:
+      inset 0 0 0 1px rgba(255,255,255,0.55),
+      inset 0 1px 0 rgba(255,255,255,0.7),
+      0 0 0 0.5px rgba(0,0,0,0.05),
+      0 6px 20px rgba(30, 20, 40, 0.08);
+  }
+}
+
+/* Respect reduced-transparency: solid fallbacks, no blur passes. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-strong, .search-pill {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass-chip {
+    background: #f2f2f7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

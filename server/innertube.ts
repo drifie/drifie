@@ -9,7 +9,7 @@
 // Both branches go through the same { audioUrl, expiresAt, track } shape
 // the client expects.
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fetch } from "undici";
 import { getCookiesPath } from "./cookies.js";
@@ -21,9 +21,19 @@ const CLIENT_VERSION = "2.20240101.00.00";
 // yt-dlp binary resolution. Priority:
 //   1. `YT_DLP_BIN` env var (CI / container paths)
 //   2. Common absolute locations across dev hosts and Render
-//   3. `<cwd>/.bin/yt-dlp` — self-install fallback (next to server)
-//   4. Bare `yt-dlp` so PATH resolution handles Homebrew, Linux
+//   3. `<cwd>/.bin/yt-dlp[.exe]` — self-install fallback (next to server)
+//   4. Bare `yt-dlp[.exe]` so PATH resolution handles Homebrew, Linux
 //      packages, pipx, etc.
+//
+// Windows needs the `.exe` build: the extensionless release binary is a
+// Linux ELF and spawn fails with ENOENT there, which previously shadowed
+// a perfectly good PATH install.
+export const YT_DLP_BIN_NAME =
+  process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp";
+
+// Last-resort PATH lookup name (Node resolves this via PATH/PATHEXT).
+const YT_DLP_PATH_BIN = YT_DLP_BIN_NAME;
+
 function resolveYtDlpBin(): string {
   if (process.env.YT_DLP_BIN && existsSync(process.env.YT_DLP_BIN)) {
     return process.env.YT_DLP_BIN;
@@ -34,12 +44,17 @@ function resolveYtDlpBin(): string {
     "/opt/homebrew/bin/yt-dlp",       // Homebrew (Apple Silicon)
     "/usr/local/bin/yt-dlp_macos",    // legacy Homebrew (Intel)
     "/Users/sajjankarna/Library/Python/3.13/bin/yt-dlp", // personal dev box
-    `${process.cwd()}/.bin/yt-dlp`,   // self-install fallback
+    `${process.cwd()}/.bin/${YT_DLP_BIN_NAME}`,   // self-install fallback
   ];
   for (const p of candidates) {
-    if (existsSync(p)) return p;
+    if (process.platform === "win32" && !p.toLowerCase().endsWith(".exe")) continue;
+    if (!existsSync(p)) continue;
+    // A stale/wrong-platform self-install can sit at this path. Only
+    // trust a candidate that actually runs.
+    if (spawnSync(p, ["--version"], { encoding: "utf8" }).status !== 0) continue;
+    return p;
   }
-  return "yt-dlp"; // last resort: rely on PATH
+  return YT_DLP_PATH_BIN; // last resort: rely on PATH
 }
 
 // Resolve on every call so the runtime self-install (which lands the
@@ -51,7 +66,7 @@ export function getYtDlpBin(): string {
 // other modules that only need the boot-time best guess.
 export const YT_DLP_BIN = resolveYtDlpBin();
 export function selfInstallPath(): string {
-  return `${process.cwd()}/.bin/yt-dlp`;
+  return `${process.cwd()}/.bin/${YT_DLP_BIN_NAME}`;
 }
 
 // Lightweight status info the dashboard / status endpoint can read.
@@ -103,7 +118,10 @@ async function innerTube(path: string, body: Record<string, unknown>): Promise<a
   return await res.json();
 }
 
-function ytDlpGetUrl(videoId: string): Promise<string> {
+const YT_DLP_FORMAT =
+  "bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http]/bestaudio/best";
+
+function ytDlpGetUrlOnce(videoId: string, extractorArgs?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const env = { ...process.env };
     const cert = locateCertBundle();
@@ -112,17 +130,11 @@ function ytDlpGetUrl(videoId: string): Promise<string> {
       "--no-warnings",
       "--no-playlist",
       "--no-progress",
-      // mweb (mobile web) returns direct progressive mp4 URLs that
-      // browsers can play. iOS returns HLS manifests which Chrome
-      // and Firefox can't play. formats=missing_pot bypasses the
-      // PO-token gate.
-      "--extractor-args", "youtube:player_client=mweb,web_safari,ios,android;formats=missing_pot",
-      // Prefer http(s) progressive audio over HLS or DASH so the
-      // returned URL works in every browser without an HLS player.
-      "-f",
-      "bestaudio[protocol^=http][ext=m4a]/bestaudio[protocol^=http]/bestaudio/best",
-      "-g",
     ];
+    if (extractorArgs) args.push("--extractor-args", extractorArgs);
+    // Prefer http(s) audio over HLS or DASH so the returned URL works
+    // in every browser without an HLS player.
+    args.push("-f", YT_DLP_FORMAT, "-g");
     const cookiesPath = getCookiesPath();
     if (cookiesPath && existsSync(cookiesPath)) {
       args.push("--cookies", cookiesPath);
@@ -152,6 +164,29 @@ function ytDlpGetUrl(videoId: string): Promise<string> {
       reject(err);
     });
   });
+}
+
+async function ytDlpGetUrl(videoId: string): Promise<string> {
+  // Default clients first: current yt-dlp resolves bestaudio directly,
+  // while the legacy client list below returns no formats at all on
+  // recent yt-dlp versions. Keep the legacy list as a fallback for
+  // hosts (e.g. Render) where it was needed for progressive URLs.
+  try {
+    return await ytDlpGetUrlOnce(videoId);
+  } catch (firstErr) {
+    try {
+      // mweb (mobile web) returns direct progressive mp4 URLs that
+      // browsers can play. iOS returns HLS manifests which Chrome
+      // and Firefox can't play. formats=missing_pot bypasses the
+      // PO-token gate.
+      return await ytDlpGetUrlOnce(
+        videoId,
+        "youtube:player_client=mweb,web_safari,ios,android;formats=missing_pot",
+      );
+    } catch {
+      throw firstErr;
+    }
+  }
 }
 
 export interface Track {

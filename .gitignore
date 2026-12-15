@@ -18,5 +18,10 @@ server/*.js
 # yt-dlp plugin zip are downloaded on first boot, then cached.
 .bin/bgutil-ytdlp-pot-provider
 .bin/yt-dlp
+.bin/yt-dlp.exe
 .bin/cookies.txt
 .yt-dlp-plugins
+# Native shells are generated on demand (see docs/MOBILE.md):
+# locally with `npx cap add ios|android`, or in CI on Mac/Linux runners.
+ios/
+android/

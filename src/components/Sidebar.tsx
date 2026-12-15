@@ -9,11 +9,13 @@ import {
   LibraryIcon,
   CrownIcon,
   PlayIcon,
+  HeartIcon,
 } from "./icons";
 
 export default function Sidebar() {
   const nav = useNavigate();
   const personalQueue = useJamStore((s) => s.personalQueue);
+  const liked = useJamStore((s) => s.liked);
   const room = useJamStore((s) => s.room);
   const myId = useJamStore((s) => s.myId);
   const myName = useJamStore((s) => s.myName);
@@ -27,9 +29,9 @@ export default function Sidebar() {
   const jamTarget = room ? `/jam/${room.id}` : "/jam";
 
   return (
-    <aside className="hidden md:flex flex-col gap-2 w-64 h-full p-2 shrink-0">
+    <aside className="hidden md:flex flex-col gap-3 w-[248px] h-full p-3 shrink-0 bg-transparent">
       {/* Primary nav */}
-      <nav className="bg-spotify-surface rounded-lg p-2 flex flex-col gap-1">
+      <nav className="glass rounded-[24px] p-2 flex flex-col gap-1">
         <NavLink to="/" end className={({ isActive }) => (isActive ? "nav-item-active" : "nav-item")}>
           <HomeIcon className="text-xl" /> Home
         </NavLink>
@@ -40,10 +42,16 @@ export default function Sidebar() {
           <GroupIcon className="text-xl" />
           {room ? `Room ${room.id}` : "Jam"}
         </NavLink>
+        <NavLink to="/liked" className={({ isActive }) => (isActive ? "nav-item-active" : "nav-item")}>
+          <HeartIcon className="text-xl" /> Liked Songs
+          {liked.length > 0 && (
+            <span className="ml-auto text-xs font-bold text-ink-secondary">{liked.length}</span>
+          )}
+        </NavLink>
       </nav>
 
       {/* Library / queue */}
-      <div className="bg-spotify-surface rounded-lg flex-1 min-h-0 flex flex-col">
+      <div className="glass rounded-[24px] flex-1 min-h-0 flex flex-col">
         <div className="flex items-center justify-between px-4 pt-4 pb-2">
           <NavLink
             to="/library"
@@ -63,7 +71,7 @@ export default function Sidebar() {
         <div className="px-2 pb-2 overflow-y-auto flex-1 min-h-0">
           {!room && personalQueue.length === 0 && (
             <div className="px-3 py-6 text-center text-ink-secondary text-sm">
-              <p className="font-semibold text-white mb-1">Songs you add will show up here</p>
+              <p className="font-semibold text-ink-primary mb-1">Songs you add will show up here</p>
               <p>Save tracks by tapping the + on any track.</p>
             </div>
           )}
@@ -72,9 +80,9 @@ export default function Sidebar() {
               personalQueue.map((t, i) => (
                 <li
                   key={`${t.id}-${i}`}
-                  className="grid grid-cols-[auto_1fr] gap-3 items-center p-2 rounded-md hover:bg-spotify-surface-2 cursor-pointer"
+                  className="grid grid-cols-[auto_1fr] gap-3 items-center p-2 rounded-lg hover:bg-black/[0.04] cursor-pointer"
                 >
-                  <img src={t.thumbnail} alt="" className="w-12 h-12 rounded" />
+                  <img src={t.thumbnail} alt="" className="w-12 h-12 rounded-md object-cover ring-1 ring-black/5" />
                   <div className="min-w-0">
                     <div className="truncate text-sm font-medium">{t.title}</div>
                     <div className="truncate text-xs text-ink-secondary">{t.artist}</div>
@@ -87,15 +95,15 @@ export default function Sidebar() {
                   onClick={() => nav(`/jam/${room.id}`)}
                   className="w-full flex items-center gap-3 px-3 py-2 rounded-md bg-brand/10 ring-1 ring-brand/30 hover:bg-brand/20 transition text-left"
                 >
-                  <div className="w-10 h-10 rounded-full bg-brand text-black flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
                     {isPlaying ? (
-                      <span className="block w-2 h-2 rounded-full bg-black animate-pulse" />
+                      <span className="block w-2 h-2 rounded-full bg-white animate-pulse" />
                     ) : (
                       <CrownIcon className="text-base" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="font-semibold text-white text-sm truncate">
+                    <div className="font-semibold text-ink-primary text-sm truncate">
                       {myRole === "host" ? "Hosting" : "In a jam"}
                     </div>
                     <div className="text-xs text-ink-secondary truncate">
@@ -120,7 +128,7 @@ export default function Sidebar() {
             onClick={() => {
               if (room) nav(`/jam/${room.id}`);
             }}
-            className="bg-spotify-surface hover:bg-spotify-surface-hover rounded-lg p-3 flex items-center gap-3 transition text-left"
+            className="glass rounded-[20px] p-3 flex items-center gap-3 transition text-left"
             title="Open now playing"
           >
             <div className="relative w-12 h-12 rounded overflow-hidden shrink-0">
