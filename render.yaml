@@ -10,7 +10,7 @@ services:
   - type: web
     name: jamify-api
     runtime: node
-    plan: starter                  # cheapest always-on plan; free tier spins down
+    plan: free                  # cheapest always-on plan; free tier spins down
     region: oregon                 # pick whatever's closest to your users
     # 1. Install Node deps.
     # 2. Build (no-op for the backend, but kept for parity).
