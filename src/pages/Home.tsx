@@ -333,8 +333,14 @@ export default function Home() {
             onClick={() => nav("/liked")}
             className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
           >
-            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#ff5c7a] to-[#fa2d48] flex items-center justify-center text-white shrink-0">
-              <HeartIcon className="text-xl" />
+            <span
+              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#ff8fa3] via-[#fa2d48] to-[#c9183a] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
+              style={{ boxShadow: "0 10px 22px -6px rgba(250,45,72,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+            >
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
+              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="currentColor" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+              </svg>
             </span>
             <span className="min-w-0">
               <span className="block text-[15px] font-semibold text-ink-primary truncate">Liked Songs</span>
@@ -347,8 +353,15 @@ export default function Home() {
             }}
             className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
           >
-            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#4facfe] to-[#00c6fb] flex items-center justify-center text-white shrink-0">
-              <HistoryIcon className="text-xl" />
+            <span
+              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#7dd3fc] via-[#2196f3] to-[#1d4ed8] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
+              style={{ boxShadow: "0 10px 22px -6px rgba(33,150,243,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+            >
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
+              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M12 7.5V12l3.5 2" />
+              </svg>
             </span>
             <span className="min-w-0">
               <span className="block text-[15px] font-semibold text-ink-primary truncate">Recently Played</span>
@@ -359,8 +372,16 @@ export default function Home() {
             onClick={() => setQ("chill lofi songs")}
             className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
           >
-            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#43e97b] to-[#38f9d7] flex items-center justify-center text-white shrink-0">
-              <WindIcon className="text-xl" />
+            <span
+              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#6ee7a8] via-[#22c784] to-[#14b8a6] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
+              style={{ boxShadow: "0 10px 22px -6px rgba(34,199,132,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+            >
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
+              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+                <path d="M3 8h9a3 3 0 1 0-3-3" />
+                <path d="M2 12h13a3 3 0 1 1-3 3" />
+                <path d="M3 16h6" />
+              </svg>
             </span>
             <span className="min-w-0">
               <span className="block text-[15px] font-semibold text-ink-primary truncate">Chill Mix</span>
@@ -371,8 +392,14 @@ export default function Home() {
             onClick={() => setQ("workout motivational songs")}
             className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
           >
-            <span className="w-12 h-12 rounded-[10px] bg-gradient-to-br from-[#f093fb] to-[#f5576c] flex items-center justify-center text-white shrink-0">
-              <ZapIcon className="text-xl" />
+            <span
+              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#d8b4fe] via-[#ec4899] to-[#f43f5e] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
+              style={{ boxShadow: "0 10px 22px -6px rgba(236,72,153,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+            >
+              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
+              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="currentColor" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+                <path d="M13 2L4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />
+              </svg>
             </span>
             <span className="min-w-0">
               <span className="block text-[15px] font-semibold text-ink-primary truncate">Workout</span>

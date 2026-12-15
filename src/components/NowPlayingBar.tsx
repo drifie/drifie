@@ -438,7 +438,7 @@ export default function NowPlayingBar() {
     const dx = e.clientX - s.x;
     if (Math.min(s.minDx, dx) < -48) {
       artSwipedRef.current = true;
-      setArtView((v) => Math.min(1, v + 1));
+      setArtView((v) => Math.min(2, v + 1));
     } else if (Math.max(s.maxDx, dx) > 48) {
       artSwipedRef.current = true;
       setArtView((v) => Math.max(0, v - 1));
@@ -727,6 +727,7 @@ export default function NowPlayingBar() {
   // Clear any stale playback error when the track changes.
   const countedRef = React.useRef<string | null>(null);
   const lyricRefs = React.useRef<(HTMLParagraphElement | null)[]>([]);
+  const lyricsScrollRef = React.useRef<HTMLDivElement | null>(null);
   React.useEffect(() => {
     setAudioError(null);
     countedRef.current = null;
@@ -890,14 +891,24 @@ export default function NowPlayingBar() {
     });
   }, [lyricsData, track?.durationSec]);
 
+  // LRCLIB timestamps lag the trimmed JioSaavn/YouTube intros we
+  // actually play, so lines felt ~1-2s slow. A small lead keeps the
+  // preview and the active line in step with the vocals.
+  const lyricLiveMs = liveMs + 1500;
   const activeLyricIdx =
     lyricTimes.length > 0
-      ? lyricTimes.reduce((acc, t, i) => (t >= 0 && liveMs >= t ? i : acc), -1)
+      ? lyricTimes.reduce((acc, t, i) => (t >= 0 && lyricLiveMs >= t ? i : acc), -1)
       : -1;
   React.useEffect(() => {
-    if (sheetOpen && lyricsFull && activeLyricIdx >= 0) {
-      lyricRefs.current[activeLyricIdx]?.scrollIntoView({ block: "center", behavior: "smooth" });
-    }
+    if (!sheetOpen || !lyricsFull || activeLyricIdx < 0) return;
+    const container = lyricsScrollRef.current;
+    const el = lyricRefs.current[activeLyricIdx];
+    if (!container || !el) return;
+    const cRect = container.getBoundingClientRect();
+    const eRect = el.getBoundingClientRect();
+    const top =
+      container.scrollTop + (eRect.top - cRect.top) - container.clientHeight / 2 + eRect.height / 2;
+    container.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }, [activeLyricIdx, sheetOpen, lyricsFull]);
 
   // Close the queue popover on Escape or click-outside.
@@ -1466,20 +1477,23 @@ export default function NowPlayingBar() {
                   />
                 )}
                 {artView === 1 && (
-                  <div className="relative aspect-square w-full rounded-full shadow-popover">
+                  <div className="relative aspect-square w-full rounded-full shadow-popover ring-1 ring-black/50">
                     <div
                       className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
                       style={{
-                        // No rotating conic sheen: its moving edge reads as
-                        // a blinking white line once per revolution.
+                        // Glossy like the reference video: a very soft
+                        // wide light sweep rotates with the disc. Wide,
+                        // low-alpha stops only — no hard wedge edge, so
+                        // nothing blinks once per revolution.
                         backgroundImage:
-                          "repeating-radial-gradient(circle at center, #0a0a0d 0px, #0a0a0d 4px, #16161c 5px, #050507 7px)",
+                          "conic-gradient(from 200deg, transparent 0deg, rgba(255,255,255,0.10) 70deg, transparent 150deg, transparent 180deg, rgba(255,255,255,0.05) 250deg, transparent 330deg), repeating-radial-gradient(circle at center, #070709 0px, #070709 4px, #121218 5px, #030304 7px)",
                         animationPlayState: actuallyPlaying ? "running" : "paused",
                       }}
                     >
                       <div className="absolute inset-[16%] rounded-full border border-white/10" />
                       <div className="absolute inset-[24%] rounded-full border border-white/10" />
-                      <div className="absolute inset-0 rounded-full ring-1 ring-black/60" />
+                      {/* no ring on the rotating layer: its rasterised
+                          edge is what showed as a blinking white line */}
                       <img
                         src={track.thumbnail}
                         alt=""
@@ -1491,9 +1505,69 @@ export default function NowPlayingBar() {
                       className="absolute inset-0 rounded-full pointer-events-none"
                       style={{
                         background:
-                          "radial-gradient(circle at 30% 22%, rgba(255,255,255,0.10), transparent 42%)",
+                          "radial-gradient(circle at 30% 20%, rgba(255,255,255,0.16), transparent 45%)",
                       }}
                     />
+                  </div>
+                )}
+                {artView === 2 && (
+                  <div className="relative aspect-square w-full">
+                    <div className="absolute inset-0 rounded-full shadow-popover ring-1 ring-black/50">
+                      <div
+                        className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
+                        style={{
+                          backgroundImage:
+                            "conic-gradient(from 200deg, transparent 0deg, rgba(255,255,255,0.10) 70deg, transparent 150deg, transparent 180deg, rgba(255,255,255,0.05) 250deg, transparent 330deg), repeating-radial-gradient(circle at center, #070709 0px, #070709 4px, #121218 5px, #030304 7px)",
+                          animationPlayState: actuallyPlaying ? "running" : "paused",
+                        }}
+                      >
+                        <div className="absolute inset-[16%] rounded-full border border-white/10" />
+                        <div className="absolute inset-[24%] rounded-full border border-white/10" />
+                        <img
+                          src={track.thumbnail}
+                          alt=""
+                          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[38%] aspect-square object-cover rounded-full ring-4 ring-black/40"
+                        />
+                        <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-black ring-2 ring-white/60" />
+                      </div>
+                      <div
+                        className="absolute inset-0 rounded-full pointer-events-none"
+                        style={{
+                          background:
+                            "radial-gradient(circle at 30% 20%, rgba(255,255,255,0.16), transparent 45%)",
+                        }}
+                      />
+                    </div>
+                    {/* Tonearm clamp: swings onto the grooves while the
+                        song plays, lifts away when it stops. */}
+                    <div
+                      className="absolute inset-0 pointer-events-none transition-transform duration-700 ease-in-out"
+                      style={{
+                        transformOrigin: "88% 7%",
+                        transform: actuallyPlaying ? "rotate(0deg)" : "rotate(38deg)",
+                      }}
+                    >
+                      <div
+                        className="absolute w-9 h-9 rounded-full bg-gradient-to-br from-zinc-100 to-zinc-500 shadow-lg ring-1 ring-black/40"
+                        style={{ left: "calc(88% - 18px)", top: "calc(7% - 18px)" }}
+                      />
+                      <div
+                        className="absolute h-[10px] rounded-full bg-gradient-to-r from-zinc-100 via-zinc-300 to-zinc-500 shadow-md"
+                        style={{
+                          left: "52%",
+                          top: "calc(7% + 10px)",
+                          width: "36%",
+                          transform: "rotate(-38deg)",
+                          transformOrigin: "right center",
+                        }}
+                      />
+                      <div
+                        className="absolute w-9 h-6 -rotate-[24deg] rounded-md bg-zinc-900 shadow-lg ring-1 ring-white/25 flex items-end justify-center"
+                        style={{ left: "55%", top: "25%" }}
+                      >
+                        <span className="w-1 h-2.5 bg-red-500 rounded-full -mb-1" />
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1501,10 +1575,10 @@ export default function NowPlayingBar() {
                 className="flex items-center justify-center gap-1.5 mt-3"
                 onClick={(e) => e.stopPropagation()}
               >
-                {[0, 1].map((i) => (
+                {[0, 1, 2].map((i) => (
                   <button
                     key={i}
-                    aria-label={i === 0 ? "Show artwork" : "Show disc"}
+                    aria-label={i === 0 ? "Show artwork" : i === 1 ? "Show disc" : "Show disc with clamp"}
                     onClick={() => setArtView(i)}
                     className={`rounded-full transition-all ${
                       artView === i ? "w-5 h-2 bg-brand" : "w-2 h-2 bg-ink-tertiary/60"
@@ -1795,7 +1869,7 @@ export default function NowPlayingBar() {
               </div>
 
               {lyricsFull && (
-                <div className="fixed inset-0 z-20 glass-strong overflow-y-auto anim-fade-in">
+                <div ref={lyricsScrollRef} className="fixed inset-0 z-20 glass-strong overflow-y-auto anim-fade-in">
                   <div className="min-h-full flex flex-col max-w-[640px] mx-auto w-full">
                     <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3">
                       <button
@@ -1868,42 +1942,23 @@ export default function NowPlayingBar() {
                                 ref={(el) => {
                                   lyricRefs.current[idx] = el;
                                 }}
-                                className={`leading-[1.3] font-extrabold ${
-                                  isActiveLine ? "text-[27px]" : "text-[23px]"
+                                className={`leading-[1.3] font-extrabold text-[24px] [transition-property:color,opacity,transform] duration-500 ease-out ${
+                                  isActiveLine ? "scale-[1.06] origin-left" : ""
                                 }`}
                               >
                                 {words.map((w, wi) => {
                                   const rawWordEnd =
                                     wi === words.length - 1 ? nextTime : starts[wi + 1];
-                                  const avgWordMs = effSpanMs / Math.max(1, words.length);
-                                  const wordEnd =
-                                    wi === words.length - 1
-                                      ? Math.min(
-                                          rawWordEnd,
-                                          starts[wi] + Math.max(300, avgWordMs * 1.6),
-                                        )
-                                      : rawWordEnd;
-                                  const isCurrentWord =
-                                    hasTiming && liveMs >= starts[wi] && liveMs < wordEnd;
-                                  const sung = hasTiming && liveMs >= starts[wi];
-                                  const wordDurMs = Math.max(80, wordEnd - starts[wi]);
                                   return (
                                     <span
                                       key={wi}
-                                      className={
-                                        isCurrentWord
-                                          ? "lyric-fill"
-                                          : sung
-                                            ? "text-ink-primary"
-                                            : isActiveLine
-                                              ? "text-ink-primary/75"
-                                              : "text-ink-tertiary"
-                                      }
-                                      style={
-                                        isCurrentWord
-                                          ? { animationDuration: `${wordDurMs}ms` }
-                                          : undefined
-                                      }
+                                      className={`transition-colors duration-500 ${
+                                        isActiveLine
+                                          ? "text-ink-primary"
+                                          : activeLyricIdx >= 0 && idx < activeLyricIdx
+                                            ? "text-ink-primary/55"
+                                            : "text-ink-tertiary"
+                                      }`}
                                     >
                                       {w}
                                       {wi < words.length - 1 ? " " : ""}

@@ -31,18 +31,18 @@ export default function Sidebar() {
   return (
     <aside className="hidden md:flex flex-col gap-3 w-[248px] h-full p-3 shrink-0 bg-transparent">
       {/* Primary nav */}
-      <nav className="glass rounded-[24px] p-2 flex flex-col gap-1">
-        <NavLink to="/" end className={({ isActive }) => (isActive ? "nav-item-active" : "nav-item")}>
+      <nav className="glass rounded-[24px] p-2 flex flex-col gap-1 transform-gpu">
+        <NavLink to="/" end className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
           <HomeIcon className="text-xl" /> Home
         </NavLink>
-        <NavLink to="/search" className={({ isActive }) => (isActive ? "nav-item-active" : "nav-item")}>
+        <NavLink to="/search" className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
           <SearchIcon className="text-xl" /> Search
         </NavLink>
-        <NavLink to={jamTarget} className={({ isActive }) => (isActive ? "nav-item-active" : "nav-item")}>
+        <NavLink to={jamTarget} className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
           <GroupIcon className="text-xl" />
           {room ? `Room ${room.id}` : "Jam"}
         </NavLink>
-        <NavLink to="/liked" className={({ isActive }) => (isActive ? "nav-item-active" : "nav-item")}>
+        <NavLink to="/liked" className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
           <HeartIcon className="text-xl" /> Liked Songs
           {liked.length > 0 && (
             <span className="ml-auto text-xs font-bold text-ink-secondary">{liked.length}</span>
@@ -55,7 +55,7 @@ export default function Sidebar() {
         <div className="flex items-center justify-between px-4 pt-4 pb-2">
           <NavLink
             to="/library"
-            className={({ isActive }) => (isActive ? "nav-item-active !p-0" : "nav-item !p-0")}
+            className={({ isActive }) => (isActive ? "nav-item nav-item-active !p-0" : "nav-item !p-0")}
           >
             <LibraryIcon className="text-xl" /> Your Queue
           </NavLink>
