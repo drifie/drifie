@@ -390,6 +390,10 @@ export default function NowPlayingBar() {
   // full-screen karaoke lyrics; credits + about-the-artist below.
   const [lyricsFull, setLyricsFull] = React.useState(false);
   const [previewCollapsed, setPreviewCollapsed] = React.useState(false);
+  // Swipe down hides the lyrics preview + about sections entirely,
+  // leaving just artwork and controls.
+  const [sectionsHidden, setSectionsHidden] = React.useState(false);
+  const sectionDragRef = React.useRef<{ y: number; toggled: boolean } | null>(null);
   const [aboutInfo, setAboutInfo] = React.useState<AboutInfo | null>(null);
   const [aboutExpanded, setAboutExpanded] = React.useState(false);
   const [followedArtists, setFollowedArtists] = React.useState<string[]>([]);
@@ -419,11 +423,13 @@ export default function NowPlayingBar() {
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
-      // Slide down on the artwork closes the player back to the
-      // mini bar (Spotify style).
+      // Slide down on the artwork: first hides the lyrics/about
+      // sections (just artwork + controls, like before); sliding
+      // down again closes the player to the mini bar.
       if (dy > 80 && !artSwipedRef.current) {
         artSwipedRef.current = true;
-        closeSheet();
+        if (!sectionsHidden) setSectionsHidden(true);
+        else closeSheet();
       }
       s.disabled = true;
       return;
@@ -829,6 +835,7 @@ export default function NowPlayingBar() {
       setLyricsFull(false);
       setAboutExpanded(false);
       setPreviewCollapsed(false);
+      setSectionsHidden(false);
     }
   }, [sheetOpen]);
 
@@ -1538,35 +1545,40 @@ export default function NowPlayingBar() {
                         }}
                       />
                     </div>
-                    {/* Tonearm clamp: swings onto the grooves while the
-                        song plays, lifts away when it stops. */}
+                    {/* Tonearm clamp (SVG): needle sits mid-grooves while
+                        playing; the arm swings up clear of the disc
+                        when stopped. */}
                     <div
                       className="absolute inset-0 pointer-events-none transition-transform duration-700 ease-in-out"
                       style={{
-                        transformOrigin: "88% 7%",
-                        transform: actuallyPlaying ? "rotate(0deg)" : "rotate(38deg)",
+                        transformOrigin: "86% 10%",
+                        transform: actuallyPlaying ? "rotate(0deg)" : "rotate(68deg)",
                       }}
                     >
-                      <div
-                        className="absolute w-9 h-9 rounded-full bg-gradient-to-br from-zinc-100 to-zinc-500 shadow-lg ring-1 ring-black/40"
-                        style={{ left: "calc(88% - 18px)", top: "calc(7% - 18px)" }}
-                      />
-                      <div
-                        className="absolute h-[10px] rounded-full bg-gradient-to-r from-zinc-100 via-zinc-300 to-zinc-500 shadow-md"
-                        style={{
-                          left: "52%",
-                          top: "calc(7% + 10px)",
-                          width: "36%",
-                          transform: "rotate(-38deg)",
-                          transformOrigin: "right center",
-                        }}
-                      />
-                      <div
-                        className="absolute w-9 h-6 -rotate-[24deg] rounded-md bg-zinc-900 shadow-lg ring-1 ring-white/25 flex items-end justify-center"
-                        style={{ left: "55%", top: "25%" }}
+                      <svg
+                        viewBox="0 0 100 100"
+                        className="absolute inset-0 h-full w-full"
+                        style={{ filter: "drop-shadow(0 4px 6px rgba(0,0,0,0.55))" }}
+                        aria-hidden="true"
                       >
-                        <span className="w-1 h-2.5 bg-red-500 rounded-full -mb-1" />
-                      </div>
+                        <defs>
+                          <linearGradient id="tonearmMetal" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#fafafa" />
+                            <stop offset="45%" stopColor="#d4d4d8" />
+                            <stop offset="100%" stopColor="#71717a" />
+                          </linearGradient>
+                        </defs>
+                        <line x1="86" y1="10" x2="65" y2="29" stroke="url(#tonearmMetal)" strokeWidth="2.6" strokeLinecap="round" />
+                        <line x1="86" y1="9" x2="65" y2="28" stroke="rgba(255,255,255,0.65)" strokeWidth="0.7" strokeLinecap="round" />
+                        <g transform="translate(65 29) rotate(-42)">
+                          <rect x="-6" y="-3.5" width="12" height="7" rx="2" fill="#17181c" stroke="rgba(255,255,255,0.35)" strokeWidth="0.6" />
+                          <line x1="0" y1="3.5" x2="0" y2="6.5" stroke="#f43f5e" strokeWidth="1.4" strokeLinecap="round" />
+                          <line x1="5" y1="-1" x2="8.5" y2="-3" stroke="#d4d4d8" strokeWidth="1.1" strokeLinecap="round" />
+                        </g>
+                        <circle cx="86" cy="10" r="6" fill="url(#tonearmMetal)" stroke="rgba(0,0,0,0.45)" strokeWidth="0.7" />
+                        <circle cx="86" cy="10" r="2.4" fill="#27272a" />
+                        <circle cx="84.8" cy="8.8" r="1" fill="rgba(255,255,255,0.8)" />
+                      </svg>
                     </div>
                   </div>
                 )}
@@ -1718,7 +1730,28 @@ export default function NowPlayingBar() {
                 </button>
               </div>
 
-              <div className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-5">
+              {!sectionsHidden && (
+              <div
+                className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-5"
+                style={{ touchAction: "none" }}
+                onPointerDown={(e) => {
+                  sectionDragRef.current = { y: e.clientY, toggled: false };
+                }}
+                onPointerMove={(e) => {
+                  const s = sectionDragRef.current;
+                  if (!s || s.toggled) return;
+                  if (e.clientY - s.y > 60) {
+                    s.toggled = true;
+                    setSectionsHidden(true);
+                  }
+                }}
+                onPointerUp={() => {
+                  sectionDragRef.current = null;
+                }}
+                onPointerCancel={() => {
+                  sectionDragRef.current = null;
+                }}
+              >
                 <div className="flex items-center justify-between">
                   <span className="text-[15px] font-semibold">Lyrics preview</span>
                   <button
@@ -1795,9 +1828,30 @@ export default function NowPlayingBar() {
                   </>
                 )}
               </div>
+              )}
 
-              {aboutInfo && (
-                <div className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] overflow-hidden bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10">
+              {!sectionsHidden && aboutInfo && (
+                <div
+                  className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] overflow-hidden bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10"
+                  style={{ touchAction: "none" }}
+                  onPointerDown={(e) => {
+                    sectionDragRef.current = { y: e.clientY, toggled: false };
+                  }}
+                  onPointerMove={(e) => {
+                    const s = sectionDragRef.current;
+                    if (!s || s.toggled) return;
+                    if (e.clientY - s.y > 60) {
+                      s.toggled = true;
+                      setSectionsHidden(true);
+                    }
+                  }}
+                  onPointerUp={() => {
+                    sectionDragRef.current = null;
+                  }}
+                  onPointerCancel={() => {
+                    sectionDragRef.current = null;
+                  }}
+                >
                   <div className="relative h-44">
                     <img
                       src={aboutInfo.thumbnail || track.thumbnail}
@@ -1867,6 +1921,16 @@ export default function NowPlayingBar() {
 
               <div className="h-8" />
               </div>
+
+              {sectionsHidden && !lyricsFull && (
+                <button
+                  className="fixed bottom-6 right-5 z-30 glass-chip h-10 px-4 rounded-full text-sm font-semibold flex items-center gap-1.5 shadow-popover active:scale-95 transition anim-fade-in"
+                  onClick={() => setSectionsHidden(false)}
+                  aria-label="Show lyrics and about sections"
+                >
+                  <span aria-hidden="true">♪</span> Lyrics
+                </button>
+              )}
 
               {lyricsFull && (
                 <div ref={lyricsScrollRef} className="fixed inset-0 z-20 glass-strong overflow-y-auto anim-fade-in">
