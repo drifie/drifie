@@ -69,6 +69,7 @@ export default function NowPlayingBar() {
   const lastServerTsRef = React.useRef<number>(Date.now());
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [sheetClosing, setSheetClosing] = React.useState(false);
   const queueWrapRef = React.useRef<HTMLDivElement | null>(null);
   // The browser can fire the HTMLAudioElement `ended` event more than once
   // around the moment a new src is loaded. Track the last track we
@@ -277,7 +278,13 @@ export default function NowPlayingBar() {
   React.useEffect(() => {
     if (!sheetOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSheetOpen(false);
+      if (e.key === "Escape") {
+        setSheetClosing(true);
+        window.setTimeout(() => {
+          setSheetOpen(false);
+          setSheetClosing(false);
+        }, 220);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -352,6 +359,13 @@ export default function NowPlayingBar() {
   const dur = liveDur || (track?.durationSec ?? 0) * 1000 || 0;
   const progress = dur > 0 ? Math.min(100, (liveMs / dur) * 100) : 0;
   const hostCanControl = inJam ? isHost : true;
+  const closeSheet = () => {
+    setSheetClosing(true);
+    window.setTimeout(() => {
+      setSheetOpen(false);
+      setSheetClosing(false);
+    }, 220);
+  };
 
   // Keep the rAF-read ref in sync with the derived duration.
   React.useEffect(() => {
@@ -369,6 +383,13 @@ export default function NowPlayingBar() {
             title="Open Now Playing"
           >
             <img src={track.thumbnail} alt="" className="w-12 h-12 sm:w-14 sm:h-14 rounded-[10px] ring-1 ring-black/5 shadow-card object-cover shrink-0" />
+            {actuallyPlaying && (
+              <span className="eq text-brand shrink-0" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            )}
             <div className="min-w-0 flex-1">
               <div
                 className="min-w-0 text-xs sm:text-sm font-medium truncate hover:underline cursor-pointer"
@@ -677,9 +698,16 @@ export default function NowPlayingBar() {
         track &&
         createPortal(
         <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-label="Now Playing">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setSheetOpen(false)} />
+          <div
+            className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
+            onClick={closeSheet}
+          />
           <div className="relative min-h-full flex items-start sm:items-center justify-center p-3 sm:p-6">
-            <div className="glass-strong w-full max-w-2xl rounded-[32px] p-5 sm:p-8 my-auto text-ink-primary">
+            <div
+              className={`glass-strong w-full max-w-2xl rounded-[32px] p-5 sm:p-8 my-auto text-ink-primary ${
+                sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
+              }`}
+            >
               <div className="flex items-center justify-between mb-5">
                 <span className="w-16" />
                 <span className="text-[11px] uppercase tracking-[0.18em] font-bold text-ink-secondary">
@@ -687,16 +715,17 @@ export default function NowPlayingBar() {
                 </span>
                 <button
                   className="glass-chip w-16 h-9 rounded-full text-sm font-semibold shrink-0 active:scale-95 transition"
-                  onClick={() => setSheetOpen(false)}
+                  onClick={closeSheet}
                 >
                   Done
                 </button>
               </div>
 
               <img
+                key={track.id}
                 src={track.thumbnail}
                 alt=""
-                className="w-full max-w-[340px] aspect-square object-cover rounded-[20px] shadow-popover ring-1 ring-black/10 dark:ring-white/10 mx-auto"
+                className="w-full max-w-[340px] aspect-square object-cover rounded-[20px] shadow-popover ring-1 ring-black/10 dark:ring-white/10 mx-auto anim-art-in"
               />
 
               <div className="flex items-start justify-between gap-3 mt-5 max-w-[340px] mx-auto w-full">
@@ -843,7 +872,16 @@ export default function NowPlayingBar() {
                             </span>
                             <span className="block truncate text-xs text-ink-secondary">{t.artist}</span>
                           </span>
-                          {isCurrent && <span className="text-brand text-xs shrink-0">▶</span>}
+                          {isCurrent &&
+                            (actuallyPlaying ? (
+                              <span className="eq text-brand shrink-0" aria-hidden="true">
+                                <span />
+                                <span />
+                                <span />
+                              </span>
+                            ) : (
+                              <span className="text-brand text-xs shrink-0">▶</span>
+                            ))}
                         </button>
                       </li>
                     );

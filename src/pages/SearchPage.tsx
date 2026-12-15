@@ -60,10 +60,12 @@ function TrackCards({
 // A plain tap on the row still plays the song.
 function SongRow({
   t,
+  index = 0,
   onPlay,
   onAdd,
 }: {
   t: Track;
+  index?: number;
   onPlay: (t: Track) => void;
   onAdd: (t: Track) => void;
 }) {
@@ -112,7 +114,10 @@ function SongRow({
   };
 
   return (
-    <div className="relative overflow-hidden border-b border-black/[0.08] dark:border-white/10">
+    <div
+      className="relative overflow-hidden border-b border-black/[0.08] dark:border-white/10 anim-rise-in"
+      style={{ animationDelay: `${Math.min(index, 10) * 35}ms` }}
+    >
       <div className="absolute inset-0 bg-brand text-white flex items-center pl-4 gap-1.5">
         <span className="text-xl leading-none font-bold">+</span>
         <span className="text-[13px] font-semibold">Add to queue</span>
@@ -320,10 +325,11 @@ export default function SearchPage() {
             </p>
           ) : (
             <div>
-              {searchResults.map((t) => (
+              {searchResults.map((t, i) => (
                 <SongRow
                   key={t.id}
                   t={t}
+                  index={i}
                   onPlay={(track) => personalAdd(track, true)}
                   onAdd={(track) => personalAdd(track, false)}
                 />

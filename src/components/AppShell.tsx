@@ -1,5 +1,5 @@
 import React from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import NowPlayingBar from "./NowPlayingBar";
@@ -14,7 +14,7 @@ const ROUTE_TITLES: Record<string, string> = {
 };
 
 export default function AppShell() {
-  const pathname = typeof window !== "undefined" ? window.location.pathname : "/";
+  const pathname = useLocation().pathname;
   const room = useJamStore((s) => s.room);
   const bindAudio = useJamStore((s) => s.bindAudio);
 
@@ -48,7 +48,7 @@ export default function AppShell() {
         <main className="flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden">
           <TopBar title={title} />
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-[calc(theme(spacing.16)+1rem)] sm:pb-24">
-            <div className="max-w-7xl mx-auto w-full min-w-0 px-3 sm:px-6 pt-2 pb-6 sm:pb-8">
+            <div key={pathname} className="max-w-7xl mx-auto w-full min-w-0 px-3 sm:px-6 pt-2 pb-6 sm:pb-8 anim-page-in">
               <Outlet />
             </div>
           </div>

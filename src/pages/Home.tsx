@@ -33,7 +33,8 @@ function HistoryRow({
           <button
             key={e.track.id}
             onClick={() => onPlay(e.track)}
-            className="w-32 sm:w-36 shrink-0 text-left active:scale-95 transition"
+            style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
+            className="w-32 sm:w-36 shrink-0 text-left active:scale-95 transition anim-rise-in"
           >
             <span className="relative block">
               <img
@@ -246,8 +247,13 @@ export default function Home() {
         </div>
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-          {searchResults.map((t) => (
-            <article key={t.id} className="tile group cursor-pointer" onDoubleClick={() => personalAdd(t, true)}>
+          {searchResults.map((t, i) => (
+            <article
+              key={t.id}
+              style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
+              className="tile group cursor-pointer anim-rise-in"
+              onDoubleClick={() => personalAdd(t, true)}
+            >
               <div className="relative">
                 <img
                   src={t.thumbnail}
@@ -275,10 +281,11 @@ export default function Home() {
         </div>
       ) : (
         <div>
-          {searchResults.map((t) => (
+          {searchResults.map((t, i) => (
             <article
               key={t.id}
-              className="grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] hover:bg-black/[0.03] group cursor-pointer"
+              style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
+              className="grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] hover:bg-black/[0.03] group cursor-pointer anim-rise-in"
               onDoubleClick={() => personalAdd(t, true)}
             >
               <div className="flex items-center gap-3 min-w-0">

@@ -21,7 +21,5 @@ server/*.js
 .bin/yt-dlp.exe
 .bin/cookies.txt
 .yt-dlp-plugins
-# Native shells are generated on demand (see docs/MOBILE.md):
-# locally with `npx cap add ios|android`, or in CI on Mac/Linux runners.
-ios/
-android/
+# Native shells (android/, ios/) are committed so CI does not need
+# `cap add` (that step kept failing on the Linux runner).
