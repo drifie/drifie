@@ -1423,9 +1423,9 @@ export default function NowPlayingBar() {
             className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
             onClick={() => closeSheet()}
           />
-          <div className="relative min-h-full">
+          <div className="relative min-h-full flex justify-center p-3 sm:p-6">
             <div
-              className={`glass-strong relative w-full min-h-full overflow-hidden p-5 sm:p-8 text-ink-primary ${
+              className={`glass-strong relative w-full max-w-[600px] rounded-[36px] overflow-hidden p-5 sm:p-7 my-auto shadow-popover text-ink-primary ${
                 sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
               }`}
             >
@@ -1493,7 +1493,7 @@ export default function NowPlayingBar() {
                         // low-alpha stops only — no hard wedge edge, so
                         // nothing blinks once per revolution.
                         backgroundImage:
-                          "conic-gradient(from 200deg, transparent 0deg, rgba(255,255,255,0.10) 70deg, transparent 150deg, transparent 180deg, rgba(255,255,255,0.05) 250deg, transparent 330deg), repeating-radial-gradient(circle at center, #070709 0px, #070709 4px, #121218 5px, #030304 7px)",
+                          "conic-gradient(from 200deg, transparent 0deg, rgba(255,255,255,0.13) 70deg, transparent 150deg, transparent 180deg, rgba(255,255,255,0.045) 250deg, transparent 330deg), repeating-radial-gradient(circle at center, #030304 0px, #030304 4px, #0c0c11 5px, #010101 7px)",
                         animationPlayState: actuallyPlaying ? "running" : "paused",
                       }}
                     >
@@ -1512,7 +1512,7 @@ export default function NowPlayingBar() {
                       className="absolute inset-0 rounded-full pointer-events-none"
                       style={{
                         background:
-                          "radial-gradient(circle at 30% 20%, rgba(255,255,255,0.16), transparent 45%)",
+                          "radial-gradient(circle at 30% 20%, rgba(255,255,255,0.12), transparent 45%)",
                       }}
                     />
                   </div>
@@ -1524,7 +1524,7 @@ export default function NowPlayingBar() {
                         className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
                         style={{
                           backgroundImage:
-                            "conic-gradient(from 200deg, transparent 0deg, rgba(255,255,255,0.10) 70deg, transparent 150deg, transparent 180deg, rgba(255,255,255,0.05) 250deg, transparent 330deg), repeating-radial-gradient(circle at center, #070709 0px, #070709 4px, #121218 5px, #030304 7px)",
+                            "conic-gradient(from 200deg, transparent 0deg, rgba(255,255,255,0.13) 70deg, transparent 150deg, transparent 180deg, rgba(255,255,255,0.045) 250deg, transparent 330deg), repeating-radial-gradient(circle at center, #030304 0px, #030304 4px, #0c0c11 5px, #010101 7px)",
                           animationPlayState: actuallyPlaying ? "running" : "paused",
                         }}
                       >
@@ -1541,7 +1541,7 @@ export default function NowPlayingBar() {
                         className="absolute inset-0 rounded-full pointer-events-none"
                         style={{
                           background:
-                            "radial-gradient(circle at 30% 20%, rgba(255,255,255,0.16), transparent 45%)",
+                            "radial-gradient(circle at 30% 20%, rgba(255,255,255,0.12), transparent 45%)",
                         }}
                       />
                     </div>
@@ -1967,7 +1967,7 @@ export default function NowPlayingBar() {
                       </button>
                     </div>
 
-                    <div className="flex-1 px-5 sm:px-8 py-6 space-y-5 pb-12">
+                    <div className="flex-1 px-5 sm:px-8 py-6 space-y-5 pb-32">
                       {lyricsLoading ? (
                         <p className="text-ink-secondary text-[17px]">Finding lyrics…</p>
                       ) : !lyricsData || lyricsData.lines.length === 0 ? (
@@ -2041,47 +2041,49 @@ export default function NowPlayingBar() {
                       )}
                     </div>
 
-                    <div className="sticky bottom-0 px-5 sm:px-8 pb-6 pt-3 bg-white/50 dark:bg-black/40 backdrop-blur-xl">
-                      <div
-                        className="h-1.5 rounded-full bg-black/15 dark:bg-white/20 cursor-pointer"
-                        onClick={(e) => {
-                          if (!hostCanControl) return;
-                          const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-                          const f = Math.max(
-                            0,
-                            Math.min(1, (e.clientX - r.left) / r.width),
-                          );
-                          commitSeek(f * dur);
-                        }}
-                        aria-label="Seek"
-                        role="slider"
-                        aria-valuemin={0}
-                        aria-valuemax={Math.round(dur)}
-                        aria-valuenow={Math.round(Math.min(liveMs, dur))}
-                      >
-                        <div
-                          className="h-full rounded-full bg-ink-primary"
-                          style={{ width: `${progress}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between text-[11px] text-ink-secondary tabular-nums mt-1.5">
-                        <span>{fmt(Math.min(liveMs, dur))}</span>
-                        <span>{fmt(dur)}</span>
-                      </div>
-                      <div className="relative flex items-center justify-center mt-2">
+                    <div className="sticky bottom-4 z-10 px-4 pb-1">
+                      <div className="rounded-full bg-black/60 backdrop-blur-xl ring-1 ring-white/20 shadow-popover px-4 py-3 flex items-center gap-3 text-white">
                         <button
-                          className="w-14 h-14 rounded-full bg-white text-black shadow-popover flex items-center justify-center active:scale-95 transition disabled:opacity-40"
+                          className="w-11 h-11 shrink-0 rounded-full bg-white text-black shadow-popover flex items-center justify-center active:scale-95 transition disabled:opacity-40"
                           aria-label={actuallyPaused ? "Play" : "Pause"}
                           onClick={actuallyPaused ? doPlay : doPause}
                         >
                           {actuallyPaused ? (
-                            <PlayIcon className="text-2xl ml-0.5" />
+                            <PlayIcon className="text-xl ml-0.5" />
                           ) : (
-                            <PauseIcon className="text-2xl" />
+                            <PauseIcon className="text-xl" />
                           )}
                         </button>
+                        <div className="flex-1 min-w-0">
+                          <div
+                            className="h-1.5 rounded-full bg-white/25 cursor-pointer"
+                            onClick={(e) => {
+                              if (!hostCanControl) return;
+                              const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                              const f = Math.max(
+                                0,
+                                Math.min(1, (e.clientX - r.left) / r.width),
+                              );
+                              commitSeek(f * dur);
+                            }}
+                            aria-label="Seek"
+                            role="slider"
+                            aria-valuemin={0}
+                            aria-valuemax={Math.round(dur)}
+                            aria-valuenow={Math.round(Math.min(liveMs, dur))}
+                          >
+                            <div
+                              className="h-full rounded-full bg-white"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[11px] text-white/70 tabular-nums mt-1">
+                            <span>{fmt(Math.min(liveMs, dur))}</span>
+                            <span>{fmt(dur)}</span>
+                          </div>
+                        </div>
                         <button
-                          className="absolute right-0 btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:scale-95 transition"
+                          className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition"
                           aria-label="Share song"
                           onClick={async () => {
                             try {
@@ -2102,8 +2104,8 @@ export default function NowPlayingBar() {
                           }}
                         >
                           <svg
-                            width="20"
-                            height="20"
+                            width="19"
+                            height="19"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"
