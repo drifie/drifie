@@ -9,7 +9,8 @@ import { saveAvatar } from "./avatar";
 //   4. Create OAuth client: Android, package com.jamify.app,
 //      SHA-1 = 63:11:39:64:74:1A:70:7C:D1:44:0B:9A:1C:96:52:78:94:E3:01:A8
 //      (debug keystore — matches the APKs built so far)
-export const GOOGLE_WEB_CLIENT_ID = "";
+export const GOOGLE_WEB_CLIENT_ID =
+  "254658233557-0qk8e8rq9c83fu1tg5gnqujtv92n816e.apps.googleusercontent.com";
 
 export interface GoogleProfile {
   name: string;
