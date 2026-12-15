@@ -46,6 +46,7 @@ export async function syncMediaNowPlaying(
   track: Track | null,
   playing: boolean,
   positionMs: number,
+  durationMsOverride?: number,
 ): Promise<void> {
   if (!isNativeAndroid()) return;
   try {
@@ -57,7 +58,10 @@ export async function syncMediaNowPlaying(
       title: track.title,
       artist: track.artist,
       artworkUrl: track.thumbnail || "",
-      durationMs: (track.durationSec || 0) * 1000,
+      durationMs:
+        durationMsOverride && durationMsOverride > 0
+          ? Math.round(durationMsOverride)
+          : (track.durationSec || 0) * 1000,
       positionMs: Math.round(positionMs),
       playing,
       trackJson: JSON.stringify(track),

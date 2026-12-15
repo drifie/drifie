@@ -1,6 +1,5 @@
 package com.jamify.app
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,14 +8,16 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.MediaMetadata
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
+import androidx.media.app.NotificationCompat.MediaStyle as MediaStyleCompat
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -31,11 +32,13 @@ object MediaBridge {
 }
 
 /**
- * Foreground media-playback service. Owns the framework [MediaSession]
- * that drives the lock-screen card, the quick-settings media player
- * and Bluetooth/headset buttons, plus the ongoing media notification.
- * Playback itself stays in the WebView audio element; this service
- * only mirrors state and forwards transport actions back to JS.
+ * Foreground media-playback service built on the AndroidX media
+ * stack (MediaSessionCompat + MediaStyleCompat) — the same stack
+ * Spotify uses. This is what makes the system lock-screen /
+ * control-center player render with a seek bar (the wavy progress
+ * line on HyperOS) instead of just buttons. Playback itself stays
+ * in the WebView audio element; this service mirrors state and
+ * forwards transport actions back to JS.
  */
 class MediaService : Service() {
 
@@ -52,7 +55,7 @@ class MediaService : Service() {
         private const val NOTIF_ID = 1001
     }
 
-    private lateinit var session: MediaSession
+    private lateinit var session: MediaSessionCompat
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var title: String = ""
@@ -77,8 +80,8 @@ class MediaService : Service() {
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(channel)
         }
-        session = MediaSession(this, "drifie").apply {
-            setCallback(object : MediaSession.Callback() {
+        session = MediaSessionCompat(this, "drifie").apply {
+            setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() = MediaBridge.dispatch("play")
                 override fun onPause() = MediaBridge.dispatch("pause")
                 override fun onSkipToNext() = MediaBridge.dispatch("next")
@@ -88,8 +91,8 @@ class MediaService : Service() {
             })
             @Suppress("DEPRECATION")
             setFlags(
-                MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
-                    MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+                MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
             )
             isActive = true
         }
@@ -109,12 +112,11 @@ class MediaService : Service() {
             ACTION_PREV -> { MediaBridge.dispatch("prev"); return START_STICKY }
             ACTION_LIKE -> { MediaBridge.dispatch("like"); return START_STICKY }
         }
-        val newTitle = intent?.getStringExtra("title") ?: title
-        val newArtist = intent?.getStringExtra("artist") ?: artist
+        title = intent?.getStringExtra("title") ?: title
+        artist = intent?.getStringExtra("artist") ?: artist
         val newArtworkUrl = intent?.getStringExtra("artworkUrl") ?: artworkUrl
-        title = newTitle
-        artist = newArtist
-        durationMs = intent?.getLongExtra("durationMs", durationMs) ?: durationMs
+        val newDuration = intent?.getLongExtra("durationMs", 0L) ?: 0L
+        if (newDuration > 0) durationMs = newDuration
         positionMs = intent?.getLongExtra("positionMs", positionMs) ?: positionMs
         playing = intent?.getBooleanExtra("playing", playing) ?: playing
 
@@ -130,19 +132,19 @@ class MediaService : Service() {
     }
 
     private fun updatePlaybackState() {
-        val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
-            PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or
-            PlaybackState.ACTION_STOP
-        val state = PlaybackState.Builder()
+        val actions = PlaybackStateCompat.ACTION_PLAY or PlaybackStateCompat.ACTION_PAUSE or
+            PlaybackStateCompat.ACTION_PLAY_PAUSE or PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or PlaybackStateCompat.ACTION_SEEK_TO or
+            PlaybackStateCompat.ACTION_STOP
+        val state = PlaybackStateCompat.Builder()
             .setActions(actions)
             .addCustomAction(
-                PlaybackState.CustomAction.Builder(
+                PlaybackStateCompat.CustomAction.Builder(
                     ACTION_LIKE, "Like", R.drawable.ic_widget_like
                 ).build()
             )
             .setState(
-                if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
                 positionMs,
                 if (playing) 1.0f else 0.0f,
                 SystemClock.elapsedRealtime()
@@ -152,16 +154,16 @@ class MediaService : Service() {
     }
 
     private fun updateMetadata() {
-        val builder = MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, "drifie")
-            .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
-            .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, artist)
-        if (durationMs > 0) builder.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
+        val builder = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "drifie")
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, artist)
+        if (durationMs > 0) builder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, durationMs)
         artwork?.let { bmp ->
-            builder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bmp)
-            builder.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, bmp)
+            builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bmp)
+            builder.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, bmp)
         }
         session.setMetadata(builder.build())
     }
@@ -183,47 +185,47 @@ class MediaService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val playPauseAction = if (playing) {
-            Notification.Action.Builder(
+            NotificationCompat.Action.Builder(
                 R.drawable.ic_widget_pause, "Pause",
                 servicePendingIntent(ACTION_PAUSE, 11)
             ).build()
         } else {
-            Notification.Action.Builder(
+            NotificationCompat.Action.Builder(
                 R.drawable.ic_widget_play, "Play",
                 servicePendingIntent(ACTION_PLAY, 11)
             ).build()
         }
-        val builder = Notification.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title.ifEmpty { "drifie" })
             .setContentText(artist)
             .setLargeIcon(artwork)
             .setContentIntent(openIntent)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(playing)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .addAction(
-                Notification.Action.Builder(
+                NotificationCompat.Action.Builder(
                     R.drawable.ic_widget_prev, "Previous",
                     servicePendingIntent(ACTION_PREV, 10)
                 ).build()
             )
             .addAction(playPauseAction)
             .addAction(
-                Notification.Action.Builder(
+                NotificationCompat.Action.Builder(
                     R.drawable.ic_widget_next, "Next",
                     servicePendingIntent(ACTION_NEXT, 12)
                 ).build()
             )
             .addAction(
-                Notification.Action.Builder(
+                NotificationCompat.Action.Builder(
                     R.drawable.ic_widget_like, "Like",
                     servicePendingIntent(ACTION_LIKE, 14)
                 ).build()
             )
             .setStyle(
-                Notification.MediaStyle()
+                MediaStyleCompat()
                     .setMediaSession(session.sessionToken)
                     .setShowActionsInCompactView(0, 1, 2)
             )
@@ -240,8 +242,6 @@ class MediaService : Service() {
                 startForeground(NOTIF_ID, notification)
             }
         } catch (e: Exception) {
-            // Background FGS start can be rejected after process death;
-            // fall back to a plain notification for this update.
             try {
                 (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
                     .notify(NOTIF_ID, notification)
@@ -254,7 +254,6 @@ class MediaService : Service() {
     private fun loadArtworkAsync(url: String) {
         Thread {
             val bmp = loadArtwork(url) ?: return@Thread
-            // Cache a copy for the home-screen widget.
             try {
                 val out = File(cacheDir, "np_cover.jpg")
                 FileOutputStream(out).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }

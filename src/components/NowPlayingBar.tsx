@@ -1,7 +1,9 @@
 import React from "react";
 import { createPortal } from "react-dom";
 import { useJamStore } from "../lib/store";
+import { useNavigate } from "react-router-dom";
 import { apiOrigin } from "../lib/config";
+import { getJioSaavnArtist, searchJioSaavnArtists } from "../lib/jiosaavn";
 import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
 import {
   PlayIcon,
@@ -27,6 +29,15 @@ function fmt(ms: number) {
 type LyricsData = {
   synced: boolean;
   lines: { timeMs: number | null; text: string }[];
+};
+
+type AboutInfo = {
+  id: string;
+  name: string;
+  thumbnail: string;
+  followers?: string;
+  verified?: boolean;
+  bio?: string;
 };
 
 // Direct LRCLIB lookup (free, no key): lets lyrics load even when
@@ -375,9 +386,14 @@ export default function NowPlayingBar() {
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [sheetClosing, setSheetClosing] = React.useState(false);
-  // Lyrics box can slide down into a 2-line peek (and back up).
-  const [lyricsExpanded, setLyricsExpanded] = React.useState(true);
-  const lyricDragRef = React.useRef<{ y: number; toggled: boolean } | null>(null);
+  // Spotify-style flow: player page -> lyrics preview card ->
+  // full-screen karaoke lyrics; credits + about-the-artist below.
+  const [lyricsFull, setLyricsFull] = React.useState(false);
+  const [aboutInfo, setAboutInfo] = React.useState<AboutInfo | null>(null);
+  const [aboutExpanded, setAboutExpanded] = React.useState(false);
+  const [followedArtists, setFollowedArtists] = React.useState<string[]>([]);
+  const aboutCacheRef = React.useRef(new Map<string, AboutInfo | null>());
+  const nav = useNavigate();
   const [artView, setArtView] = React.useState(0);
   const artStartRef = React.useRef<{
     x: number;
@@ -402,11 +418,11 @@ export default function NowPlayingBar() {
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
-      // Slide down on the artwork collapses lyrics to the 2-line
-      // peek instead of closing anything.
+      // Slide down on the artwork closes the player back to the
+      // mini bar (Spotify style).
       if (dy > 80 && !artSwipedRef.current) {
         artSwipedRef.current = true;
-        setLyricsExpanded(false);
+        closeSheet();
       }
       s.disabled = true;
       return;
@@ -805,6 +821,55 @@ export default function NowPlayingBar() {
     };
   }, [sheetOpen, track?.id]);
 
+  // Reset sub-views whenever the player sheet closes.
+  React.useEffect(() => {
+    if (!sheetOpen) {
+      setLyricsFull(false);
+      setAboutExpanded(false);
+    }
+  }, [sheetOpen]);
+
+  // "About the artist" lookup by the track's first artist name.
+  React.useEffect(() => {
+    if (!sheetOpen || !track) return;
+    const artistName = track.artist.split(",")[0]?.trim();
+    if (!artistName) return;
+    if (aboutCacheRef.current.has(artistName)) {
+      setAboutInfo(aboutCacheRef.current.get(artistName) ?? null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const found = await searchJioSaavnArtists(artistName, 5);
+        const match =
+          found.find((a) => a.name.toLowerCase() === artistName.toLowerCase()) ??
+          found[0];
+        if (!match) throw new Error("artist not found");
+        const det = await getJioSaavnArtist(match.id);
+        const info: AboutInfo | null = det
+          ? {
+              id: match.id,
+              name: det.name,
+              thumbnail: det.thumbnail || match.thumbnail,
+              followers: det.followers,
+              verified: det.verified,
+              bio: det.bio,
+            }
+          : null;
+        aboutCacheRef.current.set(artistName, info);
+        if (!cancelled) setAboutInfo(info);
+      } catch {
+        aboutCacheRef.current.set(artistName, null);
+        if (!cancelled) setAboutInfo(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetOpen, track?.id]);
+
   // Per-line timestamps for highlighting. Synced lyrics use their
   // real times; plain lyrics get estimated times spread over the
   // track by character count so the karaoke highlight still works.
@@ -828,10 +893,10 @@ export default function NowPlayingBar() {
       ? lyricTimes.reduce((acc, t, i) => (t >= 0 && liveMs >= t ? i : acc), -1)
       : -1;
   React.useEffect(() => {
-    if (sheetOpen && activeLyricIdx >= 0) {
+    if (sheetOpen && lyricsFull && activeLyricIdx >= 0) {
       lyricRefs.current[activeLyricIdx]?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
-  }, [activeLyricIdx, sheetOpen]);
+  }, [activeLyricIdx, sheetOpen, lyricsFull]);
 
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {
@@ -963,7 +1028,7 @@ export default function NowPlayingBar() {
   // Mirror track + play state into the system media session (and
   // the widget's now-playing/history prefs).
   React.useEffect(() => {
-    void syncMediaNowPlaying(track, actuallyPlaying, liveMs);
+    void syncMediaNowPlaying(track, actuallyPlaying, liveMs, dur);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [track?.id, actuallyPlaying]);
 
@@ -972,7 +1037,12 @@ export default function NowPlayingBar() {
     if (!actuallyPlaying || !track) return;
     const iv = setInterval(() => {
       const a = audioRef;
-      void syncMediaNowPlaying(track, true, a ? a.currentTime * 1000 : liveMs);
+      void syncMediaNowPlaying(
+        track,
+        true,
+        a ? a.currentTime * 1000 : liveMs,
+        a && isFinite(a.duration) ? a.duration * 1000 : dur,
+      );
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, 5000);
     return () => clearInterval(iv);
@@ -1324,30 +1394,45 @@ export default function NowPlayingBar() {
             className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
             onClick={() => closeSheet()}
           />
-          <div className="relative min-h-full flex items-start sm:items-center justify-center p-3 sm:p-6">
+          <div className="relative min-h-full">
             <div
-              className={`glass-strong w-full max-w-2xl rounded-[32px] p-5 sm:p-8 my-auto text-ink-primary cursor-pointer ${
+              className={`glass-strong relative w-full min-h-full p-5 sm:p-8 text-ink-primary ${
                 sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
               }`}
-              onClick={() => {
-                if (artSwipedRef.current) {
-                  artSwipedRef.current = false;
-                  return;
-                }
-                closeSheet();
-              }}
             >
-              <div className="flex items-center justify-between mb-5">
-                <span className="w-16" />
-                <span className="text-[11px] uppercase tracking-[0.18em] font-bold text-ink-secondary">
-                  Now Playing
-                </span>
+              <img
+                src={track.thumbnail}
+                alt=""
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.12] blur-2xl scale-150"
+              />
+              <div className="relative mx-auto w-full max-w-[560px]">
+              <div className="relative flex items-center justify-between mb-5">
+                <button
+                  className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition shrink-0"
+                  onClick={() => closeSheet()}
+                  aria-label="Close player"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                <div className="absolute left-1/2 -translate-x-1/2 text-center max-w-[55%] pointer-events-none">
+                  <div className="text-[11px] text-ink-secondary truncate">Playing from drifie</div>
+                  <div className="text-sm font-semibold truncate">{track.title}</div>
+                </div>
                 <button
                   className="glass-chip w-16 h-9 rounded-full text-sm font-semibold shrink-0 active:scale-95 transition"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    closeSheet();
-                  }}
+                  onClick={() => closeSheet()}
                 >
                   Done
                 </button>
@@ -1422,7 +1507,13 @@ export default function NowPlayingBar() {
                   <div className="text-lg font-bold truncate" title={track.title}>
                     {track.title}
                   </div>
-                  <div className="text-sm text-ink-secondary truncate" title={track.artist}>
+                  <div
+                    className={`text-sm text-ink-secondary truncate ${aboutInfo?.id ? "cursor-pointer hover:underline" : ""}`}
+                    title={track.artist}
+                    onClick={() => {
+                      if (aboutInfo?.id) nav(`/artist/${aboutInfo.id}`);
+                    }}
+                  >
                     {track.artist}
                   </div>
                 </div>
@@ -1527,187 +1618,398 @@ export default function NowPlayingBar() {
               </div>
 
               <div
-                className="mt-5 max-w-[420px] mx-auto w-full flex items-center justify-between"
+                className="max-w-[420px] mx-auto w-full mt-3 flex items-center justify-end"
                 onClick={(e) => e.stopPropagation()}
               >
-                <span className="text-[11px] uppercase tracking-[0.18em] font-bold text-ink-secondary">
-                  Lyrics
-                </span>
                 <button
-                  onClick={() => setLyricsExpanded((v) => !v)}
-                  aria-expanded={lyricsExpanded}
-                  aria-label={lyricsExpanded ? "Collapse lyrics" : "Expand lyrics"}
-                  className="glass-chip w-8 h-8 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition"
+                  className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:scale-95 transition"
+                  aria-label="Open queue"
+                  onClick={() => {
+                    closeSheet();
+                    setQueueOpen(true);
+                  }}
                 >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className={`transition-transform duration-300 ${lyricsExpanded ? "rotate-180" : ""}`}
-                  >
-                    <path d="M6 9l6 6 6-6" />
-                  </svg>
+                  <QueueIcon className="text-xl" />
                 </button>
               </div>
 
-              <div
-                className={`mt-2 max-w-[420px] mx-auto w-full rounded-[20px] bg-white/40 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 anim-fade-in ${
-                  lyricsExpanded
-                    ? "max-h-64 overflow-y-auto p-4 space-y-2"
-                    : "max-h-[68px] overflow-hidden p-4 cursor-pointer"
-                }`}
-                style={{ touchAction: "none" }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!lyricsExpanded) setLyricsExpanded(true);
-                }}
-                onPointerDown={(e) => {
-                  lyricDragRef.current = { y: e.clientY, toggled: false };
-                }}
-                onPointerMove={(e) => {
-                  const s = lyricDragRef.current;
-                  if (!s || s.toggled) return;
-                  const dy = e.clientY - s.y;
-                  if (dy > 60) {
-                    s.toggled = true;
-                    setLyricsExpanded(false);
-                  } else if (dy < -60) {
-                    s.toggled = true;
-                    setLyricsExpanded(true);
-                  }
-                }}
-                onPointerUp={() => {
-                  lyricDragRef.current = null;
-                }}
-                onPointerCancel={() => {
-                  lyricDragRef.current = null;
-                }}
-              >
-                {!lyricsExpanded ? (
-                  (() => {
-                    const all = lyricsData?.lines ?? [];
-                    if (lyricsLoading) {
-                      return <p className="text-sm text-ink-secondary leading-snug">Loading lyrics…</p>;
-                    }
-                    if (all.length === 0) {
-                      return (
-                        <p className="text-sm text-ink-secondary leading-snug">
+              <div className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[15px] font-semibold">Lyrics preview</span>
+                  <button
+                    aria-label="Open full lyrics"
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-ink-secondary active:scale-95 transition"
+                    onClick={() => setLyricsFull(true)}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M6 15l6-6 6 6" />
+                    </svg>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="block w-full text-left mt-3 cursor-pointer"
+                  onClick={() => setLyricsFull(true)}
+                >
+                  {lyricsLoading ? (
+                    <p className="text-ink-secondary text-[15px]">Finding lyrics…</p>
+                  ) : !lyricsData || lyricsData.lines.length === 0 ? (
+                    <p className="text-ink-secondary text-[15px]">
+                      Lyrics not available for this song.
+                    </p>
+                  ) : (
+                    lyricsData.lines
+                      .slice(Math.max(0, activeLyricIdx), Math.max(0, activeLyricIdx) + 3)
+                      .map((l, i) => (
+                        <p
+                          key={`${Math.max(0, activeLyricIdx) + i}-${l.text}`}
+                          className={
+                            i === 0
+                              ? "text-[19px] font-bold leading-snug"
+                              : "text-[15px] font-semibold text-ink-secondary leading-snug mt-1.5"
+                          }
+                        >
+                          {l.text}
+                        </p>
+                      ))
+                  )}
+                </button>
+                <button
+                  onClick={() => setLyricsFull(true)}
+                  className="mt-4 rounded-full bg-white text-black text-[13px] font-semibold px-4 h-9 shadow-card active:scale-95 transition"
+                >
+                  Show lyrics
+                </button>
+              </div>
+
+              {track.artist.split(",").map((s) => s.trim()).filter(Boolean).length > 0 && (
+                <div className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-5">
+                  <h4 className="text-[15px] font-semibold mb-3">Credits</h4>
+                  {track.artist
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .map((name, i) => (
+                      <div key={`${name}-${i}`} className="flex items-center gap-3 py-1.5">
+                        <span className="w-9 h-9 rounded-full bg-black/10 dark:bg-white/15 flex items-center justify-center text-sm font-bold shrink-0">
+                          {name.charAt(0).toUpperCase()}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold truncate">{name}</div>
+                          <div className="text-sm text-ink-secondary truncate">
+                            {i === 0 ? "Main Artist" : "Artist"}
+                          </div>
+                        </div>
+                        <button
+                          className={`h-8 px-3.5 rounded-full text-[13px] font-semibold active:scale-95 transition shrink-0 ${
+                            followedArtists.includes(name)
+                              ? "bg-brand text-white"
+                              : "ring-1 ring-black/20 dark:ring-white/25"
+                          }`}
+                          onClick={() =>
+                            setFollowedArtists((prev) =>
+                              prev.includes(name)
+                                ? prev.filter((n) => n !== name)
+                                : [...prev, name],
+                            )
+                          }
+                        >
+                          {followedArtists.includes(name) ? "Following" : "Follow"}
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              )}
+
+              {aboutInfo && (
+                <div className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] overflow-hidden bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10">
+                  <div className="relative h-44">
+                    <img
+                      src={aboutInfo.thumbnail || track.thumbnail}
+                      alt=""
+                      className="absolute inset-0 h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                    <span className="absolute bottom-3 left-4 text-white font-semibold text-[15px] drop-shadow">
+                      About the artist
+                    </span>
+                  </div>
+                  <div className="p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-bold truncate">{aboutInfo.name}</span>
+                        {aboutInfo.verified && (
+                          <svg
+                            viewBox="0 0 24 24"
+                            className="w-4 h-4 text-brand shrink-0"
+                            fill="currentColor"
+                            aria-label="Verified artist"
+                          >
+                            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15l-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9l-8 8z" />
+                          </svg>
+                        )}
+                      </div>
+                      <button
+                        className={`h-8 px-3.5 rounded-full text-[13px] font-semibold active:scale-95 transition shrink-0 ${
+                          followedArtists.includes(aboutInfo.name)
+                            ? "bg-brand text-white"
+                            : "ring-1 ring-black/20 dark:ring-white/25"
+                        }`}
+                        onClick={() =>
+                          setFollowedArtists((prev) =>
+                            prev.includes(aboutInfo.name)
+                              ? prev.filter((n) => n !== aboutInfo.name)
+                              : [...prev, aboutInfo.name],
+                          )
+                        }
+                      >
+                        {followedArtists.includes(aboutInfo.name) ? "Following" : "Follow"}
+                      </button>
+                    </div>
+                    {aboutInfo.followers && (
+                      <p className="text-sm text-ink-secondary mt-1">{aboutInfo.followers}</p>
+                    )}
+                    {aboutInfo.bio && (
+                      <div className="mt-2">
+                        <p
+                          className={`text-sm text-ink-secondary leading-relaxed ${
+                            aboutExpanded ? "" : "line-clamp-3"
+                          }`}
+                        >
+                          {aboutInfo.bio}
+                        </p>
+                        <button
+                          className="text-sm font-medium mt-1"
+                          onClick={() => setAboutExpanded((v) => !v)}
+                        >
+                          {aboutExpanded ? "see less" : "see more"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div className="h-8" />
+              </div>
+
+              {lyricsFull && (
+                <div className="fixed inset-0 z-20 glass-strong overflow-y-auto anim-fade-in">
+                  <div className="min-h-full flex flex-col max-w-[640px] mx-auto w-full">
+                    <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3">
+                      <button
+                        className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition shrink-0"
+                        onClick={() => setLyricsFull(false)}
+                        aria-label="Back to player"
+                      >
+                        <svg
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <path d="M6 9l6 6 6-6" />
+                        </svg>
+                      </button>
+                      <div className="text-center max-w-[55%] pointer-events-none">
+                        <div className="text-sm font-semibold truncate">{track.title}</div>
+                        <div className="text-[11px] text-ink-secondary truncate">{track.artist}</div>
+                      </div>
+                      <button
+                        className={`btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
+                        aria-label={liked.some((t) => t.id === track.id) ? "Remove from Liked Songs" : "Save to Liked Songs"}
+                        onClick={() => toggleLike(track)}
+                      >
+                        <HeartIcon className="text-xl" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 px-5 sm:px-8 py-6 space-y-5 pb-12">
+                      {lyricsLoading ? (
+                        <p className="text-ink-secondary text-[17px]">Finding lyrics…</p>
+                      ) : !lyricsData || lyricsData.lines.length === 0 ? (
+                        <p className="text-ink-secondary text-[17px]">
                           Lyrics not available for this song.
                         </p>
-                      );
-                    }
-                    const start = Math.max(0, activeLyricIdx);
-                    const peek = all.slice(start, start + 2);
-                    return (
-                      <>
-                        {peek.map((l, i) => (
-                          <p
-                            key={start + i}
-                            className={
-                              i === 0 && activeLyricIdx >= 0
-                                ? "text-[15px] font-semibold text-ink-primary leading-snug"
-                                : "text-sm text-ink-secondary leading-snug"
-                            }
-                          >
-                            {l.text}
+                      ) : (
+                        <>
+                          {lyricsData.lines.map((line, idx) => {
+                            const words = line.text.split(/\s+/).filter(Boolean);
+                            const lineStart = lyricTimes[idx] ?? 0;
+                            const hasTiming = (lyricTimes[idx] ?? -1) >= 0;
+                            const nextTime =
+                              lyricTimes[idx + 1] >= 0
+                                ? lyricTimes[idx + 1]
+                                : track.durationSec
+                                  ? track.durationSec * 1000
+                                  : lineStart + 5000;
+                            const spanMs = Math.max(0, nextTime - lineStart);
+                            const effSpanMs = Math.min(
+                              spanMs,
+                              Math.max(1200, words.length * 420),
+                            );
+                            const totalChars =
+                              words.reduce((a, w) => a + w.length + 1, 0) || 1;
+                            let acc = 0;
+                            const starts = words.map((w) => {
+                              const s = lineStart + (effSpanMs * acc) / totalChars;
+                              acc += w.length + 1;
+                              return s;
+                            });
+                            const isActiveLine = idx === activeLyricIdx;
+                            return (
+                              <p
+                                key={idx}
+                                ref={(el) => {
+                                  lyricRefs.current[idx] = el;
+                                }}
+                                className={`leading-[1.3] font-extrabold ${
+                                  isActiveLine ? "text-[27px]" : "text-[23px]"
+                                }`}
+                              >
+                                {words.map((w, wi) => {
+                                  const rawWordEnd =
+                                    wi === words.length - 1 ? nextTime : starts[wi + 1];
+                                  const avgWordMs = effSpanMs / Math.max(1, words.length);
+                                  const wordEnd =
+                                    wi === words.length - 1
+                                      ? Math.min(
+                                          rawWordEnd,
+                                          starts[wi] + Math.max(300, avgWordMs * 1.6),
+                                        )
+                                      : rawWordEnd;
+                                  const isCurrentWord =
+                                    hasTiming && liveMs >= starts[wi] && liveMs < wordEnd;
+                                  const sung = hasTiming && liveMs >= starts[wi];
+                                  const wordDurMs = Math.max(80, wordEnd - starts[wi]);
+                                  return (
+                                    <span
+                                      key={wi}
+                                      className={
+                                        isCurrentWord
+                                          ? "lyric-fill"
+                                          : sung
+                                            ? "text-ink-primary"
+                                            : isActiveLine
+                                              ? "text-ink-primary/75"
+                                              : "text-ink-tertiary"
+                                      }
+                                      style={
+                                        isCurrentWord
+                                          ? { animationDuration: `${wordDurMs}ms` }
+                                          : undefined
+                                      }
+                                    >
+                                      {w}
+                                      {wi < words.length - 1 ? " " : ""}
+                                    </span>
+                                  );
+                                })}
+                              </p>
+                            );
+                          })}
+                          <p className="text-xs text-ink-tertiary pt-4">
+                            {track.lyrics
+                              ? "Lyrics from the song lyric video"
+                              : "Lyrics provided by LRCLIB"}
                           </p>
-                        ))}
-                        <p className="text-[11px] text-ink-tertiary mt-1">Tap to expand</p>
-                      </>
-                    );
-                  })()
-                ) : lyricsLoading ? (
-                  <p className="text-sm text-ink-secondary">Loading lyrics…</p>
-                ) : !lyricsData || lyricsData.lines.length === 0 ? (
-                  <p className="text-sm text-ink-secondary">Lyrics not available for this song.</p>
-                ) : (
-                  lyricsData.lines.map((line, idx) => {
-                    const words = line.text.split(/\s+/).filter(Boolean);
-                    const lineStart = lyricTimes[idx] ?? 0;
-                    const hasTiming = (lyricTimes[idx] ?? -1) >= 0;
-                    const nextTime =
-                      lyricTimes[idx + 1] >= 0
-                        ? lyricTimes[idx + 1]
-                        : track.durationSec
-                          ? track.durationSec * 1000
-                          : lineStart + 5000;
-                    const spanMs = Math.max(0, nextTime - lineStart);
-                    // Vocals rarely fill the whole gap to the next
-                    // line: compress word timing into a natural sung
-                    // span so the highlight keeps pace with the voice
-                    // instead of creeping through the gap.
-                    const effSpanMs = Math.min(
-                      spanMs,
-                      Math.max(1200, words.length * 420),
-                    );
-                    const totalChars =
-                      words.reduce((a, w) => a + w.length + 1, 0) || 1;
-                    let acc = 0;
-                    const starts = words.map((w) => {
-                      const s = lineStart + (effSpanMs * acc) / totalChars;
-                      acc += w.length + 1;
-                      return s;
-                    });
-                    const isActiveLine = idx === activeLyricIdx;
-                    return (
-                      <p
-                        key={idx}
-                        ref={(el) => {
-                          lyricRefs.current[idx] = el;
-                        }}
-                        className="leading-snug"
-                      >
-                        {words.map((w, wi) => {
-                          const rawWordEnd =
-                            wi === words.length - 1 ? nextTime : starts[wi + 1];
-                          // Cap the last word at a natural sung length: in
-                          // instrumental gaps its fill must not creep
-                          // across the whole gap.
-                          const avgWordMs = effSpanMs / Math.max(1, words.length);
-                          const wordEnd =
-                            wi === words.length - 1
-                              ? Math.min(
-                                  rawWordEnd,
-                                  starts[wi] + Math.max(300, avgWordMs * 1.6),
-                                )
-                              : rawWordEnd;
-                          const isCurrentWord =
-                            hasTiming && liveMs >= starts[wi] && liveMs < wordEnd;
-                          const sung = hasTiming && liveMs >= starts[wi];
-                          const wordDurMs = Math.max(80, wordEnd - starts[wi]);
-                          return (
-                            <span
-                              key={wi}
-                              className={
-                                isCurrentWord
-                                  ? "font-bold text-[15px] lyric-fill"
-                                  : sung
-                                    ? "text-ink-primary font-semibold text-[15px]"
-                                    : isActiveLine
-                                      ? "text-ink-primary/60 text-[15px]"
-                                      : "text-ink-primary/45 text-[15px]"
-                              }
-                              style={
-                                isCurrentWord
-                                  ? { animationDuration: `${wordDurMs}ms` }
-                                  : undefined
-                              }
-                            >
-                              {w}
-                              {wi < words.length - 1 ? " " : ""}
-                            </span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="sticky bottom-0 px-5 sm:px-8 pb-6 pt-3 bg-white/50 dark:bg-black/40 backdrop-blur-xl">
+                      <div
+                        className="h-1.5 rounded-full bg-black/15 dark:bg-white/20 cursor-pointer"
+                        onClick={(e) => {
+                          if (!hostCanControl) return;
+                          const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                          const f = Math.max(
+                            0,
+                            Math.min(1, (e.clientX - r.left) / r.width),
                           );
-                        })}
-                      </p>
-                    );
-                  })
-                )}
-              </div>
+                          commitSeek(f * dur);
+                        }}
+                        aria-label="Seek"
+                        role="slider"
+                        aria-valuemin={0}
+                        aria-valuemax={Math.round(dur)}
+                        aria-valuenow={Math.round(Math.min(liveMs, dur))}
+                      >
+                        <div
+                          className="h-full rounded-full bg-ink-primary"
+                          style={{ width: `${progress}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[11px] text-ink-secondary tabular-nums mt-1.5">
+                        <span>{fmt(Math.min(liveMs, dur))}</span>
+                        <span>{fmt(dur)}</span>
+                      </div>
+                      <div className="relative flex items-center justify-center mt-2">
+                        <button
+                          className="w-14 h-14 rounded-full bg-white text-black shadow-popover flex items-center justify-center active:scale-95 transition disabled:opacity-40"
+                          aria-label={actuallyPaused ? "Play" : "Pause"}
+                          onClick={actuallyPaused ? doPlay : doPause}
+                        >
+                          {actuallyPaused ? (
+                            <PlayIcon className="text-2xl ml-0.5" />
+                          ) : (
+                            <PauseIcon className="text-2xl" />
+                          )}
+                        </button>
+                        <button
+                          className="absolute right-0 btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:scale-95 transition"
+                          aria-label="Share song"
+                          onClick={async () => {
+                            try {
+                              await navigator.share({
+                                title: track.title,
+                                text: `${track.title} — ${track.artist}`,
+                                url: window.location.href,
+                              });
+                            } catch {
+                              try {
+                                await navigator.clipboard.writeText(
+                                  `${track.title} — ${track.artist}`,
+                                );
+                              } catch {
+                                /* ignore */
+                              }
+                            }
+                          }}
+                        >
+                          <svg
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                          >
+                            <circle cx="18" cy="5" r="3" />
+                            <circle cx="6" cy="12" r="3" />
+                            <circle cx="18" cy="19" r="3" />
+                            <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
             </div>
           </div>
