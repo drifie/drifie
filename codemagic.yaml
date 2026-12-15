@@ -1,0 +1,23 @@
+workflows:
+  ios-ipa:
+    name: iOS IPA (unsigned)
+    max_build_duration: 60
+    scripts:
+      - name: Install dependencies
+        script: npm ci
+      - name: Build web
+        script: npm run build
+      - name: Sync iOS
+        script: |
+          npx capacitor-assets generate --ios --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000'
+          npx cap sync ios
+      - name: Build unsigned IPA
+        script: |
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" clean build
+          cd ../..
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r drifie.ipa Payload
+    artifacts:
+      - drifie.ipa
