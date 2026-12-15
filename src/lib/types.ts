@@ -8,7 +8,7 @@ export interface Track {
   // player uses it as-is and never calls the backend stream resolver.
   streamUrl?: string;
   streamExpiresAt?: number;
-  source?: "youtube" | "jiosaavn";
+  source?: "youtube" | "jiosaavn" | "local";
 }
 
 export type MemberRole = "host" | "participant";

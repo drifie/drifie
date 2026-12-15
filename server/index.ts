@@ -7,6 +7,7 @@
 import express from "express";
 import cors from "cors";
 import http from "node:http";
+import { Readable } from "node:stream";
 import { Server, type Socket } from "socket.io";
 import { searchTracks, resolveStream, YT_DLP_BIN, YT_DLP_BIN_NAME, selfInstallPath, ytDlpStatus } from "./innertube.js";
 import { createRoom, getRoom, isHostRecoverable, snapshotRoom, type Room } from "./rooms.js";
@@ -78,6 +79,41 @@ app.get("/api/stream/:videoId", async (req, res) => {
     res.json({ audioUrl, expiresAt, track });
   } catch (err: any) {
     res.status(500).json({ error: err?.message ?? "resolve failed" });
+  }
+});
+
+// Audio proxy: resolve the upstream stream server-side and pipe the
+// bytes through. Browsers/APK WebView choke on some direct
+// googlevideo links (IP/UA-bound or odd containers -> "Not
+// supported"); fetching with our own UA and serving same-origin
+// with Range support makes playback reliable everywhere.
+app.get("/api/audio/:videoId", async (req, res) => {
+  try {
+    const { audioUrl } = await resolveStream(req.params.videoId);
+    const headers: Record<string, string> = {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+    };
+    if (typeof req.headers.range === "string") headers.Range = req.headers.range;
+    const upstream = await fetch(audioUrl, { headers });
+    if (!upstream.ok && upstream.status !== 206) {
+      res.status(502).json({ error: `upstream ${upstream.status}` });
+      return;
+    }
+    res.status(upstream.status);
+    for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+      const v = upstream.headers.get(h);
+      if (v) res.setHeader(h, v);
+    }
+    if (!upstream.headers.get("accept-ranges")) res.setHeader("Accept-Ranges", "bytes");
+    if (!upstream.body) {
+      res.end();
+      return;
+    }
+    Readable.fromWeb(upstream.body as any).pipe(res);
+  } catch (err: any) {
+    if (!res.headersSent) res.status(500).json({ error: err?.message ?? "audio proxy failed" });
+    else res.end();
   }
 });
 

@@ -19,11 +19,11 @@ function JamQueueRow({
 }) {
   const [offset, setOffset] = React.useState(0);
   const [dragging, setDragging] = React.useState(false);
-  const startRef = React.useRef<{ x: number; y: number; disabled: boolean } | null>(null);
+  const startRef = React.useRef<{ x: number; y: number; disabled: boolean; maxDx: number } | null>(null);
   const swipedRef = React.useRef(false);
 
   const handleDown = (e: React.PointerEvent) => {
-    startRef.current = { x: e.clientX, y: e.clientY, disabled: false };
+    startRef.current = { x: e.clientX, y: e.clientY, disabled: false, maxDx: 0 };
     swipedRef.current = false;
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -36,13 +36,14 @@ function JamQueueRow({
     if (!s || s.disabled) return;
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
-    if (Math.abs(dy) > Math.abs(dx) + 8) {
+    if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
       s.disabled = true;
       setDragging(false);
       setOffset(0);
       return;
     }
     if (dx > 0) {
+      s.maxDx = Math.max(s.maxDx, dx);
       setDragging(true);
       setOffset(Math.min(dx, 120));
     }
@@ -51,7 +52,7 @@ function JamQueueRow({
     const s = startRef.current;
     startRef.current = null;
     setDragging(false);
-    if (s && !s.disabled && e.clientX - s.x > 56) {
+    if (s && !s.disabled && Math.max(s.maxDx, e.clientX - s.x) > 40) {
       swipedRef.current = true;
       onSlide(t);
     }

@@ -251,6 +251,7 @@ export default function NowPlayingBar() {
       if (!s.room && s.personalPlaying && a.paused) a.play().catch(() => {});
     };
     const onLoadedData = () => {
+      setAudioError(null);
       setReadyState(a.readyState);
       const s = useJamStore.getState();
       if (!s.room && s.personalPlaying && a.paused) a.play().catch(() => {});
@@ -334,6 +335,11 @@ export default function NowPlayingBar() {
     window.addEventListener("drifie:native-back", onNative);
     return () => window.removeEventListener("drifie:native-back", onNative);
   }, [sheetOpen, queueOpen]);
+
+  // Clear any stale playback error when the track changes.
+  React.useEffect(() => {
+    setAudioError(null);
+  }, [track?.id]);
 
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {

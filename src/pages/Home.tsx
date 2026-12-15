@@ -2,6 +2,7 @@ import React from "react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
+import { LOCAL_TRACKS } from "../lib/localTracks";
 import type { Track } from "../lib/types";
 import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon, HeartIcon } from "../components/icons";
 
@@ -35,6 +36,128 @@ const ZapIcon = (p: React.SVGProps<SVGSVGElement>) => (
     <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
   </svg>
 );
+
+// Home list row: tap plays, slide right adds to queue.
+function HomeListRow({
+  t,
+  index,
+  onPlay,
+  onAdd,
+}: {
+  t: Track;
+  index: number;
+  onPlay: (t: Track) => void;
+  onAdd: (t: Track) => void;
+}) {
+  const [offset, setOffset] = React.useState(0);
+  const [dragging, setDragging] = React.useState(false);
+  const startRef = React.useRef<{ x: number; y: number; disabled: boolean; maxDx: number } | null>(null);
+  const swipedRef = React.useRef(false);
+
+  const handleDown = (e: React.PointerEvent) => {
+    startRef.current = { x: e.clientX, y: e.clientY, disabled: false, maxDx: 0 };
+    swipedRef.current = false;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+  const handleMove = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    if (!s || s.disabled) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
+      s.disabled = true;
+      setDragging(false);
+      setOffset(0);
+      return;
+    }
+    if (dx > 0) {
+      s.maxDx = Math.max(s.maxDx, dx);
+      setDragging(true);
+      setOffset(Math.min(dx, 120));
+    }
+  };
+  const handleEnd = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    startRef.current = null;
+    setDragging(false);
+    if (s && !s.disabled && Math.max(s.maxDx, e.clientX - s.x) > 40) {
+      swipedRef.current = true;
+      onAdd(t);
+    }
+    setOffset(0);
+  };
+
+  return (
+    <div
+      className="relative overflow-hidden anim-rise-in"
+      style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+    >
+      <div className="absolute inset-0 bg-brand text-white flex items-center pl-4 gap-1.5">
+        <span className="text-lg leading-none font-bold">+</span>
+        <span className="text-[13px] font-semibold">Add to queue</span>
+      </div>
+      <article
+        style={{
+          transform: `translateX(${offset}px)`,
+          backgroundColor: "rgb(var(--spotify-bg))",
+          touchAction: "pan-y",
+        }}
+        className={`relative grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] dark:border-white/10 hover:bg-black/[0.03] group cursor-pointer ${
+          dragging ? "" : "transition-transform duration-200"
+        }`}
+        onPointerDown={handleDown}
+        onPointerMove={handleMove}
+        onPointerUp={handleEnd}
+        onPointerCancel={handleEnd}
+        onClick={() => {
+          if (swipedRef.current) {
+            swipedRef.current = false;
+            return;
+          }
+          onPlay(t);
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <img src={t.thumbnail} alt="" className="w-12 h-12 rounded-[7px] object-cover ring-1 ring-black/5 dark:ring-white/10 shrink-0" />
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>{t.title}</div>
+            <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
+          </div>
+        </div>
+        <span className="text-xs text-ink-secondary tabular-nums">
+          {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            className="btn-circle-md opacity-0 group-hover:opacity-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(t);
+            }}
+            aria-label="Play"
+          >
+            <PlayIcon className="text-base" />
+          </button>
+          <button
+            className="btn-icon text-ink-secondary hover:text-brand !p-1.5 opacity-0 group-hover:opacity-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAdd(t);
+            }}
+            aria-label="Add to queue"
+            title="Add to queue"
+          >
+            +
+          </button>
+        </div>
+      </article>
+    </div>
+  );
+}
 
 function HistoryRow({
   title,
@@ -88,6 +211,7 @@ function HistoryRow({
 export default function Home() {
   const nav = useNavigate();
   const { search, searchResults, personalAdd, history, liked } = useJamStore();
+  const customTrack = LOCAL_TRACKS[0];
   const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [loading, setLoading] = useState(false);
@@ -267,6 +391,27 @@ export default function Home() {
         </div>
       )}
 
+      {showInitial && customTrack && (
+        <button
+          onClick={() => personalAdd(customTrack, true)}
+          className="w-full flex items-center gap-3 glass rounded-[20px] p-3 mb-6 sm:mb-8 text-left active:scale-[0.99] transition anim-rise-in"
+        >
+          <img
+            src={customTrack.thumbnail}
+            alt=""
+            className="w-14 h-14 rounded-[12px] object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[11px] uppercase tracking-[0.18em] font-bold text-brand">Custom Song</span>
+            <span className="block text-[16px] font-bold text-ink-primary truncate mt-0.5">{customTrack.title}</span>
+            <span className="block text-sm text-ink-secondary truncate">{customTrack.artist} • in-app MP3</span>
+          </span>
+          <span className="btn-circle-lg w-11 h-11 shrink-0">
+            <PlayIcon className="text-lg ml-0.5" />
+          </span>
+        </button>
+      )}
+
       {showInitial && (
         <>
           {mostListened.length > 0 ? (
@@ -388,40 +533,13 @@ export default function Home() {
       ) : (
         <div>
           {searchResults.map((t, i) => (
-            <article
+            <HomeListRow
               key={t.id}
-              style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
-              className="grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] hover:bg-black/[0.03] group cursor-pointer anim-rise-in"
-              onClick={() => personalAdd(t, true)}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <img src={t.thumbnail} alt="" className="w-12 h-12 rounded-[7px] object-cover ring-1 ring-black/5 shrink-0" />
-                <div className="min-w-0">
-                  <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>{t.title}</div>
-                  <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
-                </div>
-              </div>
-              <span className="text-xs text-ink-secondary tabular-nums">
-                {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  className="btn-circle-md opacity-0 group-hover:opacity-100"
-                  onClick={() => personalAdd(t, true)}
-                  aria-label="Play"
-                >
-                  <PlayIcon className="text-base" />
-                </button>
-                <button
-                  className="btn-icon text-ink-secondary hover:text-ink-primary !p-1.5 opacity-0 group-hover:opacity-100"
-                  onClick={() => personalAdd(t, false)}
-                  aria-label="Add to queue"
-                  title="Add to queue"
-                >
-                  +
-                </button>
-              </div>
-            </article>
+              t={t}
+              index={i}
+              onPlay={(track) => personalAdd(track, true)}
+              onAdd={(track) => personalAdd(track, false)}
+            />
           ))}
         </div>
       )}

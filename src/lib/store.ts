@@ -98,10 +98,15 @@ interface JamState {
 }
 
 async function resolveAudioUrl(videoId: string): Promise<{ url: string; expiresAt: number }> {
-  const res = await fetch(`${apiOrigin()}/api/stream/${videoId}`);
-  if (!res.ok) throw new Error("stream fetch failed");
-  const data = await res.json();
-  return { url: data.audioUrl, expiresAt: data.expiresAt };
+  // Proxy through our backend (see server /api/audio): the server
+  // resolves the upstream stream itself on every request, so the
+  // URL handed to the player never expires client-side and never
+  // hits direct-googlevideo playback quirks. The proxy path itself
+  // has no expiry; advertise a generous window for our cache logic.
+  return {
+    url: `${apiOrigin()}/api/audio/${videoId}`,
+    expiresAt: Date.now() + 6 * 60 * 60 * 1000,
+  };
 }
 
 function loadLiked(): Track[] {
