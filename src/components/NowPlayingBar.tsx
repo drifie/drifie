@@ -71,6 +71,32 @@ export default function NowPlayingBar() {
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [sheetClosing, setSheetClosing] = React.useState(false);
+  const openSheet = () => {
+    setSheetClosing(false);
+    setSheetOpen(true);
+    try {
+      // A history entry so the system/browser back button lands here
+      // first (close the sheet) instead of leaving the page/app.
+      window.history.pushState({ drifieSheet: true }, "");
+    } catch {
+      /* ignore */
+    }
+  };
+  const closeSheet = (popHistory = true) => {
+    if (!sheetOpen || sheetClosing) return;
+    setSheetClosing(true);
+    window.setTimeout(() => {
+      setSheetOpen(false);
+      setSheetClosing(false);
+      if (popHistory) {
+        try {
+          window.history.back();
+        } catch {
+          /* ignore */
+        }
+      }
+    }, 220);
+  };
   const queueWrapRef = React.useRef<HTMLDivElement | null>(null);
   // The browser can fire the HTMLAudioElement `ended` event more than once
   // around the moment a new src is loaded. Track the last track we
@@ -279,17 +305,35 @@ export default function NowPlayingBar() {
   React.useEffect(() => {
     if (!sheetOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSheetClosing(true);
-        window.setTimeout(() => {
-          setSheetOpen(false);
-          setSheetClosing(false);
-        }, 220);
-      }
+      if (e.key === "Escape") closeSheet();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [sheetOpen]);
+
+  // Browser/Android back while the sheet is open: the pushed history
+  // entry already popped, so close without popping again.
+  React.useEffect(() => {
+    if (!sheetOpen) return;
+    const onPop = () => closeSheet(false);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [sheetOpen]);
+
+  // Native back button routed from AppShell via a cancelable event.
+  React.useEffect(() => {
+    const onNative = (e: Event) => {
+      if (sheetOpen) {
+        e.preventDefault();
+        closeSheet();
+      } else if (queueOpen) {
+        e.preventDefault();
+        setQueueOpen(false);
+      }
+    };
+    window.addEventListener("drifie:native-back", onNative);
+    return () => window.removeEventListener("drifie:native-back", onNative);
+  }, [sheetOpen, queueOpen]);
 
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {
@@ -360,13 +404,6 @@ export default function NowPlayingBar() {
   const dur = liveDur || (track?.durationSec ?? 0) * 1000 || 0;
   const progress = dur > 0 ? Math.min(100, (liveMs / dur) * 100) : 0;
   const hostCanControl = inJam ? isHost : true;
-  const closeSheet = () => {
-    setSheetClosing(true);
-    window.setTimeout(() => {
-      setSheetOpen(false);
-      setSheetClosing(false);
-    }, 220);
-  };
 
   // Keep the rAF-read ref in sync with the derived duration.
   React.useEffect(() => {
@@ -380,7 +417,7 @@ export default function NowPlayingBar() {
           {/* Left: track info */}
           <div
             className="flex items-center gap-2 sm:gap-3 w-2/5 sm:w-[30%] lg:w-[28%] min-w-0 cursor-pointer"
-            onClick={() => setSheetOpen(true)}
+            onClick={openSheet}
             title="Open Now Playing"
           >
             <img src={track.thumbnail} alt="" className="w-12 h-12 sm:w-14 sm:h-14 rounded-[10px] ring-1 ring-black/5 shadow-card object-cover shrink-0" />
@@ -711,7 +748,7 @@ export default function NowPlayingBar() {
         <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-label="Now Playing">
           <div
             className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
-            onClick={closeSheet}
+            onClick={() => closeSheet()}
           />
           <div className="relative min-h-full flex items-start sm:items-center justify-center p-3 sm:p-6">
             <div
@@ -726,7 +763,7 @@ export default function NowPlayingBar() {
                 </span>
                 <button
                   className="glass-chip w-16 h-9 rounded-full text-sm font-semibold shrink-0 active:scale-95 transition"
-                  onClick={closeSheet}
+                  onClick={() => closeSheet()}
                 >
                   Done
                 </button>

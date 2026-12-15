@@ -1,5 +1,7 @@
 import React from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
 import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import NowPlayingBar from "./NowPlayingBar";
@@ -24,6 +26,24 @@ export default function AppShell() {
   React.useEffect(() => {
     if (audioRef.current) bindAudio(audioRef.current);
   }, [bindAudio]);
+
+  // Android/system back button (native shell only): let the page
+  // claim the press first (e.g. close the expanded player), and
+  // only fall back to history-back / exit when nobody claims it.
+  React.useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const handle = CapacitorApp.addListener("backButton", ({ canGoBack }) => {
+      const ev = new CustomEvent("drifie:native-back", { cancelable: true });
+      const notPrevented = window.dispatchEvent(ev);
+      if (notPrevented) {
+        if (canGoBack) window.history.back();
+        else void CapacitorApp.exitApp();
+      }
+    });
+    return () => {
+      void handle.then((h) => h.remove()).catch(() => {});
+    };
+  }, []);
 
   let title = ROUTE_TITLES["/"] ?? "Home";
   for (const [prefix, t] of Object.entries(ROUTE_TITLES)) {
