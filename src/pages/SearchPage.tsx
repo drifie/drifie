@@ -248,7 +248,6 @@ export default function SearchPage() {
         <SearchIcon className="text-ink-secondary text-base shrink-0" />
         <input
           ref={inputRef}
-          autoFocus
           placeholder="Songs, artists, playlists"
           value={q}
           onChange={(e) => setQ(e.target.value)}
