@@ -389,6 +389,7 @@ export default function NowPlayingBar() {
   // Spotify-style flow: player page -> lyrics preview card ->
   // full-screen karaoke lyrics; credits + about-the-artist below.
   const [lyricsFull, setLyricsFull] = React.useState(false);
+  const [previewCollapsed, setPreviewCollapsed] = React.useState(false);
   const [aboutInfo, setAboutInfo] = React.useState<AboutInfo | null>(null);
   const [aboutExpanded, setAboutExpanded] = React.useState(false);
   const [followedArtists, setFollowedArtists] = React.useState<string[]>([]);
@@ -826,6 +827,7 @@ export default function NowPlayingBar() {
     if (!sheetOpen) {
       setLyricsFull(false);
       setAboutExpanded(false);
+      setPreviewCollapsed(false);
     }
   }, [sheetOpen]);
 
@@ -1389,14 +1391,23 @@ export default function NowPlayingBar() {
       {sheetOpen &&
         track &&
         createPortal(
-        <div className="fixed inset-0 z-50 overflow-y-auto" role="dialog" aria-label="Now Playing">
+        <div
+          className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto"
+          role="dialog"
+          aria-label="Now Playing"
+          onScroll={(e) => {
+            // Sliding up the player page collapses the lyrics
+            // preview to a single line.
+            if (e.currentTarget.scrollTop > 140) setPreviewCollapsed(true);
+          }}
+        >
           <div
             className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
             onClick={() => closeSheet()}
           />
           <div className="relative min-h-full">
             <div
-              className={`glass-strong relative w-full min-h-full p-5 sm:p-8 text-ink-primary ${
+              className={`glass-strong relative w-full min-h-full overflow-hidden p-5 sm:p-8 text-ink-primary ${
                 sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
               }`}
             >
@@ -1637,9 +1648,10 @@ export default function NowPlayingBar() {
                 <div className="flex items-center justify-between">
                   <span className="text-[15px] font-semibold">Lyrics preview</span>
                   <button
-                    aria-label="Open full lyrics"
+                    aria-label={previewCollapsed ? "Expand lyrics preview" : "Collapse lyrics preview"}
+                    aria-expanded={!previewCollapsed}
                     className="w-8 h-8 rounded-full flex items-center justify-center text-ink-secondary active:scale-95 transition"
-                    onClick={() => setLyricsFull(true)}
+                    onClick={() => setPreviewCollapsed((v) => !v)}
                   >
                     <svg
                       width="16"
@@ -1650,11 +1662,28 @@ export default function NowPlayingBar() {
                       strokeWidth="2.4"
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      className={`transition-transform duration-300 ${previewCollapsed ? "rotate-180" : ""}`}
                     >
                       <path d="M6 15l6-6 6 6" />
                     </svg>
                   </button>
                 </div>
+                {previewCollapsed ? (
+                  <button
+                    type="button"
+                    className="block w-full text-left mt-2 cursor-pointer"
+                    onClick={() => setLyricsFull(true)}
+                  >
+                    <p className="text-[16px] font-semibold leading-snug truncate">
+                      {lyricsLoading
+                        ? "Finding lyrics…"
+                        : !lyricsData || lyricsData.lines.length === 0
+                          ? "Lyrics not available for this song."
+                          : (lyricsData.lines[Math.max(0, activeLyricIdx)]?.text ?? "")}
+                    </p>
+                  </button>
+                ) : (
+                  <>
                 <button
                   type="button"
                   className="block w-full text-left mt-3 cursor-pointer"
@@ -1689,46 +1718,9 @@ export default function NowPlayingBar() {
                 >
                   Show lyrics
                 </button>
+                  </>
+                )}
               </div>
-
-              {track.artist.split(",").map((s) => s.trim()).filter(Boolean).length > 0 && (
-                <div className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-5">
-                  <h4 className="text-[15px] font-semibold mb-3">Credits</h4>
-                  {track.artist
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter(Boolean)
-                    .map((name, i) => (
-                      <div key={`${name}-${i}`} className="flex items-center gap-3 py-1.5">
-                        <span className="w-9 h-9 rounded-full bg-black/10 dark:bg-white/15 flex items-center justify-center text-sm font-bold shrink-0">
-                          {name.charAt(0).toUpperCase()}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <div className="font-semibold truncate">{name}</div>
-                          <div className="text-sm text-ink-secondary truncate">
-                            {i === 0 ? "Main Artist" : "Artist"}
-                          </div>
-                        </div>
-                        <button
-                          className={`h-8 px-3.5 rounded-full text-[13px] font-semibold active:scale-95 transition shrink-0 ${
-                            followedArtists.includes(name)
-                              ? "bg-brand text-white"
-                              : "ring-1 ring-black/20 dark:ring-white/25"
-                          }`}
-                          onClick={() =>
-                            setFollowedArtists((prev) =>
-                              prev.includes(name)
-                                ? prev.filter((n) => n !== name)
-                                : [...prev, name],
-                            )
-                          }
-                        >
-                          {followedArtists.includes(name) ? "Following" : "Follow"}
-                        </button>
-                      </div>
-                    ))}
-                </div>
-              )}
 
               {aboutInfo && (
                 <div className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] overflow-hidden bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10">
