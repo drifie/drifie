@@ -7,7 +7,7 @@ export const LOCAL_TRACKS: Track[] = [
   {
     id: "local-cheema-y-leak",
     source: "local",
-    title: "CHEEMA Y LEAK SONG",
+    title: "Rajneeti",
     artist: "Cheema Y",
     durationSec: 90,
     thumbnail: "/custom/cheema-y-leak-cover.jpg",
