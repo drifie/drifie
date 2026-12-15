@@ -24,6 +24,36 @@ export default function AppShell() {
 
   // The single audio element lives here, always mounted. Routes that
   // change underneath us don't unmount it — playback survives.
+  // One-time app password: asked on first launch after install;
+  // once unlocked correctly it is remembered until the app data
+  // is cleared / reinstalled.
+  const APP_PASSWORD = "nitin561";
+  const [locked, setLocked] = React.useState<boolean>(() => {
+    try {
+      return localStorage.getItem("drifie:unlocked") !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const [lockPw, setLockPw] = React.useState("");
+  const [lockError, setLockError] = React.useState(false);
+  const [lockAttempts, setLockAttempts] = React.useState(0);
+  const unlock = () => {
+    if (lockPw === APP_PASSWORD) {
+      try {
+        localStorage.setItem("drifie:unlocked", "1");
+      } catch {
+        /* ignore */
+      }
+      setLocked(false);
+      setLockError(false);
+      setLockPw("");
+    } else {
+      setLockError(true);
+      setLockAttempts((a) => a + 1);
+    }
+  };
+
   // Splash: disc logo scales in, holds briefly, then fades away.
   const [splashPhase, setSplashPhase] = React.useState<0 | 1 | 2>(0);
   React.useEffect(() => {
@@ -89,6 +119,53 @@ export default function AppShell() {
       </div>
       <NowPlayingBar />
       <MobileTabBar />
+      {locked && (
+        <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-white dark:bg-[#0b0b0f] px-6">
+          <div
+            className="anim-splash-in relative flex h-20 w-20 items-center justify-center rounded-full bg-black shadow-popover ring-1 ring-black/60 overflow-hidden"
+            style={{
+              backgroundImage:
+                "repeating-radial-gradient(circle at center, #0a0a0d 0px, #0a0a0d 3px, #1b1b22 4px, #050507 6px)",
+            }}
+          >
+            <span className="rounded-full bg-white/10 ring-1 ring-white/25 px-2 py-0.5 text-[10px] font-black italic text-white">
+              drifie
+            </span>
+          </div>
+          <div className="anim-splash-in text-center">
+            <div className="text-[20px] font-black tracking-tight text-ink-primary">drifie locked</div>
+            <div className="text-xs text-ink-secondary mt-0.5">Enter your password to open the app</div>
+          </div>
+          <form
+            key={lockAttempts}
+            className={`anim-splash-in flex w-full max-w-[320px] flex-col items-center gap-3 ${lockError ? "anim-shake" : ""}`}
+            onSubmit={(e) => {
+              e.preventDefault();
+              unlock();
+            }}
+          >
+            <input
+              type="password"
+              value={lockPw}
+              autoFocus
+              onChange={(e) => {
+                setLockPw(e.target.value);
+                setLockError(false);
+              }}
+              placeholder="Password"
+              aria-label="App password"
+              className="search-pill h-12 w-full text-center text-base"
+            />
+            {lockError && <p className="text-xs font-semibold text-brand">Wrong password — try again</p>}
+            <button
+              type="submit"
+              className="btn-pill-brand h-11 w-full rounded-full text-sm font-semibold active:scale-95 transition"
+            >
+              Unlock
+            </button>
+          </form>
+        </div>
+      )}
       {splashPhase < 2 && (
         <div
           className={`fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-white dark:bg-[#0b0b0f] transition-opacity duration-500 ease-out ${

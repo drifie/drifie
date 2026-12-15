@@ -4,12 +4,6 @@ import { useJamStore } from "../lib/store";
 import { SongRow } from "./SearchPage";
 import { ChevronLeftIcon, HeartIcon } from "../components/icons";
 import { fileToAvatar, loadAvatar, saveAvatar } from "../lib/avatar";
-import {
-  loadGoogleProfile,
-  signInWithGoogle,
-  signOutGoogle,
-  type GoogleProfile,
-} from "../lib/googleAuth";
 
 export default function ProfilePage() {
   const nav = useNavigate();
@@ -29,16 +23,6 @@ export default function ProfilePage() {
     const sync = () => setAvatar(loadAvatar());
     window.addEventListener("drifie:avatar", sync);
     return () => window.removeEventListener("drifie:avatar", sync);
-  }, []);
-  const [googleProfile, setGoogleProfile] = React.useState<GoogleProfile | null>(() =>
-    loadGoogleProfile(),
-  );
-  const [googleBusy, setGoogleBusy] = React.useState(false);
-  const [googleError, setGoogleError] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    const sync = () => setGoogleProfile(loadGoogleProfile());
-    window.addEventListener("drifie:google", sync);
-    return () => window.removeEventListener("drifie:google", sync);
   }, []);
   React.useEffect(() => {
     setDraftName(myName);
@@ -157,72 +141,6 @@ export default function ProfilePage() {
           Save
         </button>
       </div>
-
-      <div className="max-w-md mx-auto w-full mt-4 glass rounded-[20px] p-4 flex items-center gap-3">
-        <span className="relative w-9 h-9 shrink-0">
-          <span
-            className="absolute inset-0 rounded-full ring-1 ring-black/10"
-            style={{
-              background:
-                "conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0)",
-            }}
-          />
-          <span className="absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white" />
-        </span>
-        <div className="flex-1 min-w-0">
-          {googleProfile ? (
-            <>
-              <div className="font-semibold truncate text-ink-primary">
-                {googleProfile.email || googleProfile.name}
-              </div>
-              <div className="text-xs text-ink-secondary">Connected with Google</div>
-            </>
-          ) : (
-            <>
-              <div className="font-semibold text-ink-primary">Google account</div>
-              <div className="text-xs text-ink-secondary">
-                Sign in with Gmail — name aur photo auto aa jayega
-              </div>
-            </>
-          )}
-        </div>
-        {googleProfile ? (
-          <button
-            className="h-9 px-4 rounded-full text-[13px] font-semibold text-brand ring-1 ring-brand/40 active:scale-95 transition shrink-0"
-            onClick={async () => {
-              await signOutGoogle();
-              setGoogleProfile(null);
-            }}
-          >
-            Sign out
-          </button>
-        ) : (
-          <button
-            className="h-9 px-4 rounded-full bg-white text-black text-[13px] font-semibold shadow-card active:scale-95 transition disabled:opacity-60 shrink-0"
-            disabled={googleBusy}
-            onClick={async () => {
-              setGoogleBusy(true);
-              setGoogleError(null);
-              try {
-                const p = await signInWithGoogle();
-                setGoogleProfile(p);
-                if (p.name) await renameMe(p.name);
-              } catch (e: any) {
-                setGoogleError(
-                  String(e?.message ?? e ?? "Google sign-in fail ho gaya. Dobara try karo."),
-                );
-              } finally {
-                setGoogleBusy(false);
-              }
-            }}
-          >
-            {googleBusy ? "Signing in…" : "Sign in"}
-          </button>
-        )}
-      </div>
-      {googleError && (
-        <p className="text-center text-xs text-brand mt-2 max-w-md mx-auto px-4">{googleError}</p>
-      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 max-w-2xl mx-auto w-full">
         {[
