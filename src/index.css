@@ -340,6 +340,11 @@ html.dark .search-pill {
 html { scrollbar-gutter: stable; }
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+/* iOS auto-zooms inputs under 16px on focus (page cuts off-screen
+   until dismissed). Inputs are 16px on touch devices to stop it. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: 16px !important; }
+}
 /* Deep glow + drop shadow for the currently playing lyric line. */
 .lyric-active-glow {
   filter: drop-shadow(0 0 14px rgba(250, 45, 72, 0.5)) drop-shadow(0 5px 12px rgba(0, 0, 0, 0.45));

@@ -29,7 +29,10 @@ export default function Sidebar() {
   const jamTarget = room ? `/jam/${room.id}` : "/jam";
 
   return (
-    <aside className="hidden md:flex flex-col gap-3 w-[248px] h-full p-3 shrink-0 bg-transparent">
+    <aside
+      className="hidden md:flex flex-col gap-3 w-[248px] h-full p-3 shrink-0 bg-transparent"
+      style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
+    >
       {/* Primary nav */}
       <nav className="glass rounded-[24px] p-2 flex flex-col gap-1 transform-gpu">
         <NavLink to="/" end className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
