@@ -392,7 +392,7 @@ export default function NowPlayingBar() {
   const [previewCollapsed, setPreviewCollapsed] = React.useState(false);
   // Swipe down hides the lyrics preview + about sections entirely,
   // leaving just artwork and controls.
-  const [sectionsHidden, setSectionsHidden] = React.useState(false);
+  const [sectionsHidden, setSectionsHidden] = React.useState(true);
   const sectionDragRef = React.useRef<{ y: number; toggled: boolean } | null>(null);
   const [aboutInfo, setAboutInfo] = React.useState<AboutInfo | null>(null);
   const [aboutExpanded, setAboutExpanded] = React.useState(false);
@@ -835,7 +835,7 @@ export default function NowPlayingBar() {
       setLyricsFull(false);
       setAboutExpanded(false);
       setPreviewCollapsed(false);
-      setSectionsHidden(false);
+      setSectionsHidden(true);
     }
   }, [sheetOpen]);
 
@@ -1830,103 +1830,14 @@ export default function NowPlayingBar() {
               </div>
               )}
 
-              {!sectionsHidden && aboutInfo && (
-                <div
-                  className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] overflow-hidden bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10"
-                  style={{ touchAction: "none" }}
-                  onPointerDown={(e) => {
-                    sectionDragRef.current = { y: e.clientY, toggled: false };
-                  }}
-                  onPointerMove={(e) => {
-                    const s = sectionDragRef.current;
-                    if (!s || s.toggled) return;
-                    if (e.clientY - s.y > 60) {
-                      s.toggled = true;
-                      setSectionsHidden(true);
-                    }
-                  }}
-                  onPointerUp={() => {
-                    sectionDragRef.current = null;
-                  }}
-                  onPointerCancel={() => {
-                    sectionDragRef.current = null;
-                  }}
-                >
-                  <div className="relative h-44">
-                    <img
-                      src={aboutInfo.thumbnail || track.thumbnail}
-                      alt=""
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-                    <span className="absolute bottom-3 left-4 text-white font-semibold text-[15px] drop-shadow">
-                      About the artist
-                    </span>
-                  </div>
-                  <div className="p-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-bold truncate">{aboutInfo.name}</span>
-                        {aboutInfo.verified && (
-                          <svg
-                            viewBox="0 0 24 24"
-                            className="w-4 h-4 text-brand shrink-0"
-                            fill="currentColor"
-                            aria-label="Verified artist"
-                          >
-                            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15l-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9l-8 8z" />
-                          </svg>
-                        )}
-                      </div>
-                      <button
-                        className={`h-8 px-3.5 rounded-full text-[13px] font-semibold active:scale-95 transition shrink-0 ${
-                          followedArtists.includes(aboutInfo.name)
-                            ? "bg-brand text-white"
-                            : "ring-1 ring-black/20 dark:ring-white/25"
-                        }`}
-                        onClick={() =>
-                          setFollowedArtists((prev) =>
-                            prev.includes(aboutInfo.name)
-                              ? prev.filter((n) => n !== aboutInfo.name)
-                              : [...prev, aboutInfo.name],
-                          )
-                        }
-                      >
-                        {followedArtists.includes(aboutInfo.name) ? "Following" : "Follow"}
-                      </button>
-                    </div>
-                    {aboutInfo.followers && (
-                      <p className="text-sm text-ink-secondary mt-1">{aboutInfo.followers}</p>
-                    )}
-                    {aboutInfo.bio && (
-                      <div className="mt-2">
-                        <p
-                          className={`text-sm text-ink-secondary leading-relaxed ${
-                            aboutExpanded ? "" : "line-clamp-3"
-                          }`}
-                        >
-                          {aboutInfo.bio}
-                        </p>
-                        <button
-                          className="text-sm font-medium mt-1"
-                          onClick={() => setAboutExpanded((v) => !v)}
-                        >
-                          {aboutExpanded ? "see less" : "see more"}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
               <div className="h-8" />
               </div>
 
               {sectionsHidden && !lyricsFull && (
                 <button
                   className="fixed bottom-6 right-5 z-30 glass-chip h-10 px-4 rounded-full text-sm font-semibold flex items-center gap-1.5 shadow-popover active:scale-95 transition anim-fade-in"
-                  onClick={() => setSectionsHidden(false)}
-                  aria-label="Show lyrics and about sections"
+                  onClick={() => setLyricsFull(true)}
+                  aria-label="Open lyrics"
                 >
                   <span aria-hidden="true">♪</span> Lyrics
                 </button>
@@ -2008,7 +1919,12 @@ export default function NowPlayingBar() {
                                 }}
                                 className={`leading-[1.3] font-extrabold text-[24px] [transition-property:color,opacity,transform] duration-500 ease-out ${
                                   isActiveLine ? "scale-[1.06] origin-left" : ""
-                                }`}
+                                } ${hostCanControl ? "cursor-pointer" : ""}`}
+                                onClick={() => {
+                                  if (!hostCanControl || !hasTiming) return;
+                                  commitSeek(Math.max(0, lineStart - 1500));
+                                  if (actuallyPaused) doPlay();
+                                }}
                               >
                                 {words.map((w, wi) => {
                                   const rawWordEnd =
