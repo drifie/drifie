@@ -19,7 +19,7 @@ export default function LikedSongs() {
       </p>
 
       {liked.length === 0 ? (
-        <div className="glass rounded-[24px] py-14 px-6 text-center">
+        <div className="glass rounded-[12px] py-14 px-6 text-center">
           <HeartIcon className="text-4xl text-brand mx-auto block mb-3" />
           <p className="text-ink-primary font-semibold mb-1">No liked songs yet</p>
           <p className="text-sm text-ink-secondary">

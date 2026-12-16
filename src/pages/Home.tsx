@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 import type { Track } from "../lib/types";
-import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon, HeartIcon } from "../components/icons";
+import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon, HeartIcon, ChevronRightIcon } from "../components/icons";
 
 const HistoryIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
@@ -172,17 +172,17 @@ function HistoryRow({
             key={e.track.id}
             onClick={() => onPlay(e.track)}
             style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
-            className="w-32 sm:w-36 shrink-0 text-left active:scale-95 transition anim-rise-in"
+            className="w-32 sm:w-36 shrink-0 text-left active:opacity-60 transition anim-rise-in"
           >
             <span className="relative block">
               <img
                 src={e.track.thumbnail}
                 alt=""
-                className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/5 dark:ring-white/10"
+                className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/5 dark:ring-white/10"
                 loading="lazy"
               />
               {showPlays && (
-                <span className="glass-chip absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold text-ink-primary">
+                <span className="lg absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold text-ink-primary">
                   #{i + 1}
                 </span>
               )}
@@ -274,14 +274,14 @@ export default function Home() {
           already expose the Jam lobby, but on phones both are hidden. */}
       <button
         onClick={() => nav("/jam")}
-        className="md:hidden mb-4 w-full flex items-center gap-3 bg-gradient-to-r from-brand to-brand-accent text-white rounded-[20px] px-4 py-3.5 font-semibold shadow-popover active:scale-95 transition"
+        className="md:hidden mb-4 w-full flex items-center gap-3 glass rounded-[12px] px-4 h-12 transition-opacity active:opacity-60"
       >
-        <GroupIcon className="text-xl shrink-0" />
-        <span className="flex-1 text-left">Start or join a jam</span>
-        <span className="text-sm opacity-70">→</span>
+        <GroupIcon className="text-xl shrink-0 text-brand" />
+        <span className="flex-1 text-left text-[16px] text-ink-primary">Start or join a jam</span>
+        <ChevronRightIcon className="text-sm text-ink-tertiary" />
       </button>
 
-      <form onSubmit={onSubmit} className="search-pill mb-2">
+      <form onSubmit={onSubmit} className="lg search-pill rounded-full mb-2">
         <SearchIcon className="text-ink-secondary text-base shrink-0" />
         <input
           ref={inputRef}
@@ -309,7 +309,7 @@ export default function Home() {
             aria-label="Loading"
           />
         ) : (
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-white/70 dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/15 text-[10px] text-ink-secondary font-mono shrink-0">
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-black/[0.06] dark:bg-white/10 text-[10px] text-ink-secondary font-mono shrink-0">
             ⌘K
           </kbd>
         )}
@@ -320,7 +320,7 @@ export default function Home() {
           {searchedTerms.slice(0, 6).map((s) => (
             <button
               key={s.query}
-              className="glass-chip px-3.5 py-1.5 rounded-full text-sm text-ink-primary transition active:scale-95"
+              className="lg lg-btn px-3.5 py-1.5 rounded-full text-sm text-ink-primary transition-opacity active:opacity-60"
               onClick={() => setQ(s.query)}
             >
               {s.query}
@@ -333,14 +333,12 @@ export default function Home() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 sm:mb-8 anim-rise-in">
           <button
             onClick={() => nav("/liked")}
-            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
           >
             <span
-              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#ff8fa3] via-[#fa2d48] to-[#c9183a] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
-              style={{ boxShadow: "0 10px 22px -6px rgba(250,45,72,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
             >
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
-              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="currentColor" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" aria-hidden="true">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
               </svg>
             </span>
@@ -353,14 +351,12 @@ export default function Home() {
             onClick={() => {
               if (history[0]) personalAdd(history[0].track, true);
             }}
-            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
           >
             <span
-              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#7dd3fc] via-[#2196f3] to-[#1d4ed8] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
-              style={{ boxShadow: "0 10px 22px -6px rgba(33,150,243,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
             >
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
-              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="8.5" />
                 <path d="M12 7.5V12l3.5 2" />
               </svg>
@@ -372,14 +368,12 @@ export default function Home() {
           </button>
           <button
             onClick={() => setQ("chill lofi songs")}
-            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
           >
             <span
-              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#6ee7a8] via-[#22c784] to-[#14b8a6] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
-              style={{ boxShadow: "0 10px 22px -6px rgba(34,199,132,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
             >
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
-              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 8h9a3 3 0 1 0-3-3" />
                 <path d="M2 12h13a3 3 0 1 1-3 3" />
                 <path d="M3 16h6" />
@@ -392,14 +386,12 @@ export default function Home() {
           </button>
           <button
             onClick={() => setQ("workout motivational songs")}
-            className="flex items-center gap-3 glass rounded-[16px] p-3 text-left active:scale-[0.98] transition"
+            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
           >
             <span
-              className="relative overflow-hidden w-14 h-14 rounded-[14px] bg-gradient-to-br from-[#d8b4fe] via-[#ec4899] to-[#f43f5e] flex items-center justify-center text-white shrink-0 ring-1 ring-white/25"
-              style={{ boxShadow: "0 10px 22px -6px rgba(236,72,153,0.55), inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -8px 14px rgba(0,0,0,0.20)" }}
+              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
             >
-              <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/40 to-transparent" />
-              <svg viewBox="0 0 24 24" className="relative w-7 h-7" fill="currentColor" style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.35))" }} aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" aria-hidden="true">
                 <path d="M13 2L4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />
               </svg>
             </span>
@@ -414,7 +406,7 @@ export default function Home() {
       {showInitial && customTrack && (
         <button
           onClick={() => personalAdd(customTrack, true)}
-          className="w-full flex items-center gap-3 glass rounded-[20px] p-3 mb-6 sm:mb-8 text-left active:scale-[0.99] transition anim-rise-in"
+          className="w-full flex items-center gap-3 glass rounded-[12px] p-2.5 mb-6 sm:mb-8 text-left transition-opacity active:opacity-60 anim-rise-in"
         >
           <img
             src={customTrack.thumbnail}
@@ -422,7 +414,7 @@ export default function Home() {
             className="w-14 h-14 rounded-[12px] object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
           />
           <span className="min-w-0 flex-1">
-            <span className="block text-[11px] uppercase tracking-[0.18em] font-bold text-brand">Custom Song</span>
+            <span className="block text-[12px] font-semibold text-brand">Custom song</span>
             <span className="block text-[16px] font-bold text-ink-primary truncate mt-0.5">{customTrack.title}</span>
             <span className="block text-sm text-ink-secondary truncate">{customTrack.artist} • in-app MP3</span>
           </span>
@@ -444,7 +436,7 @@ export default function Home() {
           ) : (
             <section className="mb-6 sm:mb-8">
               <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Most Listened</h3>
-              <div className="glass rounded-[20px] p-5">
+              <div className="glass rounded-[12px] p-5">
                 <p className="font-semibold text-ink-primary">Nothing here yet</p>
                 <p className="text-sm text-ink-secondary mt-0.5">
                   Songs you play most will show up here. Play a few songs and this list will fill up.
@@ -463,22 +455,26 @@ export default function Home() {
             <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Made For You</h3>
             <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
               {[
-                { title: "Daily Mix 1", grad: "from-[#667eea] to-[#764ba2]", q: "top punjabi songs 2026" },
-                { title: "Discover Weekly", grad: "from-[#f093fb] to-[#f5576c]", q: "new punjabi songs 2026" },
-                { title: "Release Radar", grad: "from-[#4facfe] to-[#00f2fe]", q: "latest hindi songs 2026" },
-                { title: "Chill Mix", grad: "from-[#43e97b] to-[#38f9d7]", q: "chill lofi songs" },
+                { title: "Daily Mix 1", bg: "#d63a4f", q: "top punjabi songs 2026" },
+                { title: "Discover Weekly", bg: "#3d5a80", q: "new punjabi songs 2026" },
+                { title: "Release Radar", bg: "#2f6f62", q: "latest hindi songs 2026" },
+                { title: "Chill Mix", bg: "#8a5a2b", q: "chill lofi songs" },
               ].map((c, i) => (
                 <button
                   key={c.title}
                   style={{ animationDelay: `${i * 45}ms` }}
                   onClick={() => setQ(c.q)}
-                  className="w-36 sm:w-40 shrink-0 text-left group anim-rise-in active:scale-95 transition"
+                  className="w-36 sm:w-40 shrink-0 text-left group anim-rise-in transition-opacity active:opacity-70"
                 >
                   <span className="relative block">
                     <span
-                      className={`block w-full aspect-square rounded-[14px] bg-gradient-to-br ${c.grad} shadow-card ring-1 ring-black/10 dark:ring-white/10`}
-                    />
-                    <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-brand text-white flex items-center justify-center shadow-popover opacity-0 group-hover:opacity-100 transition">
+                      className="flex flex-col justify-between w-full aspect-square rounded-[8px] p-3 text-white"
+                      style={{ backgroundColor: c.bg }}
+                    >
+                      <span className="text-[11px] font-semibold opacity-80">drifie</span>
+                      <span className="text-[19px] font-bold leading-[1.1] tracking-[-0.01em]">{c.title}</span>
+                    </span>
+                    <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-white/90 text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
                       <PlayIcon className="text-sm ml-0.5" />
                     </span>
                   </span>
@@ -495,15 +491,15 @@ export default function Home() {
         <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
           {showInitial ? "Trending" : `Results for "${q.trim()}"`}
         </h3>
-        <div className="glass-chip flex items-center gap-0.5 p-0.5 rounded-full shrink-0">
+        <div className="lg flex items-center gap-0.5 p-1 rounded-full shrink-0">
           <button
-            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "grid" ? "bg-white dark:bg-white/20 text-ink-primary shadow-card ring-1 ring-black/10 dark:ring-white/20" : "text-ink-secondary hover:text-ink-primary"}`}
+            className={`px-3.5 py-1 rounded-full text-[13px] font-semibold transition ${view === "grid" ? "bg-white dark:bg-[#636366] text-ink-primary shadow-[0_3px_8px_rgba(0,0,0,0.12)]" : "text-ink-secondary hover:text-ink-primary"}`}
             onClick={() => setView("grid")}
           >
             Grid
           </button>
           <button
-            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition ${view === "list" ? "bg-white dark:bg-white/20 text-ink-primary shadow-card ring-1 ring-black/10 dark:ring-white/20" : "text-ink-secondary hover:text-ink-primary"}`}
+            className={`px-3.5 py-1 rounded-full text-[13px] font-semibold transition ${view === "list" ? "bg-white dark:bg-[#636366] text-ink-primary shadow-[0_3px_8px_rgba(0,0,0,0.12)]" : "text-ink-secondary hover:text-ink-primary"}`}
             onClick={() => setView("list")}
           >
             List
@@ -529,7 +525,7 @@ export default function Home() {
                 <img
                   src={t.thumbnail}
                   alt=""
-                  className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/5"
+                  className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/5"
                   loading="lazy"
                 />
                 <button

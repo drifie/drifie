@@ -68,12 +68,12 @@ function TrackCards({
           <button
             key={t.id}
             onClick={() => onPlay(t)}
-            className="w-32 sm:w-36 shrink-0 text-left active:scale-95 transition"
+            className="w-32 sm:w-36 shrink-0 text-left active:opacity-60 transition"
           >
             <img
               src={t.thumbnail}
               alt=""
-              className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/10 dark:ring-white/10"
+              className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
               loading="lazy"
             />
             <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{t.title}</span>
@@ -204,7 +204,7 @@ export function SongRow({
         </div>
         <div className="flex items-center gap-1.5">
           <button
-            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/60 dark:hover:bg-white/10 active:scale-90 transition shrink-0"
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/60 dark:hover:bg-white/10 active:opacity-60 transition shrink-0"
             aria-label={
               dlPct != null
                 ? `Downloading ${dlPct}%`
@@ -297,7 +297,7 @@ export default function SearchPage() {
         {searching ? "Search" : "Browse"}
       </h2>
 
-      <form onSubmit={onSubmit} className="search-pill mb-5">
+      <form onSubmit={onSubmit} className="lg search-pill rounded-full mb-5">
         <SearchIcon className="text-ink-secondary text-base shrink-0" />
         <input
           ref={inputRef}
@@ -337,26 +337,24 @@ export default function SearchPage() {
             <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Browse all</h3>
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
               {[
-                { title: "Podcasts", desc: "Listen to your favorite podcasts", grad: "from-[#7c3aed] to-[#a855f7]", icon: PodcastIcon, q: "punjabi podcast" },
-                { title: "Charts", desc: "Top songs and albums", grad: "from-[#f97316] to-[#ef4444]", icon: ChartIcon, q: "top songs 2026" },
-                { title: "New Releases", desc: "Latest music releases", grad: "from-[#22c55e] to-[#14b8a6]", icon: DiscIcon, q: "new punjabi songs 2026" },
-                { title: "Concerts", desc: "Live events and concerts", grad: "from-[#3b82f6] to-[#8b5cf6]", icon: MicIcon, q: "live concert punjabi songs" },
-                { title: "Mood", desc: "Music for every mood", grad: "from-[#ec4899] to-[#f43f5e]", icon: SmileIcon, q: "romantic hindi songs" },
-                { title: "Genres", desc: "Explore by genre", grad: "from-[#06b6d4] to-[#3b82f6]", icon: MusicNoteIcon, q: "punjabi pop songs" },
+                { title: "Podcasts", desc: "Listen to your favorite podcasts", bg: "#8e3fd6", icon: PodcastIcon, q: "punjabi podcast" },
+                { title: "Charts", desc: "Top songs and albums", bg: "#e0533a", icon: ChartIcon, q: "top songs 2026" },
+                { title: "New Releases", desc: "Latest music releases", bg: "#2f8f6a", icon: DiscIcon, q: "new punjabi songs 2026" },
+                { title: "Concerts", desc: "Live events and concerts", bg: "#3a63c8", icon: MicIcon, q: "live concert punjabi songs" },
+                { title: "Mood", desc: "Music for every mood", bg: "#d63a6a", icon: SmileIcon, q: "romantic hindi songs" },
+                { title: "Genres", desc: "Explore by genre", bg: "#1f8aa8", icon: MusicNoteIcon, q: "punjabi pop songs" },
               ].map((c, i) => {
                 const Icon = c.icon;
                 return (
                   <button
                     key={c.title}
                     onClick={() => setQ(c.q)}
-                    style={{ animationDelay: `${i * 40}ms` }}
-                    className={`relative overflow-hidden rounded-[16px] p-4 h-28 text-left bg-gradient-to-br ${c.grad} active:scale-95 transition anim-rise-in`}
+                    style={{ animationDelay: `${i * 40}ms`, backgroundColor: c.bg }}
+                    className="relative overflow-hidden rounded-[10px] p-3 h-24 sm:h-28 text-left flex flex-col items-start justify-between transition-opacity active:opacity-70 anim-rise-in"
+                    aria-label={`${c.title}: ${c.desc}`}
                   >
-                    <span className="block text-white text-lg font-bold">{c.title}</span>
-                    <span className="block text-white/80 text-xs mt-1 pr-10">{c.desc}</span>
-                    <span className="absolute -bottom-4 -right-3 text-white/25 -rotate-12">
-                      <Icon className="text-[64px]" />
-                    </span>
+                    <Icon className="text-[20px] text-white/90" />
+                    <span className="block text-white text-[17px] font-semibold tracking-[-0.01em]">{c.title}</span>
                   </button>
                 );
               })}
@@ -399,12 +397,12 @@ export default function SearchPage() {
                     key={a.id}
                     onClick={() => nav(`/artist/${a.id}`)}
                     style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
-                    className="w-28 shrink-0 flex flex-col items-center text-center active:scale-95 transition anim-rise-in"
+                    className="w-28 shrink-0 flex flex-col items-center text-center active:opacity-60 transition anim-rise-in"
                   >
                     <img
                       src={a.thumbnail}
                       alt=""
-                      className="w-24 h-24 rounded-full object-cover shadow-card ring-1 ring-black/10 dark:ring-white/10"
+                      className="w-24 h-24 rounded-full object-cover ring-1 ring-black/[0.06] dark:ring-white/10"
                       loading="lazy"
                     />
                     <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate w-full">{a.name}</span>
@@ -421,7 +419,7 @@ export default function SearchPage() {
                 {searchPlaylists.map((p) => (
                   <button
                     key={p.id}
-                    className="w-36 shrink-0 text-left active:scale-95 transition"
+                    className="w-36 shrink-0 text-left active:opacity-60 transition"
                     onClick={async () => {
                       const tracks = await getJioSaavnPlaylistSongs(p.id);
                       if (tracks.length > 0) personalPlayList(tracks);
@@ -430,7 +428,7 @@ export default function SearchPage() {
                     <img
                       src={p.thumbnail}
                       alt=""
-                      className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/10 dark:ring-white/10"
+                      className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
                       loading="lazy"
                     />
                     <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{p.title}</span>

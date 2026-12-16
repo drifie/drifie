@@ -30,11 +30,11 @@ export default function Sidebar() {
 
   return (
     <aside
-      className="hidden md:flex flex-col gap-3 w-[248px] h-full p-3 shrink-0 bg-transparent"
+      className="hidden md:flex flex-col gap-2 w-[240px] h-full p-2 shrink-0 bg-[#ebebef] dark:bg-[#111113] border-r-[0.5px] border-black/[0.12] dark:border-white/[0.12]"
       style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
     >
       {/* Primary nav */}
-      <nav className="glass rounded-[24px] p-2 flex flex-col gap-1 transform-gpu">
+      <nav className="p-1 flex flex-col gap-0.5">
         <NavLink to="/" end className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
           <HomeIcon className="text-xl" /> Home
         </NavLink>
@@ -48,14 +48,14 @@ export default function Sidebar() {
         <NavLink to="/liked" className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
           <HeartIcon className="text-xl" /> Liked Songs
           {liked.length > 0 && (
-            <span className="ml-auto text-xs font-bold text-ink-secondary">{liked.length}</span>
+            <span className="ml-auto text-xs font-medium text-ink-tertiary tabular-nums">{liked.length}</span>
           )}
         </NavLink>
       </nav>
 
       {/* Library / queue */}
-      <div className="glass rounded-[24px] flex-1 min-h-0 flex flex-col">
-        <div className="flex items-center justify-between px-4 pt-4 pb-2">
+      <div className="flex-1 min-h-0 flex flex-col border-t-[0.5px] border-black/[0.12] dark:border-white/[0.12] mt-1">
+        <div className="flex items-center justify-between px-3 pt-3 pb-1">
           <NavLink
             to="/library"
             className={({ isActive }) => (isActive ? "nav-item nav-item-active !p-0" : "nav-item !p-0")}
@@ -83,9 +83,9 @@ export default function Sidebar() {
               personalQueue.map((t, i) => (
                 <li
                   key={`${t.id}-${i}`}
-                  className="grid grid-cols-[auto_1fr] gap-3 items-center p-2 rounded-[14px] overflow-hidden hover:bg-black/[0.04] cursor-pointer"
+                  className="grid grid-cols-[auto_1fr] gap-3 items-center p-1.5 rounded-[8px] overflow-hidden hover:bg-black/[0.05] dark:hover:bg-white/[0.06] cursor-pointer"
                 >
-                  <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
+                  <span className="relative block w-10 h-10 rounded-[5px] overflow-hidden ring-[0.5px] ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
                     <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" />
                   </span>
                   <div className="min-w-0">
@@ -98,7 +98,7 @@ export default function Sidebar() {
               <li className="mt-3">
                 <button
                   onClick={() => nav(`/jam/${room.id}`)}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-md bg-brand/10 ring-1 ring-brand/30 hover:bg-brand/20 transition text-left"
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-[8px] bg-brand/10 hover:bg-brand/15 transition text-left"
                 >
                   <div className="w-10 h-10 rounded-full bg-brand text-white flex items-center justify-center shrink-0">
                     {isPlaying ? (
@@ -133,17 +133,17 @@ export default function Sidebar() {
             onClick={() => {
               if (room) nav(`/jam/${room.id}`);
             }}
-            className="glass rounded-[20px] p-3 flex items-center gap-3 transition text-left"
+            className="glass rounded-[10px] p-2 flex items-center gap-3 transition-opacity active:opacity-60 text-left"
             title="Open now playing"
           >
-            <div className="relative w-12 h-12 rounded overflow-hidden shrink-0">
+            <div className="relative w-12 h-12 rounded-[5px] overflow-hidden shrink-0">
               <img src={track.thumbnail} alt="" className="w-12 h-12 object-cover" />
               <div className="absolute inset-0 flex items-center justify-center bg-black/40">
                 <PlayIcon className="text-sm text-white" />
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] uppercase tracking-wider text-ink-secondary font-bold">
+              <div className="text-[11px] text-ink-secondary font-medium">
                 Now playing
               </div>
               <div className="truncate text-sm font-medium" title={track.title}>{track.title}</div>

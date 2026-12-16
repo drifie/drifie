@@ -70,7 +70,7 @@ export default function AlbumPage() {
   return (
     <div className="pt-2">
       <button
-        className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition mb-4"
+        className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-ink-primary mb-4"
         onClick={() => nav(-1)}
         aria-label="Go back"
       >
@@ -86,7 +86,7 @@ export default function AlbumPage() {
               <img
                 src={album?.thumbnail || songs[0]?.thumbnail}
                 alt=""
-                className="w-44 h-44 rounded-[18px] object-cover shadow-popover ring-1 ring-black/10 dark:ring-white/15"
+                className="w-44 h-44 rounded-[10px] object-cover shadow-[0_10px_30px_rgba(0,0,0,0.15)] ring-[0.5px] ring-black/10 dark:ring-white/15"
               />
             )}
             <h1 className="text-[28px] sm:text-4xl font-bold tracking-tight text-ink-primary mt-4">
@@ -112,7 +112,7 @@ export default function AlbumPage() {
               <button
                 onClick={() => playAll(true)}
                 disabled={songs.length === 0}
-                className={`glass-chip h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition disabled:opacity-50 ${
+                className={`lg lg-btn h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:opacity-60 transition disabled:opacity-50 ${
                   shuffle ? "!text-brand" : "text-ink-primary"
                 }`}
               >

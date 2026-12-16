@@ -140,7 +140,7 @@ export default function ArtistPage() {
   return (
     <div className="pt-2">
       <button
-        className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition mb-4"
+        className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-ink-primary mb-4"
         onClick={() => nav(-1)}
         aria-label="Go back"
       >
@@ -159,7 +159,7 @@ export default function ArtistPage() {
             <img
               src={artist.thumbnail}
               alt=""
-              className="w-40 h-40 rounded-full object-cover shadow-popover ring-1 ring-black/10 dark:ring-white/15"
+              className="w-40 h-40 rounded-full object-cover shadow-[0_10px_30px_rgba(0,0,0,0.15)] ring-[0.5px] ring-black/10 dark:ring-white/15"
             />
             <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-ink-primary mt-4">
               {artist.name}
@@ -182,7 +182,7 @@ export default function ArtistPage() {
               <button
                 onClick={() => playAll(true)}
                 disabled={songs.length === 0}
-                className={`glass-chip h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition disabled:opacity-50 ${
+                className={`lg lg-btn h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:opacity-60 transition disabled:opacity-50 ${
                   shuffle ? "!text-brand" : "text-ink-primary"
                 }`}
               >
@@ -193,7 +193,7 @@ export default function ArtistPage() {
                   onClick={() =>
                     albumsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
                   }
-                  className="glass-chip h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:scale-95 transition text-ink-primary"
+                  className="lg lg-btn h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:opacity-60 transition text-ink-primary"
                 >
                   Albums
                   {overallPlays > 0 && (
@@ -233,7 +233,7 @@ export default function ArtistPage() {
                     <button
                       onClick={loadMore}
                       disabled={loadingMore}
-                      className="glass-chip h-10 px-6 rounded-full text-sm font-semibold text-ink-primary active:scale-95 transition disabled:opacity-50"
+                      className="lg lg-btn h-10 px-6 rounded-full text-sm font-semibold text-ink-primary active:opacity-60 transition disabled:opacity-50"
                     >
                       {loadingMore ? "Loading…" : "Load more songs"}
                     </button>
@@ -258,13 +258,13 @@ export default function ArtistPage() {
                   <button
                     key={a.id}
                     style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
-                    className="text-left active:scale-95 transition anim-rise-in"
+                    className="text-left active:opacity-60 transition anim-rise-in"
                     onClick={() => nav(`/album/${a.id}`, { state: { album: a } })}
                   >
                     <img
                       src={a.thumbnail}
                       alt=""
-                      className="w-full aspect-square object-cover rounded-[14px] shadow-card ring-1 ring-black/10 dark:ring-white/10"
+                      className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
                       loading="lazy"
                     />
                     <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{a.name}</span>

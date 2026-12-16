@@ -368,6 +368,83 @@ function WaveSeek({
   );
 }
 
+// iOS WebKit can report a bogus duration for some files (Infinity, NaN,
+// or a few milliseconds when it misreads the MP3 header / the
+// app-scheme response). A tiny duration made the seek bar sit full at
+// 0:00 / 0:00 and made Play restart the song. Treat anything under 1 s
+// as "unknown" so callers fall back to the track's known length.
+function audioDurSec(a: HTMLAudioElement | null | undefined): number {
+  if (!a) return 0;
+  const d = a.duration;
+  return isFinite(d) && d >= 1 ? d : 0;
+}
+
+// Shared-element "flight" for the artwork (Apple Music open/close):
+// a fixed clone sits at the destination rect and is animated from the
+// source rect with a transform, so it stays on the compositor.
+const ART_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+function prefersReducedMotion(): boolean {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
+function flyArtwork(
+  src: string,
+  from: DOMRect,
+  to: DOMRect,
+  fromRadius: number,
+  toRadius: number,
+  duration: number,
+  onDone: () => void,
+): void {
+  if (!src || from.width < 2 || to.width < 2) {
+    onDone();
+    return;
+  }
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "";
+  Object.assign(img.style, {
+    position: "fixed",
+    left: `${to.left}px`,
+    top: `${to.top}px`,
+    width: `${to.width}px`,
+    height: `${to.height}px`,
+    objectFit: "cover",
+    zIndex: "80",
+    pointerEvents: "none",
+    transformOrigin: "0 0",
+    willChange: "transform, border-radius",
+    boxShadow: "0 14px 36px rgba(0,0,0,0.22)",
+  } as Partial<CSSStyleDeclaration>);
+  document.body.appendChild(img);
+  const sx = from.width / to.width;
+  const sy = from.height / to.height;
+  const anim = img.animate(
+    [
+      {
+        transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})`,
+        borderRadius: `${fromRadius / sx}px`,
+      },
+      { transform: "none", borderRadius: `${toRadius}px` },
+    ],
+    { duration, easing: ART_EASE, fill: "both" },
+  );
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    onDone();
+    // one frame later so the real artwork is painted before the clone goes
+    requestAnimationFrame(() => img.remove());
+  };
+  anim.onfinish = finish;
+  anim.oncancel = finish;
+  window.setTimeout(finish, duration + 250);
+}
+
 export default function NowPlayingBar() {
   // ---- Personal state (used when not in a room) ---------------------------
   const personalQueue = useJamStore((s) => s.personalQueue);
@@ -431,6 +508,17 @@ export default function NowPlayingBar() {
   const aboutCacheRef = React.useRef(new Map<string, AboutInfo | null>());
   const nav = useNavigate();
   const [artView, setArtView] = React.useState(0);
+  // Artwork flight between mini bar and full player.
+  const miniArtRef = React.useRef<HTMLImageElement | null>(null);
+  const bigArtRef = React.useRef<HTMLDivElement | null>(null);
+  const flyFromRef = React.useRef<DOMRect | null>(null);
+  const [artFlying, setArtFlying] = React.useState(false);
+  // Direction of the last cover/disc change (for the morph animation).
+  const prevArtViewRef = React.useRef(0);
+  const artDir = artView >= prevArtViewRef.current ? 1 : -1;
+  React.useEffect(() => {
+    prevArtViewRef.current = artView;
+  }, [artView]);
   const artStartRef = React.useRef<{
     x: number;
     y: number;
@@ -493,6 +581,13 @@ export default function NowPlayingBar() {
   const openSheet = () => {
     sheetClosingRef.current = false;
     setSheetClosing(false);
+    const mini = miniArtRef.current;
+    if (mini && !prefersReducedMotion()) {
+      flyFromRef.current = mini.getBoundingClientRect();
+      setArtFlying(true);
+    } else {
+      flyFromRef.current = null;
+    }
     setSheetOpen(true);
     try {
       // A history entry so the system/browser back button lands here
@@ -506,7 +601,22 @@ export default function NowPlayingBar() {
     if (!sheetOpen || sheetClosingRef.current) return;
     sheetClosingRef.current = true;
     setSheetClosing(true);
+    // Cover flies back into the mini-bar thumbnail (cover view only,
+    // and only if the big artwork is still on screen).
+    let closeDelay = 220;
+    const big = bigArtRef.current;
+    const mini = miniArtRef.current;
+    if (artView === 0 && big && mini && track && !prefersReducedMotion()) {
+      const from = big.getBoundingClientRect();
+      const to = mini.getBoundingClientRect();
+      if (from.bottom > 0 && from.top < window.innerHeight && to.width > 0) {
+        setArtFlying(true);
+        closeDelay = 380;
+        flyArtwork(track.thumbnail, from, to, 12, 6, 400, () => {});
+      }
+    }
     window.setTimeout(() => {
+      setArtFlying(false);
       setSheetOpen(false);
       setSheetClosing(false);
       sheetClosingRef.current = false;
@@ -517,8 +627,22 @@ export default function NowPlayingBar() {
           /* ignore */
         }
       }
-    }, 220);
+    }, closeDelay);
   };
+  React.useLayoutEffect(() => {
+    if (!sheetOpen || sheetClosing) return;
+    const from = flyFromRef.current;
+    flyFromRef.current = null;
+    if (!from) return;
+    const big = bigArtRef.current;
+    if (!big || !track || artView !== 0) {
+      setArtFlying(false);
+      return;
+    }
+    const to = big.getBoundingClientRect();
+    flyArtwork(track.thumbnail, from, to, 6, 12, 520, () => setArtFlying(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetOpen]);
   const queueWrapRef = React.useRef<HTMLDivElement | null>(null);
   // The browser can fire the HTMLAudioElement `ended` event more than once
   // around the moment a new src is loaded. Track the last track we
@@ -579,7 +703,7 @@ export default function NowPlayingBar() {
       const ms = room.positionMs + elapsed;
       const curDur = durRef.current;
       const pct = curDur > 0 ? Math.min(100, (ms / curDur) * 100) : 0;
-      const labelMs = Math.min(ms, curDur || 0);
+      const labelMs = curDur > 0 ? Math.min(ms, curDur) : ms;
       const apply = (slider: HTMLInputElement | null, durEl: HTMLSpanElement | null, timeEl: HTMLSpanElement | null) => {
         if (slider && document.activeElement !== slider) slider.value = String(labelMs);
         if (durEl) durEl.textContent = fmt(curDur);
@@ -621,7 +745,7 @@ export default function NowPlayingBar() {
       const curDur = durRef.current;
       const ms = a ? a.currentTime * 1000 : 0;
       const pct = curDur > 0 ? Math.min(100, (ms / curDur) * 100) : 0;
-      const labelMs = Math.min(ms, curDur || 0);
+      const labelMs = curDur > 0 ? Math.min(ms, curDur) : ms;
       const apply = (slider: HTMLInputElement | null, durEl: HTMLSpanElement | null, timeEl: HTMLSpanElement | null) => {
         if (slider && document.activeElement !== slider) slider.value = String(labelMs);
         if (durEl) durEl.textContent = fmt(curDur);
@@ -661,7 +785,7 @@ export default function NowPlayingBar() {
       // in jam mode the room snapshot drives the position. We mirror
       // personal-mode playback only when no room is active.
       if (!room) setLiveMs(a.currentTime * 1000);
-      setLiveDur((isFinite(a.duration) ? a.duration : 0) * 1000);
+      setLiveDur(audioDurSec(a) * 1000);
       setReadyState(a.readyState);
     };
     const onErr = () => {
@@ -998,7 +1122,7 @@ export default function NowPlayingBar() {
   const doPlay = () => {
     const a = audioRef;
     const atEnd =
-      !!a && a.duration > 0 && (a.ended || a.currentTime >= a.duration - 0.25);
+      !!a && dur > 0 && (a.ended || a.currentTime * 1000 >= dur - 250);
     if (atEnd) {
       try {
         a!.currentTime = 0;
@@ -1044,7 +1168,13 @@ export default function NowPlayingBar() {
     else personalSeek(ms);
   };
   const isPlaying = inJam ? !!room?.isPlaying : personalPlaying;
-  const dur = liveDur || (track?.durationSec ?? 0) * 1000 || 0;
+  // Known length from the catalogue wins when the element's value is
+  // missing or clearly wrong (less than half of it).
+  const knownDurMs = (track?.durationSec ?? 0) * 1000;
+  const dur =
+    liveDur > 0 && !(knownDurMs > 0 && liveDur < knownDurMs * 0.5)
+      ? liveDur
+      : knownDurMs || liveDur || 0;
   const progress = dur > 0 ? Math.min(100, (liveMs / dur) * 100) : 0;
   const hostCanControl = inJam ? isHost : true;
 
@@ -1110,7 +1240,7 @@ export default function NowPlayingBar() {
         track,
         true,
         a ? a.currentTime * 1000 : liveMs,
-        a && isFinite(a.duration) ? a.duration * 1000 : dur,
+        dur,
       );
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, 5000);
@@ -1138,39 +1268,47 @@ export default function NowPlayingBar() {
   if (!track) return null;
 
   return (
-    <footer className="bg-white/80 dark:bg-neutral-900/85 backdrop-blur-md shadow-popover ring-1 ring-black/5 dark:ring-white/10 min-h-16 sm:h-[76px] mx-3 mb-2 mt-1 rounded-[28px] px-3 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
+    <footer className="lg min-h-[60px] sm:h-[72px] mx-4 sm:mx-3 mb-2 mt-1 rounded-[22px] sm:rounded-[20px] px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
       {track ? (
         <>
           {/* Left: track info */}
           <div
-            className="flex items-center gap-2 sm:gap-3 w-2/5 sm:w-[30%] lg:w-[28%] min-w-0 cursor-pointer"
+            className="flex items-center gap-2.5 sm:gap-3 flex-1 md:flex-none md:w-[30%] lg:w-[28%] min-w-0 cursor-pointer"
             onClick={openSheet}
             title="Open Now Playing"
           >
-            <img src={track.thumbnail} alt="" className="w-12 h-12 sm:w-14 sm:h-14 rounded-[10px] ring-1 ring-black/5 shadow-card object-cover shrink-0" />
+            <img
+              ref={miniArtRef}
+              src={track.thumbnail}
+              alt=""
+              className="w-11 h-11 sm:w-14 sm:h-14 rounded-[8px] object-cover shrink-0"
+              style={{ visibility: artFlying ? "hidden" : undefined }}
+            />
             {actuallyPlaying && (
-              <span className="eq text-brand shrink-0" aria-hidden="true">
-                <span />
-                <span />
-                <span />
+              <span className="hidden md:inline-flex shrink-0" aria-hidden="true">
+                <span className="eq text-brand">
+                  <span />
+                  <span />
+                  <span />
+                </span>
               </span>
             )}
             <div className="min-w-0 flex-1">
               <div
-                className="min-w-0 text-xs sm:text-sm font-medium truncate hover:underline cursor-pointer"
+                className="min-w-0 text-[14px] sm:text-sm font-semibold truncate hover:underline cursor-pointer"
                 title={track.title}
               >
                 {track.title}
               </div>
               <div
-                className="min-w-0 text-[10px] sm:text-xs text-ink-secondary truncate hover:underline hover:text-ink-primary cursor-pointer"
+                className="min-w-0 text-[12px] sm:text-xs text-ink-secondary truncate hover:underline hover:text-ink-primary cursor-pointer"
                 title={track.artist}
               >
                 {track.artist}
               </div>
             </div>
             <button
-              className={`inline-flex btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
+              className={`hidden md:inline-flex btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
               aria-label={liked.some((t) => t.id === track.id) ? "Remove from Liked Songs" : "Save to your Liked Songs"}
               aria-pressed={liked.some((t) => t.id === track.id)}
               onClick={(e) => {
@@ -1284,10 +1422,10 @@ export default function NowPlayingBar() {
           </div>
 
           {/* Center: mobile compact (<md) */}
-          <div className="flex md:hidden flex-1 flex-col items-stretch justify-center min-w-0 gap-1">
-            <div className="flex items-center gap-2">
+          <div className="flex md:hidden shrink-0 flex-col items-stretch justify-center gap-0.5">
+            <div className="flex items-center gap-0.5">
               <button
-                className={`btn-icon !p-1.5 relative shrink-0 ${shuffle && !inJam ? "!text-brand" : "text-ink-secondary hover:text-ink-primary"} disabled:opacity-40`}
+                className="hidden"
                 aria-label="Shuffle"
                 aria-pressed={shuffle}
                 disabled={inJam}
@@ -1296,7 +1434,7 @@ export default function NowPlayingBar() {
                 <ShuffleIcon className="text-sm" />
               </button>
               <button
-                className="btn-icon !p-1 disabled:opacity-40 shrink-0"
+                className="hidden"
                 aria-label="Previous"
                 disabled={inJam ? !hostCanControl : personalIdx <= 0}
                 onClick={doPrev}
@@ -1304,27 +1442,27 @@ export default function NowPlayingBar() {
                 <SkipPrevIcon className="text-base" />
               </button>
               <button
-                className="btn-circle-lg w-8 h-8 disabled:opacity-40 shrink-0 mx-auto"
+                className="lg-btn w-10 h-10 rounded-full inline-flex items-center justify-center text-ink-primary disabled:opacity-40 shrink-0"
                 aria-label={isPlaying ? "Pause" : "Play"}
                 onClick={actuallyPaused ? doPlay : doPause}
               >
-                {actuallyPaused ? <PlayIcon className="text-base ml-0.5" /> : <PauseIcon className="text-base" />}
+                {actuallyPaused ? <PlayIcon className="text-[24px] ml-0.5" /> : <PauseIcon className="text-[24px]" />}
               </button>
               <button
-                className="btn-icon !p-1 disabled:opacity-40 shrink-0"
+                className="lg-btn w-10 h-10 rounded-full inline-flex items-center justify-center text-ink-primary disabled:opacity-40 shrink-0"
                 aria-label="Next"
                 onClick={doNext}
               >
-                <SkipNextIcon className="text-base" />
+                <SkipNextIcon className="text-[22px]" />
               </button>
-<div ref={mobileTimeRef} className="text-[10px] tabular-nums text-ink-secondary shrink-0 ml-1">
+<div ref={mobileTimeRef} className="hidden">
                 {fmt(liveMs)} / <span ref={mobileDurRef} className="tabular-nums">{fmt(dur)}</span>
               </div>
             </div>
             <input
               ref={mobileSeekRef}
               type="range"
-              className="spotify w-full"
+              className="spotify w-full hidden"
               min={0}
               max={dur || 100}
               defaultValue={Math.min(liveMs, dur)}
@@ -1365,7 +1503,7 @@ export default function NowPlayingBar() {
           </div>
 
           {/* Right: queue + volume */}
-          <div className="flex items-center justify-end gap-1 sm:gap-2 w-1/5 sm:w-[30%] lg:w-[28%] shrink-0">
+          <div className="flex items-center justify-end gap-1 sm:gap-2 md:w-[30%] lg:w-[28%] shrink-0">
             <div ref={queueWrapRef} className="relative">
               <button
                 className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary"
@@ -1376,8 +1514,8 @@ export default function NowPlayingBar() {
                 <QueueIcon className="text-base" />
               </button>
               {queueOpen && (
-                <div className="glass-strong absolute right-0 bottom-12 w-72 sm:w-80 max-h-96 overflow-y-auto rounded-[24px] p-2">
-                  <div className="px-2 py-1 text-xs uppercase tracking-wider text-ink-secondary font-semibold">
+                <div className="lg absolute right-0 bottom-12 w-72 sm:w-80 max-h-96 overflow-y-auto rounded-[24px] p-2">
+                  <div className="px-2 py-1 text-[13px] text-ink-secondary font-semibold">
                     {inJam ? "Jam queue" : "Playing next"}
                   </div>
                   <ol className="space-y-1 text-sm">
@@ -1486,10 +1624,10 @@ export default function NowPlayingBar() {
             className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
             onClick={() => closeSheet()}
           />
-          <div className="relative min-h-full flex justify-center p-3 sm:p-6">
+          <div className="relative min-h-full flex justify-center px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)] sm:pt-[calc(env(safe-area-inset-top)+24px)] sm:pb-[calc(env(safe-area-inset-bottom)+24px)]">
             <div
-              className={`relative w-full max-w-[600px] rounded-[36px] overflow-hidden bg-white/85 dark:bg-neutral-900/90 p-5 sm:p-7 my-auto shadow-popover text-ink-primary ${
-                sheetClosing ? "anim-sheet-out" : "anim-sheet-in"
+              className={`relative w-full max-w-[600px] rounded-[28px] overflow-hidden bg-white dark:bg-[#1c1c1e] p-5 sm:p-7 my-auto shadow-[0_20px_60px_rgba(0,0,0,0.25)] text-ink-primary ${
+                sheetClosing ? "anim-fade-out" : "anim-fade-in"
               }`}
             >
               <img
@@ -1501,7 +1639,7 @@ export default function NowPlayingBar() {
               <div className="relative mx-auto w-full max-w-[560px]">
               <div className="relative flex items-center justify-between mb-5">
                 <button
-                  className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition shrink-0"
+                  className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-ink-primary shrink-0"
                   onClick={() => closeSheet()}
                   aria-label="Close player"
                 >
@@ -1523,7 +1661,7 @@ export default function NowPlayingBar() {
                   <div className="text-sm font-semibold truncate">{track.title}</div>
                 </div>
                 <button
-                  className="glass-chip w-16 h-9 rounded-full text-sm font-semibold shrink-0 active:scale-95 transition"
+                  className="lg lg-btn w-16 h-9 rounded-full text-sm font-semibold shrink-0"
                   onClick={() => closeSheet()}
                 >
                   Done
@@ -1533,6 +1671,7 @@ export default function NowPlayingBar() {
               <div
                 className="relative mx-auto w-full max-w-[340px] cursor-grab active:cursor-grabbing"
                 style={{ touchAction: "pan-y" }}
+                ref={bigArtRef}
                 onPointerDown={artDown}
                 onPointerMove={artMove}
                 onPointerUp={artEnd}
@@ -1543,11 +1682,14 @@ export default function NowPlayingBar() {
                     key={track.id}
                     src={track.thumbnail}
                     alt=""
-                    className="w-full aspect-square object-cover rounded-[20px] shadow-popover ring-1 ring-black/10 dark:ring-white/10 anim-art-in"
+                    className="w-full aspect-square object-cover rounded-[12px] shadow-[0_12px_32px_rgba(0,0,0,0.18)] anim-cover-in"
+                    style={{ visibility: artFlying ? "hidden" : undefined }}
                   />
                 )}
                 {artView === 1 && (
-                  <div className="relative aspect-square w-full rounded-full shadow-popover ring-1 ring-black/50">
+                  <div
+                    className={`relative aspect-square w-full rounded-full shadow-popover ring-1 ring-black/50 ${artDir > 0 ? "anim-disc-in" : ""}`}
+                  >
                     <div
                       className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
                       style={{
@@ -1618,6 +1760,7 @@ export default function NowPlayingBar() {
                         transform: actuallyPlaying ? "rotate(0deg)" : "rotate(68deg)",
                       }}
                     >
+                      <div className="absolute inset-0 anim-arm-in" style={{ transformOrigin: "86% 10%" }}>
                       <svg
                         viewBox="0 0 100 100"
                         className="absolute inset-0 h-full w-full"
@@ -1642,6 +1785,7 @@ export default function NowPlayingBar() {
                         <circle cx="86" cy="10" r="2.4" fill="#27272a" />
                         <circle cx="84.8" cy="8.8" r="1" fill="rgba(255,255,255,0.8)" />
                       </svg>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1786,7 +1930,7 @@ export default function NowPlayingBar() {
                 onClick={(e) => e.stopPropagation()}
               >
                 <button
-                  className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:scale-95 transition"
+                  className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:opacity-60 transition"
                   aria-label={dlPct != null ? `Downloading ${dlPct}%` : dlDone ? "Downloaded — available offline" : "Download song for offline"}
                   title={dlDone ? "Downloaded" : "Download"}
                   disabled={dlPct != null}
@@ -1811,8 +1955,17 @@ export default function NowPlayingBar() {
                     <DownloadIcon className="text-xl" />
                   )}
                 </button>
+                {/* Lyrics: centred in the bottom row, between download and
+                    queue (Apple Music bottom-bar position). */}
                 <button
-                  className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:scale-95 transition"
+                  className="lg lg-btn h-9 px-4 rounded-full text-ink-primary text-[14px] font-semibold flex items-center gap-1.5"
+                  onClick={() => setLyricsFull(true)}
+                  aria-label="Open lyrics"
+                >
+                  <span aria-hidden="true" className="text-brand">♪</span> Lyrics
+                </button>
+                <button
+                  className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary active:opacity-60 transition"
                   aria-label="Open queue"
                   onClick={() => {
                     closeSheet();
@@ -1850,7 +2003,7 @@ export default function NowPlayingBar() {
                   <button
                     aria-label={previewCollapsed ? "Expand lyrics preview" : "Collapse lyrics preview"}
                     aria-expanded={!previewCollapsed}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-ink-secondary active:scale-95 transition"
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-ink-secondary active:opacity-60 transition"
                     onClick={() => setPreviewCollapsed((v) => !v)}
                   >
                     <svg
@@ -1914,7 +2067,7 @@ export default function NowPlayingBar() {
                 </button>
                 <button
                   onClick={() => setLyricsFull(true)}
-                  className="mt-4 rounded-full bg-white text-black text-[13px] font-semibold px-4 h-9 shadow-card active:scale-95 transition"
+                  className="mt-4 rounded-full bg-black/[0.06] dark:bg-white/10 text-ink-primary text-[13px] font-semibold px-4 h-9 transition-opacity active:opacity-60"
                 >
                   Show lyrics
                 </button>
@@ -1926,20 +2079,11 @@ export default function NowPlayingBar() {
               <div className="h-8" />
               </div>
 
-              {sectionsHidden && !lyricsFull && (
-                <button
-                  className="fixed bottom-6 right-5 z-30 glass-chip h-10 px-4 rounded-full text-sm font-semibold flex items-center gap-1.5 shadow-popover active:scale-95 transition anim-fade-in"
-                  onClick={() => setLyricsFull(true)}
-                  aria-label="Open lyrics"
-                >
-                  <span aria-hidden="true">♪</span> Lyrics
-                </button>
-              )}
 
               {lyricsFull && (
                 <div
                   ref={lyricsScrollRef}
-                  className="fixed inset-0 z-20 bg-white/95 dark:bg-neutral-950/95 overflow-y-auto no-scrollbar anim-fade-in"
+                  className="fixed inset-0 z-20 bg-white dark:bg-black overflow-y-auto no-scrollbar anim-fade-in"
                   onTouchStart={() => {
                     autoScrollPauseRef.current = Date.now() + 2500;
                   }}
@@ -1948,10 +2092,10 @@ export default function NowPlayingBar() {
                   }}
                 >
                   <div className="min-h-full flex flex-col max-w-[640px] mx-auto w-full">
-                    <div className="sticky top-6 z-10 px-4">
-                      <div className="flex items-center justify-between rounded-full bg-white/70 dark:bg-neutral-950/70 backdrop-blur-md border border-black/10 dark:border-white/10 shadow-card px-2 py-2">
+                    <div className="sticky top-[calc(env(safe-area-inset-top)+12px)] z-10 px-4">
+                      <div className="flex items-center justify-between rounded-full bg-white/90 dark:bg-[#1c1c1e]/90 backdrop-blur-xl border-[0.5px] border-black/10 dark:border-white/10 px-2 py-2">
                       <button
-                        className="glass-chip w-9 h-9 rounded-full flex items-center justify-center text-ink-primary active:scale-95 transition shrink-0"
+                        className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-ink-primary shrink-0"
                         onClick={() => setLyricsFull(false)}
                         aria-label="Back to player"
                       >
@@ -2061,10 +2205,10 @@ export default function NowPlayingBar() {
                       )}
                     </div>
 
-                    <div className="sticky bottom-4 z-10 px-4 pb-1">
-                      <div className="rounded-full bg-black/85 ring-1 ring-white/20 shadow-popover px-4 py-3 flex items-center gap-3 text-white">
+                    <div className="sticky bottom-[calc(env(safe-area-inset-bottom)+12px)] z-10 px-4 pb-1">
+                      <div className="rounded-full bg-[#1c1c1e] border-[0.5px] border-white/10 px-4 py-3 flex items-center gap-3 text-white">
                         <button
-                          className="w-11 h-11 shrink-0 rounded-full bg-white text-black shadow-popover flex items-center justify-center active:scale-95 transition disabled:opacity-40"
+                          className="w-11 h-11 shrink-0 rounded-full bg-white text-black flex items-center justify-center transition-opacity active:opacity-60 disabled:opacity-40"
                           aria-label={actuallyPaused ? "Play" : "Pause"}
                           onClick={actuallyPaused ? doPlay : doPause}
                         >
@@ -2103,7 +2247,7 @@ export default function NowPlayingBar() {
                           </div>
                         </div>
                         <button
-                          className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white/85 hover:text-white active:scale-95 transition"
+                          className="shrink-0 w-10 h-10 rounded-full flex items-center justify-center text-white/85 hover:text-white active:opacity-60 transition"
                           aria-label="Share song"
                           onClick={async () => {
                             const payload = {

@@ -71,10 +71,10 @@ export default function JamLobby() {
         One host plays, everyone listens in sync. Anyone in the room can add songs to the shared queue.
       </p>
 
-      <div className="glass rounded-[24px] p-6 mb-4">
-        <label className="text-xs uppercase font-bold text-ink-secondary tracking-wider">Your name</label>
+      <div className="glass rounded-[12px] p-5 mb-4">
+        <label className="text-[13px] font-medium text-ink-secondary">Your name</label>
         <input
-          className="w-full bg-white/60 dark:bg-white/10 backdrop-blur rounded-[12px] ring-1 ring-black/10 dark:ring-white/15 focus:ring-brand outline-none px-4 py-3 text-xl font-bold text-ink-primary mt-2"
+          className="w-full bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] rounded-[10px] focus:ring-2 focus:ring-brand/60 outline-none px-4 py-3 text-xl font-semibold text-ink-primary mt-2"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Avery"
@@ -83,14 +83,14 @@ export default function JamLobby() {
 
       <div className="grid sm:grid-cols-2 gap-4">
         <button
-          className="glass rounded-[24px] p-6 text-left transition group active:scale-[0.99] disabled:opacity-60"
+          className="glass rounded-[12px] p-5 text-left transition-opacity group active:opacity-60 disabled:opacity-60"
           onClick={onCreate}
           disabled={busyAction != null}
         >
-          <GroupIcon className="text-3xl text-brand mb-3" />
-          <div className="text-xl font-bold mb-1">Create a room</div>
+          <GroupIcon className="text-[28px] text-brand mb-3" />
+          <div className="text-xl font-semibold mb-1">Create a room</div>
           <p className="text-sm text-ink-secondary mb-4">You'll be the host — your player drives everyone.</p>
-          <div className="text-brand text-sm font-bold flex items-center gap-2 group-hover:gap-2 transition-all">
+          <div className="text-brand text-[15px] font-semibold flex items-center gap-2 group-hover:gap-2 transition-all">
             {busyAction === "create" ? (
               <>
                 <span className="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
@@ -104,12 +104,12 @@ export default function JamLobby() {
           </div>
         </button>
 
-        <div className="glass rounded-[24px] p-6 text-left">
-          <SearchIcon className="text-3xl text-brand mb-3" />
-          <div className="text-xl font-bold mb-1">Join with code</div>
+        <div className="glass rounded-[12px] p-5 text-left">
+          <SearchIcon className="text-[28px] text-brand mb-3" />
+          <div className="text-xl font-semibold mb-1">Join with code</div>
           <p className="text-sm text-ink-secondary mb-4">Got a room code? Punch it in.</p>
           <input
-            className="w-full bg-white/60 dark:bg-white/10 backdrop-blur border border-black/10 dark:border-white/15 focus:border-brand rounded-[12px] px-4 py-3 text-center text-2xl tracking-[0.4em] uppercase font-bold text-ink-primary outline-none"
+            className="w-full bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] focus:ring-2 focus:ring-brand/60 rounded-[10px] px-4 py-3 text-center text-2xl tracking-[0.4em] uppercase font-semibold text-ink-primary outline-none"
             value={joinCode}
             onChange={(e) => setJoinCode(e.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase())}
             placeholder="ROOM CODE"

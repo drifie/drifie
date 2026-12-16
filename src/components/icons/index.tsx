@@ -65,11 +65,11 @@ export const QueueIcon = (p: React.SVGProps<SVGSVGElement>) => (
 );
 
 export const ChevronLeftIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg {...base} {...p}><path d="M15.5 4.5 14.44 5.56 19.88 11H4v2h15.88l-5.44 5.44 1.06 1.06L22.5 12 15.5 4.5Z" /></svg>
+  <svg {...base} {...p} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 4.5 7.5 12l7.5 7.5" /></svg>
 );
 
 export const ChevronRightIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg {...base} {...p}><path d="M8.5 19.5 9.56 18.44 4.12 13H20v-2H4.12l5.44-5.44L8.5 4.5 1.5 12l7 7.5Z" /></svg>
+  <svg {...base} {...p} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M9 4.5 16.5 12 9 19.5" /></svg>
 );
 
 export const GroupIcon = (p: React.SVGProps<SVGSVGElement>) => (

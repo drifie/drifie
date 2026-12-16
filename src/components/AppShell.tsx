@@ -105,7 +105,7 @@ export default function AppShell() {
   if (pathname.startsWith("/jam/")) title = "Jam Room";
 
   return (
-    <div className="h-full flex flex-col bg-transparent overflow-hidden">
+    <div className="relative h-full flex flex-col bg-transparent overflow-hidden">
       {/* Audio is in flow but zero-sized and invisible. position:fixed
           instead of absolute so it can't be pushed by any flex layout. */}
       <audio
@@ -116,17 +116,22 @@ export default function AppShell() {
       />
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <Sidebar />
-        <main className="flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden">
+        <main className="relative flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden">
+          {/* Liquid Glass layout: the top bar and the bottom dock float
+              over this scroller, so content passes underneath the glass.
+              Padding keeps the first/last items clear of both. */}
           <TopBar title={title} />
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-[calc(theme(spacing.16)+1rem)] sm:pb-24">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-[calc(env(safe-area-inset-top)+52px)] sm:pt-[calc(env(safe-area-inset-top)+56px)] pb-[calc(env(safe-area-inset-bottom)+156px)] md:pb-6">
             <div key={pathname} className="max-w-7xl mx-auto w-full min-w-0 px-3 sm:px-6 pt-2 pb-6 sm:pb-8 anim-page-in">
               <Outlet />
             </div>
           </div>
         </main>
       </div>
-      <NowPlayingBar />
-      <MobileTabBar />
+      <div className="absolute md:static bottom-0 inset-x-0 z-20 flex flex-col pointer-events-none md:pointer-events-auto [&>*]:pointer-events-auto">
+        <NowPlayingBar />
+        <MobileTabBar />
+      </div>
       {locked && (
         <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-white dark:bg-[#0b0b0f] px-6">
           <div
@@ -167,7 +172,7 @@ export default function AppShell() {
             {lockError && <p className="text-xs font-semibold text-brand">Wrong password — try again</p>}
             <button
               type="submit"
-              className="btn-pill-brand h-11 w-full rounded-full text-sm font-semibold active:scale-95 transition"
+              className="btn-pill-brand h-11 w-full rounded-full text-sm font-semibold active:opacity-60 transition"
             >
               Unlock
             </button>

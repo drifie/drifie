@@ -11,6 +11,9 @@ import ArtistPage from "./pages/ArtistPage";
 import AlbumPage from "./pages/AlbumPage";
 import ProfilePage from "./pages/ProfilePage";
 import "./index.css";
+import { applyGlassTint, loadGlassTint } from "./lib/glass";
+
+applyGlassTint(loadGlassTint());
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

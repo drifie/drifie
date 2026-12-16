@@ -1,4 +1,5 @@
 import React from "react";
+import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { ChevronLeftIcon, ChevronRightIcon, GroupIcon } from "./icons";
@@ -41,58 +42,99 @@ export default function TopBar({ title }: { title: string }) {
     }
   }, [theme]);
 
+  // Theme switch with a circular reveal: the new theme grows out of the
+  // toggle button and covers the screen (View Transitions API, iOS 18+
+  // WebKit / Android WebView 111+). Older engines just switch instantly.
+  const toggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const next = theme === "dark" ? "light" : "dark";
+    const apply = () => {
+      document.documentElement.classList.toggle("dark", next === "dark");
+      // index.html paints an inline startup colour; drop it so the
+      // stylesheet colour of the new theme shows on overscroll.
+      document.documentElement.style.backgroundColor = "";
+      flushSync(() => setTheme(next));
+    };
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!doc.startViewTransition || reduce) {
+      apply();
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const vt = doc.startViewTransition(apply);
+    vt.ready
+      .then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 520, easing: "cubic-bezier(0.4, 0, 0.2, 1)", pseudoElement: "::view-transition-new(root)" },
+        );
+      })
+      .catch(() => {});
+  };
+
   return (
-    <header className="min-h-[56px] sm:h-16 pt-[env(safe-area-inset-top)] px-2.5 sm:px-6 flex items-center justify-between shrink-0 sticky top-0 z-10 gap-1.5 bg-white/75 dark:bg-black/70 backdrop-blur-md border-b border-white/50 dark:border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]">
+    // Floats over the scrolling page (iOS 26): a scroll-edge fade behind,
+    // Liquid Glass capsules for the controls. Safe-area padding sits on
+    // the <header>; the row has its own fixed height so buttons stay
+    // vertically centred (they used to sit on the bottom hairline).
+    <header className="absolute top-0 inset-x-0 z-10 pt-[env(safe-area-inset-top)] pointer-events-none">
+     <div aria-hidden="true" className="lg-edge-top absolute inset-x-0 top-0 -bottom-5" />
+     <div className="relative h-[52px] sm:h-14 px-4 sm:px-6 flex items-center justify-between gap-2 [&_button]:pointer-events-auto">
       <div className="flex flex-1 items-center gap-1 sm:gap-2 min-w-0">
         <button
-          className="btn-circle-md w-8 h-8 hidden sm:inline-flex"
+          className="lg lg-btn w-9 h-9 rounded-full text-ink-primary hidden sm:inline-flex items-center justify-center"
           onClick={() => nav(-1)}
           aria-label="Go back"
         >
           <ChevronLeftIcon className="text-base" />
         </button>
         <button
-          className="btn-circle-md w-8 h-8 hidden sm:inline-flex"
+          className="lg lg-btn w-9 h-9 rounded-full text-ink-primary hidden sm:inline-flex items-center justify-center"
           onClick={() => nav(1)}
           aria-label="Go forward"
         >
           <ChevronRightIcon className="text-base" />
         </button>
-        <h1 className="ml-1 sm:ml-3 text-lg sm:text-[22px] font-bold tracking-tight text-ink-primary truncate">{title}</h1>
+        <h1 className="ml-0 sm:ml-3 text-[22px] sm:text-2xl font-bold tracking-[-0.02em] text-ink-primary truncate">{title}</h1>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {room ? (
           <button
             onClick={() => nav(`/jam/${room.id}`)}
-            className="glass-chip flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full transition"
+            className="lg lg-btn flex items-center gap-1.5 h-9 px-3.5 rounded-full text-brand"
             title="Open jam room"
           >
-            <span className="inline-block w-2 h-2 rounded-full bg-brand animate-pulse" />
-            <span className="text-[10px] sm:text-xs font-semibold tracking-wider uppercase text-ink-primary truncate max-w-[80px] sm:max-w-none">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-brand" />
+            <span className="text-[13px] font-semibold truncate max-w-[84px] sm:max-w-none">
               {room.id}
             </span>
           </button>
         ) : (
           <button
-            className="btn-pill-brand px-2.5 sm:px-5 h-8 sm:h-9 text-[11px] sm:text-sm inline-flex items-center gap-1 sm:gap-1.5 shrink-0"
+            className="lg lg-btn h-9 px-3.5 rounded-full text-brand text-[13px] sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0"
             onClick={() => nav("/jam")}
           >
-            <GroupIcon className="text-sm" />
+            <GroupIcon className="text-[15px]" />
             <span className="hidden sm:inline">Start a Jam</span>
             <span className="sm:hidden">Jam</span>
           </button>
         )}
         <button
-          className="glass-chip w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-ink-primary shrink-0 transition active:scale-95"
-          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-brand shrink-0"
+          onClick={toggleTheme}
           aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           title={theme === "dark" ? "Light mode" : "Dark mode"}
         >
-          <ContrastIcon className="text-[18px]" />
+          <ContrastIcon className="text-[20px]" />
         </button>
         <button
-          className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-brand text-white ring-2 ring-white/60 shadow-card flex items-center justify-center font-bold text-xs sm:text-sm shrink-0 cursor-pointer active:scale-90 transition overflow-hidden"
+          className="lg-btn w-9 h-9 rounded-full bg-[#8e8e93] dark:bg-[#636366] text-white flex items-center justify-center font-semibold text-[13px] shrink-0 cursor-pointer overflow-hidden ring-[1.5px] ring-white/70 dark:ring-white/25"
           title={myName || "guest"}
           aria-label="Open your profile"
           onClick={() => nav("/profile")}
@@ -106,6 +148,7 @@ export default function TopBar({ title }: { title: string }) {
           )}
         </button>
       </div>
+     </div>
     </header>
   );
 }

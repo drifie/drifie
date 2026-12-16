@@ -358,7 +358,7 @@ export default function JamRoom() {
               a.play().catch(() => {});
             }
           }}
-          className="md:hidden mb-4 w-full bg-brand text-white rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:scale-95 transition shadow-lg"
+          className="md:hidden mb-4 w-full bg-brand text-white rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:opacity-60 transition shadow-lg"
         >
           <PlayIcon className="text-xl shrink-0" />
           <span className="flex-1 text-left">
@@ -371,9 +371,9 @@ export default function JamRoom() {
 
       {/* Share row — stacks on mobile so the long room code doesn't
           crowd the buttons out of view. */}
-      <div className="glass rounded-[24px] p-4 mb-4 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="glass rounded-[12px] p-4 mb-4 flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="flex items-baseline gap-3 min-w-0 sm:flex-1">
-          <div className="text-xs uppercase font-bold text-ink-secondary tracking-wider shrink-0">
+          <div className="text-xs font-semibold text-ink-secondary shrink-0">
             Code
           </div>
           <div
@@ -414,16 +414,16 @@ export default function JamRoom() {
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 sm:gap-6 min-w-0">
         {/* Left: now playing + search */}
         <div className="space-y-4 sm:space-y-6 min-w-0">
-          <div className="glass rounded-[24px] p-4 sm:p-6 overflow-hidden">
+          <div className="glass rounded-[12px] p-4 sm:p-6 overflow-hidden">
             {currentTrack ? (
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-5">
                 <img
                   src={currentTrack.thumbnail}
                   alt=""
-                  className="w-32 h-32 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-[16px] shadow-popover ring-1 ring-black/5 object-cover shrink-0 mx-auto sm:mx-0"
+                  className="w-32 h-32 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-[10px] shadow-[0_10px_30px_rgba(0,0,0,0.15)] object-cover shrink-0 mx-auto sm:mx-0"
                 />
                 <div className="min-w-0 flex-1 max-w-md sm:max-w-lg flex flex-col justify-center sm:justify-end gap-1.5">
-                  <div className="text-[10px] sm:text-xs uppercase font-bold text-ink-secondary tracking-wider">
+                  <div className="text-[10px] sm:text-xs font-semibold text-ink-secondary">
                     Now playing
                   </div>
                   <div
@@ -531,9 +531,9 @@ export default function JamRoom() {
           </div>
 
           {/* Add to queue */}
-          <div className="glass rounded-[24px] p-4 sm:p-6 overflow-hidden min-w-0">
+          <div className="glass rounded-[12px] p-4 sm:p-6 overflow-hidden min-w-0">
             <h3 className="text-xl font-bold mb-4">Add to queue</h3>
-            <form onSubmit={onSearch} className="search-pill mb-4 min-w-0">
+            <form onSubmit={onSearch} className="lg search-pill rounded-full mb-4 min-w-0">
               <SearchIcon className="text-ink-secondary text-base shrink-0" />
               <input
                 placeholder="Search YouTube..."
@@ -555,8 +555,8 @@ export default function JamRoom() {
 
         {/* Right: members + queue */}
         <div className="space-y-4">
-          <div className="glass rounded-[24px] p-5">
-            <h3 className="text-xs uppercase font-bold text-ink-secondary tracking-wider mb-3">
+          <div className="glass rounded-[12px] p-5">
+            <h3 className="text-xs font-semibold text-ink-secondary mb-3">
               People ({room.members.length})
             </h3>
             <ul className="space-y-2">
@@ -621,8 +621,8 @@ export default function JamRoom() {
             </ul>
           </div>
 
-          <div className="glass rounded-[24px] p-5">
-            <h3 className="text-xs uppercase font-bold text-ink-secondary tracking-wider mb-3">
+          <div className="glass rounded-[12px] p-5">
+            <h3 className="text-xs font-semibold text-ink-secondary mb-3">
               Queue
             </h3>
 <ol className="space-y-1">
@@ -725,14 +725,14 @@ function LeaveConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40"
       onClick={onCancel}
       role="dialog"
       aria-modal="true"
       aria-labelledby="leave-dialog-title"
     >
       <div
-        className="glass-strong bg-white/80 dark:bg-black/50 rounded-[24px] p-6 w-full max-w-sm"
+        className="bg-white dark:bg-[#2c2c2e] rounded-[14px] p-5 w-full max-w-[300px] shadow-[0_20px_50px_rgba(0,0,0,0.3)]"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id="leave-dialog-title" className="text-xl font-bold mb-2">
