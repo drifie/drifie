@@ -20,7 +20,7 @@ services:
     #    .bin directory is. Runtime self-install still works as a
     #    fallback for local dev.
     buildCommand: |
-      npm install
+      npm install --include=dev
       npm run build
       mkdir -p .bin
       curl -fsSL -o .bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
