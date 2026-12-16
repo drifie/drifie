@@ -445,7 +445,7 @@ function flyArtwork(
   window.setTimeout(finish, duration + 250);
 }
 
-export default function NowPlayingBar() {
+export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }) {
   // ---- Personal state (used when not in a room) ---------------------------
   const personalQueue = useJamStore((s) => s.personalQueue);
   const personalIdx = useJamStore((s) => s.personalIdx);
@@ -1274,7 +1274,7 @@ export default function NowPlayingBar() {
   if (!track) return null;
 
   return (
-    <footer className="lg min-h-[60px] sm:h-[72px] mx-4 sm:mx-4 mb-2 md:mb-4 mt-1 rounded-[22px] sm:rounded-[20px] px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
+    <footer className={`lg min-h-[60px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[30px] sm:rounded-[20px] transition-[margin,transform] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${dockMin ? "max-md:mx-[86px] max-md:translate-y-[69px]" : ""} px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
       {track ? (
         <>
           {/* Left: track info */}
@@ -1509,7 +1509,7 @@ export default function NowPlayingBar() {
           </div>
 
           {/* Right: queue + volume */}
-          <div className="flex items-center justify-end gap-1 sm:gap-2 md:w-[30%] lg:w-[28%] shrink-0">
+          <div className={`flex items-center justify-end gap-1 sm:gap-2 md:w-[30%] lg:w-[28%] shrink-0 ${dockMin ? "max-md:hidden" : ""}`}>
             <div ref={queueWrapRef} className="relative">
               <button
                 className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary"

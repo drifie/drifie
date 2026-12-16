@@ -63,6 +63,28 @@ export default function AppShell() {
   const room = useJamStore((s) => s.room);
   const bindAudio = useJamStore((s) => s.bindAudio);
 
+  // iOS 26 tab-bar minimise: scrolling down collapses the tab bar to a
+  // single glass circle and drops the mini player into the same row;
+  // scrolling up (or reaching the top) expands it again.
+  const [dockMin, setDockMin] = React.useState(false);
+  const lastScrollRef = React.useRef(0);
+  const onMainScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const y = e.currentTarget.scrollTop;
+    const dy = y - lastScrollRef.current;
+    lastScrollRef.current = y;
+    if (y < 24) {
+      if (dockMin) setDockMin(false);
+    } else if (dy > 6 && !dockMin) {
+      setDockMin(true);
+    } else if (dy < -10 && dockMin) {
+      setDockMin(false);
+    }
+  };
+  React.useEffect(() => {
+    setDockMin(false);
+    lastScrollRef.current = 0;
+  }, [pathname]);
+
   // The single audio element lives here, always mounted. Routes that
   // change underneath us don't unmount it — playback survives.
   // One-time app password: asked on first launch after install;
@@ -161,7 +183,7 @@ export default function AppShell() {
               over this scroller, so content passes underneath the glass.
               Padding keeps the first/last items clear of both. */}
           <TopBar title={title} />
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-[calc(env(safe-area-inset-top)+52px)] sm:pt-[calc(env(safe-area-inset-top)+56px)] pb-[calc(env(safe-area-inset-bottom)+156px)] md:pb-28">
+          <div onScroll={onMainScroll} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-[calc(env(safe-area-inset-top)+52px)] sm:pt-[calc(env(safe-area-inset-top)+56px)] pb-[calc(env(safe-area-inset-bottom)+156px)] md:pb-28">
             <div key={pathname} className="max-w-7xl mx-auto w-full min-w-0 px-3 sm:px-6 pt-2 pb-6 sm:pb-8 anim-page-in">
               <Outlet />
             </div>
@@ -169,8 +191,8 @@ export default function AppShell() {
         </main>
       </div>
       <div className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none [&>*]:pointer-events-auto">
-        <NowPlayingBar />
-        <MobileTabBar />
+        <NowPlayingBar dockMin={dockMin} />
+        <MobileTabBar min={dockMin} />
       </div>
       {locked && (
         <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-[#f2f2f7] dark:bg-black px-6">

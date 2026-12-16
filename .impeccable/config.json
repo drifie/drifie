@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/index.css"
+        ],
+        "createdAt": "2026-12-16T08:45:34.754Z",
+        "reason": "Claude triage: .lyric-fill is the karaoke word-progress fill (background-clip:text sweeping red over grey at the sung word's duration), a functional animation that predates this session; android/ path is the build copy of the same CSS"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/assets/index-DjRZn6M_.css"
+        ],
+        "createdAt": "2026-12-16T08:45:35.072Z",
+        "reason": "Claude triage: .lyric-fill is the karaoke word-progress fill (background-clip:text sweeping red over grey at the sung word's duration), a functional animation that predates this session; android/ path is the build copy of the same CSS"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/index.html"
+        ],
+        "createdAt": "2026-12-16T08:45:35.264Z",
+        "reason": "Claude triage: .lyric-fill is the karaoke word-progress fill (background-clip:text sweeping red over grey at the sung word's duration), a functional animation that predates this session; android/ path is the build copy of the same CSS"
+      }
+    ]
+  }
+}
