@@ -162,12 +162,12 @@ function ytDlpGetUrlOnce(videoId: string, extractorArgs?: string): Promise<strin
       reject(new Error(`yt-dlp timeout (${videoId})`));
       // 40 s: on Render's free CPU, solving YouTube's JS challenge with
       // deno (needed for signed formats) can take well over 15 s.
-    }, 40_000);
+    }, 30_000);
     proc.on("close", (code) => {
       clearTimeout(timeout);
       const url = stdout.trim().split("\n").filter(Boolean).pop();
       if (code === 0 && url) resolve(url);
-      else reject(new Error(`yt-dlp exit ${code}: ${stderr.slice(-200)}`));
+      else reject(new Error(`yt-dlp exit ${code}: ${stderr.replace(/\s+/g, " ").slice(-400)}`));
     });
     proc.on("error", (err) => {
       clearTimeout(timeout);
@@ -177,26 +177,24 @@ function ytDlpGetUrlOnce(videoId: string, extractorArgs?: string): Promise<strin
 }
 
 async function ytDlpGetUrl(videoId: string): Promise<string> {
-  // Default clients first: current yt-dlp resolves bestaudio directly,
-  // while the legacy client list below returns no formats at all on
-  // recent yt-dlp versions. Keep the legacy list as a fallback for
-  // hosts (e.g. Render) where it was needed for progressive URLs.
-  try {
-    return await ytDlpGetUrlOnce(videoId);
-  } catch (firstErr) {
+  // Datacenter IPs (Render) are treated differently per YouTube client,
+  // so try several client profiles in turn and keep every failure reason
+  // (the old code only reported the first one).
+  const profiles: (string | undefined)[] = [
+    undefined, // yt-dlp defaults (uses cookies when present)
+    "youtube:player_client=tv,web_safari",
+    "youtube:player_client=mweb,web_safari,ios,android;formats=missing_pot",
+    "youtube:player_client=web_embedded,tv_embedded",
+  ];
+  const errors: string[] = [];
+  for (const prof of profiles) {
     try {
-      // mweb (mobile web) returns direct progressive mp4 URLs that
-      // browsers can play. iOS returns HLS manifests which Chrome
-      // and Firefox can't play. formats=missing_pot bypasses the
-      // PO-token gate.
-      return await ytDlpGetUrlOnce(
-        videoId,
-        "youtube:player_client=mweb,web_safari,ios,android;formats=missing_pot",
-      );
-    } catch {
-      throw firstErr;
+      return await ytDlpGetUrlOnce(videoId, prof);
+    } catch (e: any) {
+      errors.push(`[${prof ?? "default"}] ${String(e?.message ?? e).slice(0, 400)}`);
     }
   }
+  throw new Error(errors.join(" ;; "));
 }
 
 export interface Track {
