@@ -270,6 +270,25 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); 
     filter: brightness(1.1);
   }
 
+  /* Tab selection: quiet pill at rest, clear lens while travelling
+     (bright rim + pink/cyan dispersion edges like iOS 26 glass). */
+  .lg-pill {
+    background-color: rgba(0, 0, 0, 0.07);
+    box-shadow: none;
+  }
+  html.dark .lg-pill { background-color: rgba(255, 255, 255, 0.12); }
+  .lg-lens {
+    background-color: rgba(255, 255, 255, 0.10);
+    -webkit-backdrop-filter: saturate(200%) brightness(1.18);
+    backdrop-filter: saturate(200%) brightness(1.18);
+    box-shadow:
+      inset 0 1px 1.5px rgba(255, 255, 255, 0.9),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.35),
+      inset 4px 0 7px rgba(255, 70, 150, 0.38),
+      inset -4px 0 7px rgba(60, 200, 255, 0.38),
+      0 8px 22px rgba(0, 0, 0, 0.22);
+  }
+
   /* Scroll-edge effect behind the floating top bar: page colour fading
      into blurred content (no hard slab, no hairline). */
   .lg-edge-top {
@@ -284,6 +303,39 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); 
     -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent);
     mask-image: linear-gradient(to bottom, #000 65%, transparent);
   }
+}
+
+/* Minimised dock (phones): mini player sits in the tab-bar row between
+   the active-tab circle and the search circle. Toggled by attribute,
+   no transition here - the glass layer FLIPs instead (lib/dock.ts). */
+@media (max-width: 767px) {
+  .dock-footer[data-dock-min="1"] {
+    margin-left: 86px;
+    margin-right: 86px;
+    transform: translateY(69px);
+  }
+  .dock-footer[data-dock-min="1"] .dock-hide-min { display: none; }
+}
+
+/* Android: glass that is moving drops its backdrop blur for the length
+   of the animation (re-blurring every frame is what stutters there),
+   and the travelling tab lens never blurs. */
+.lg-moving {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-color: rgb(var(--lg-fill) / calc(0.55 + var(--glass-tint) * 0.35)) !important;
+}
+html.platform-android .lg {
+  -webkit-backdrop-filter: blur(12px) saturate(170%);
+  backdrop-filter: blur(12px) saturate(170%);
+}
+html.platform-android .lg-edge-top {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+html.platform-android .lg-lens {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {

@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { apiOrigin } from "../lib/config";
 import { getJioSaavnArtist, searchJioSaavnArtists } from "../lib/jiosaavn";
 import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
+import { useDock, flipFrom, fadeIn } from "../lib/dock";
 import { downloadTrack, getDownload } from "../lib/downloads";
 import { Share } from "@capacitor/share";
 import {
@@ -445,7 +446,12 @@ function flyArtwork(
   window.setTimeout(finish, duration + 250);
 }
 
-export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }) {
+export default function NowPlayingBar() {
+  // Dock minimise is applied straight to the DOM (data-dock-min + CSS),
+  // never through React state: re-rendering this big component on every
+  // collapse/expand was the main-thread hitch on Android.
+  const footerRef = React.useRef<HTMLElement | null>(null);
+  const footerBgRef = React.useRef<HTMLSpanElement | null>(null);
   // ---- Personal state (used when not in a room) ---------------------------
   const personalQueue = useJamStore((s) => s.personalQueue);
   const personalIdx = useJamStore((s) => s.personalIdx);
@@ -493,6 +499,13 @@ export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }
   const lastServerTsRef = React.useRef<number>(Date.now());
   const [queueOpen, setQueueOpen] = React.useState(false);
   const [sheetOpen, setSheetOpen] = React.useState(false);
+  // Position state only needs 120 ms precision while the full player is
+  // open (lyrics/karaoke). With it closed, the visible time labels are
+  // written straight to the DOM by the rAF loop, so a 1 s state refresh
+  // is enough - re-rendering this component 8x/s was a constant
+  // main-thread load that made Android animations stutter.
+  const sheetOpenRef = React.useRef(false);
+  sheetOpenRef.current = sheetOpen;
   const [sheetClosing, setSheetClosing] = React.useState(false);
   // Spotify-style flow: player page -> lyrics preview card ->
   // full-screen karaoke lyrics; credits + about-the-artist below.
@@ -649,6 +662,15 @@ export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }
     flyArtwork(track.thumbnail, from, to, 6, 12, 520, () => setArtFlying(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetOpen]);
+  // Other parts of the app (sidebar Now playing card) can open the
+  // full player with a "drifie:open-player" event.
+  const openSheetRef = React.useRef(openSheet);
+  openSheetRef.current = openSheet;
+  React.useEffect(() => {
+    const onOpen = () => openSheetRef.current();
+    window.addEventListener("drifie:open-player", onOpen);
+    return () => window.removeEventListener("drifie:open-player", onOpen);
+  }, []);
   const queueWrapRef = React.useRef<HTMLDivElement | null>(null);
   // The browser can fire the HTMLAudioElement `ended` event more than once
   // around the moment a new src is loaded. Track the last track we
@@ -731,7 +753,8 @@ export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }
       apply(sheetSeekRef.current, sheetDurRef.current, sheetTimeRef.current);
       // Keep React state fresh for any labels/derivations not yet in refs,
       // but only refresh every ~120 ms to avoid render churn.
-      if (labelMs - lastLabelMs > 120 || lastLabelMs - labelMs > 120) {
+      const stateStep = sheetOpenRef.current ? 120 : 1000;
+      if (labelMs - lastLabelMs > stateStep || lastLabelMs - labelMs > 120) {
         lastLabelMs = labelMs;
         setLiveMs(labelMs);
       }
@@ -770,7 +793,8 @@ export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }
       apply(desktopSeekRef.current, desktopDurRef.current, desktopTimeRef.current);
       apply(mobileSeekRef.current, mobileDurRef.current, mobileTimeRef.current);
       apply(sheetSeekRef.current, sheetDurRef.current, sheetTimeRef.current);
-      if (labelMs - lastLabelMs > 120 || lastLabelMs - labelMs > 120) {
+      const stateStep = sheetOpenRef.current ? 120 : 1000;
+      if (labelMs - lastLabelMs > stateStep || lastLabelMs - labelMs > 120) {
         lastLabelMs = labelMs;
         setLiveMs(labelMs);
       }
@@ -1271,10 +1295,33 @@ export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }
 
   // No track anywhere: show nothing (no empty placeholder bar).
   // The music bar only appears once a song is queued/playing.
+  // 60fps dock minimise: footer snaps to its new spot via the
+  // data-dock-min attribute; the glass layer FLIPs from the old rect
+  // (transform only) and the content fades in.
+  const hasTrack = !!track;
+  React.useLayoutEffect(() => {
+    const f = footerRef.current;
+    if (f) f.dataset.dockMin = useDock.getState().min ? "1" : "0";
+    return useDock.subscribe((st, prev) => {
+      if (st.min === prev.min) return;
+      const footer = footerRef.current;
+      const bg = footerBgRef.current;
+      if (!footer || !bg) return;
+      const from = bg.getBoundingClientRect();
+      footer.dataset.dockMin = st.min ? "1" : "0";
+      // Only animate when the player actually moved (phones). On desktop
+      // the layout does not change, and fading here made it blink.
+      if (flipFrom(bg, from, 460)) {
+        fadeIn(Array.from(footer.children).filter((c) => c !== bg), 80, 260);
+      }
+    });
+  }, [hasTrack]);
+
   if (!track) return null;
 
   return (
-    <footer className={`lg min-h-[60px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[30px] sm:rounded-[20px] transition-[margin,transform] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${dockMin ? "max-md:mx-[86px] max-md:translate-y-[69px]" : ""} px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
+    <footer ref={footerRef} className={`relative isolate min-h-[60px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[30px] sm:rounded-[20px] dock-footer px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
+      <span ref={footerBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-[inherit] pointer-events-none" />
       {track ? (
         <>
           {/* Left: track info */}
@@ -1509,7 +1556,7 @@ export default function NowPlayingBar({ dockMin = false }: { dockMin?: boolean }
           </div>
 
           {/* Right: queue + volume */}
-          <div className={`flex items-center justify-end gap-1 sm:gap-2 md:w-[30%] lg:w-[28%] shrink-0 ${dockMin ? "max-md:hidden" : ""}`}>
+          <div className={`flex items-center justify-end gap-1 sm:gap-2 md:w-[30%] lg:w-[28%] shrink-0 dock-hide-min`}>
             <div ref={queueWrapRef} className="relative">
               <button
                 className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary"

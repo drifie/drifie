@@ -15,6 +15,7 @@ import {
 export default function Sidebar() {
   const nav = useNavigate();
   const personalQueue = useJamStore((s) => s.personalQueue);
+  const personalIdx = useJamStore((s) => s.personalIdx);
   const liked = useJamStore((s) => s.liked);
   const room = useJamStore((s) => s.room);
   const myId = useJamStore((s) => s.myId);
@@ -126,13 +127,13 @@ export default function Sidebar() {
       {(() => {
         const track = room
           ? room.queue.find((t) => t.id === room.currentTrackId) ?? null
-          : personalQueue[0] ?? null;
+          : // the song actually playing (personalIdx), not the first in the queue
+            (personalIdx >= 0 ? personalQueue[personalIdx] : null) ?? null;
         if (!track) return null;
         return (
           <button
-            onClick={() => {
-              if (room) nav(`/jam/${room.id}`);
-            }}
+            // Same as tapping the mini player: open the full player.
+            onClick={() => window.dispatchEvent(new CustomEvent("drifie:open-player"))}
             className="glass rounded-[10px] p-2 flex items-center gap-3 transition-opacity active:opacity-60 text-left"
             title="Open now playing"
           >

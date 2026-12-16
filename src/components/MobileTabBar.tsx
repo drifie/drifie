@@ -1,7 +1,8 @@
 import React from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { HomeIcon, SearchIcon, GroupIcon, LibraryIcon } from "./icons";
+import { useDock, flipFrom, fadeIn } from "../lib/dock";
 
 // Phone navigation: iOS 26 Liquid Glass tab bar - a floating glass
 // capsule over the content, the selected tab sitting in a lighter glass
@@ -15,28 +16,78 @@ import { HomeIcon, SearchIcon, GroupIcon, LibraryIcon } from "./icons";
 // Hidden from `md` up, where the sidebar takes over (iPad/desktop layout).
 const SPRING = "cubic-bezier(0.32, 0.72, 0, 1)";
 
-export default function MobileTabBar({ min = false }: { min?: boolean }) {
+export default function MobileTabBar() {
+  const min = useDock((s) => s.min);
   const room = useJamStore((s) => s.room);
   const isPlaying = useJamStore((s) =>
     s.room ? s.room.isPlaying : s.personalPlaying,
   );
   const nav = useNavigate();
+  const pathname = useLocation().pathname;
   const jamTarget = room ? `/jam/${room.id}` : "/jam";
+
+  // One shared selection indicator (iOS 26): on a tab change it lifts
+  // into a clear glass lens, slides to the new tab with a spring, then
+  // settles back into the quiet pill behind it.
+  const activeIdx =
+    pathname === "/" || pathname === "/library"
+      ? 0
+      : pathname.startsWith("/search")
+        ? 1
+        : pathname.startsWith("/jam")
+          ? 2
+          : pathname.startsWith("/liked")
+            ? 3
+            : -1;
+  const [lifted, setLifted] = React.useState(false);
+  const prevIdxRef = React.useRef(activeIdx);
+  React.useEffect(() => {
+    if (prevIdxRef.current === activeIdx) return;
+    const moved = prevIdxRef.current >= 0 && activeIdx >= 0;
+    prevIdxRef.current = activeIdx;
+    if (!moved) return;
+    setLifted(true);
+    const t = window.setTimeout(() => setLifted(false), 360);
+    return () => window.clearTimeout(t);
+  }, [activeIdx]);
+
+  // 60fps collapse/expand: the capsule's layout snaps instantly, its
+  // glass layer FLIPs from the old shape (transform only) and the
+  // visible tab fades in. No width/margin transitions = no per-frame
+  // layout on Android.
+  const capRef = React.useRef<HTMLDivElement | null>(null);
+  const capBgRef = React.useRef<HTMLSpanElement | null>(null);
+  const capRectRef = React.useRef<DOMRect | null>(null);
+  React.useLayoutEffect(() => {
+    const bg = capBgRef.current;
+    if (!bg) return;
+    const from = capRectRef.current;
+    capRectRef.current = bg.getBoundingClientRect();
+    if (from) {
+      const cap = capRef.current;
+      if (flipFrom(bg, from, 460) && cap) fadeIn(Array.from(cap.querySelectorAll("a[aria-current='page']")), 60, 240);
+    }
+  }, [min]);
+  React.useEffect(() => {
+    const onResize = () => {
+      if (capBgRef.current) capRectRef.current = capBgRef.current.getBoundingClientRect();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   // In min mode only the active tab keeps its width; the rest collapse.
   const item = (active: boolean) =>
-    `flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-all duration-500 active:scale-[1.06] ${
+    `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-colors duration-300 ${
       active ? "text-brand" : "text-ink-primary/80"
     } ${
       min
         ? active
           ? "flex-none w-[54px]"
-          : "flex-none w-0 opacity-0 pointer-events-none"
-        : `flex-1 ${active ? "bg-black/[0.07] dark:bg-white/[0.12]" : ""}`
+          : "hidden"
+        : "flex-1"
     }`;
-  const label = `text-[10px] font-medium tracking-[0.01em] whitespace-nowrap transition-all duration-300 ${
-    min ? "h-0 opacity-0" : "h-3"
-  }`;
+  const label = `text-[10px] font-medium tracking-[0.01em] whitespace-nowrap ${min ? "hidden" : ""}`;
 
   return (
     <nav
@@ -46,12 +97,22 @@ export default function MobileTabBar({ min = false }: { min?: boolean }) {
     >
       <div className="relative flex items-center">
         <div
-          className="lg flex items-stretch p-1 rounded-full"
-          style={{
-            width: min ? 62 : "100%",
-            transition: `width 0.5s ${SPRING}`,
-          }}
+          ref={capRef}
+          className="relative isolate flex items-stretch p-1 rounded-full"
+          style={{ width: min ? 62 : "100%" }}
         >
+          <span ref={capBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-full pointer-events-none" />
+          {/* selection pill / travelling lens */}
+          <span
+            aria-hidden="true"
+            className={`absolute top-1 bottom-1 left-1 rounded-full pointer-events-none ${lifted ? "lg-lens" : "lg-pill"}`}
+            style={{
+              width: "calc((100% - 8px) / 4)",
+              opacity: min || activeIdx < 0 ? 0 : 1,
+              transform: `translateX(${Math.max(0, activeIdx) * 100}%) scale(${lifted ? "1.16, 1.22" : "1, 1"})`,
+              transition: `transform 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.25s ease, background-color 0.3s ease, box-shadow 0.3s ease`,
+            }}
+          />
           <NavLink to="/" end className={({ isActive }) => item(isActive)}>
             <HomeIcon className="text-[22px] shrink-0" />
             <span className={label}>Home</span>

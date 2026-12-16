@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-12-16T08:45:35.264Z",
         "reason": "Claude triage: .lyric-fill is the karaoke word-progress fill (background-clip:text sweeping red over grey at the sung word's duration), a functional animation that predates this session; android/ path is the build copy of the same CSS"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/assets/index-DUBvhh99.css"
+        ],
+        "createdAt": "2026-12-16T08:51:50.330Z",
+        "reason": "Claude triage: build copy of src/index.css; the only gradient text is the .lyric-fill karaoke word-progress fill, a functional animation that predates this session"
       }
     ]
   }

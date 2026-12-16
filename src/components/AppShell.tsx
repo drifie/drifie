@@ -8,6 +8,7 @@ import NowPlayingBar from "./NowPlayingBar";
 import MobileTabBar from "./MobileTabBar";
 import { useJamStore } from "../lib/store";
 import { passwordMatches } from "../lib/passwordHash";
+import { useDock } from "../lib/dock";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Home",
@@ -66,22 +67,29 @@ export default function AppShell() {
   // iOS 26 tab-bar minimise: scrolling down collapses the tab bar to a
   // single glass circle and drops the mini player into the same row;
   // scrolling up (or reaching the top) expands it again.
-  const [dockMin, setDockMin] = React.useState(false);
+  // State lives in a tiny store (lib/dock) so scrolling never
+  // re-renders AppShell / the page - only the two bars.
   const lastScrollRef = React.useRef(0);
   const onMainScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const y = e.currentTarget.scrollTop;
     const dy = y - lastScrollRef.current;
     lastScrollRef.current = y;
+    const { min, setMin } = useDock.getState();
+    // Phones only: the desktop player never collapses.
+    if (window.innerWidth >= 768) {
+      if (min) setMin(false);
+      return;
+    }
     if (y < 24) {
-      if (dockMin) setDockMin(false);
-    } else if (dy > 6 && !dockMin) {
-      setDockMin(true);
-    } else if (dy < -10 && dockMin) {
-      setDockMin(false);
+      if (min) setMin(false);
+    } else if (dy > 6 && !min) {
+      setMin(true);
+    } else if (dy < -10 && min) {
+      setMin(false);
     }
   };
   React.useEffect(() => {
-    setDockMin(false);
+    useDock.getState().setMin(false);
     lastScrollRef.current = 0;
   }, [pathname]);
 
@@ -119,8 +127,10 @@ export default function AppShell() {
   // iOS builds get the Apple Music-style Liquid Glass theme layer
   // (html.platform-ios in index.css); Android/web stay as-is.
   React.useEffect(() => {
-    if (Capacitor.getPlatform() === "ios") {
-      document.documentElement.classList.add("platform-ios");
+    const platform = Capacitor.getPlatform();
+    if (platform === "ios") document.documentElement.classList.add("platform-ios");
+    if (platform === "android" || /Android/i.test(navigator.userAgent)) {
+      document.documentElement.classList.add("platform-android");
     }
   }, []);
 
@@ -191,8 +201,8 @@ export default function AppShell() {
         </main>
       </div>
       <div className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none [&>*]:pointer-events-auto">
-        <NowPlayingBar dockMin={dockMin} />
-        <MobileTabBar min={dockMin} />
+        <NowPlayingBar />
+        <MobileTabBar />
       </div>
       {locked && (
         <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-[#f2f2f7] dark:bg-black px-6">

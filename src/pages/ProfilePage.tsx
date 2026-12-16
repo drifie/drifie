@@ -23,7 +23,9 @@ export default function ProfilePage() {
   const personalQueue = useJamStore((s) => s.personalQueue);
   // Liquid Glass tint (Clear 0 .. Tinted 100), applied live app-wide.
   const [glassTint, setGlassTint] = React.useState(loadGlassTint);
-  const glassPreviewArt = personalQueue[0]?.thumbnail || LOCAL_TRACKS[0]?.thumbnail || "";
+  const personalIdx = useJamStore((s) => s.personalIdx);
+  const glassPreviewArt =
+    (personalIdx >= 0 ? personalQueue[personalIdx]?.thumbnail : "") || LOCAL_TRACKS[0]?.thumbnail || "";
   const personalAdd = useJamStore((s) => s.personalAdd);
   const renameMe = useJamStore((s) => s.renameMe);
 
