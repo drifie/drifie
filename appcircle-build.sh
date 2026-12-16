@@ -1,0 +1,40 @@
+#!/bin/bash
+# Appcircle "Custom Script" step: builds the same unsigned drifie.ipa as
+# codemagic.yaml and hands it to Appcircle as a downloadable artifact.
+# In Appcircle the step only needs:  bash appcircle-build.sh
+set -euo pipefail
+
+REPO="${AC_REPOSITORY_DIR:-${AC_REPOSITORY_PATH:-$PWD}}"
+cd "$REPO"
+
+# Node 24 (Capacitor 9 needs >= 24): nvm if present, else Homebrew.
+if [ -s "$HOME/.nvm/nvm.sh" ]; then
+  export NVM_DIR="$HOME/.nvm"
+  . "$NVM_DIR/nvm.sh"
+  nvm install 24
+  nvm use 24
+else
+  brew install node@24 || true
+  export PATH="$(brew --prefix node@24)/bin:$PATH"
+fi
+node -v
+
+npm ci --prefer-offline --no-audit --no-fund
+VITE_API_URL=https://jamify-api.onrender.com npm run build
+npx cap sync ios
+
+cd ios/App
+xcodebuild -quiet -project App.xcodeproj -scheme App -configuration Release \
+  -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
+  DEBUG_INFORMATION_FORMAT=dwarf COMPILER_INDEX_STORE_ENABLE=NO build
+cd ../..
+
+rm -rf Payload drifie.ipa
+mkdir -p Payload
+cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+zip -qr drifie.ipa Payload
+
+mkdir -p "${AC_OUTPUT_DIR:-$PWD/out}"
+cp drifie.ipa "${AC_OUTPUT_DIR:-$PWD/out}/"
+echo "drifie.ipa ready ($(du -h drifie.ipa | cut -f1))"
