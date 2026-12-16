@@ -3,12 +3,12 @@ workflows:
     name: iOS IPA (unsigned)
     max_build_duration: 60
     scripts:
-      - name: Setup Node 22
+      - name: Setup Node 24
         script: |
           export NVM_DIR="$HOME/.nvm"
           [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-          nvm install 22 || true
-          nvm use 22 || true
+          nvm install 24 || true
+          nvm use 24 || true
           node -v
       - name: Install dependencies
         script: npm ci

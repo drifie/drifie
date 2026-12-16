@@ -2136,7 +2136,7 @@ export default function NowPlayingBar() {
               {lyricsFull && (
                 <div
                   ref={lyricsScrollRef}
-                  className="fixed inset-0 z-20 bg-white dark:bg-black overflow-y-auto no-scrollbar anim-fade-in"
+                  className="fixed inset-0 z-20 bg-white/70 dark:bg-black/60 backdrop-blur-[3px] overflow-y-auto no-scrollbar anim-fade-in"
                   onTouchStart={() => {
                     autoScrollPauseRef.current = Date.now() + 2500;
                   }}

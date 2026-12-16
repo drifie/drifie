@@ -77,12 +77,18 @@ export default function MobileTabBar() {
   }, []);
 
   // In min mode only the active tab keeps its width; the rest collapse.
-  const item = (active: boolean) =>
+  // Collapsed circle shows the current tab, or - on pages that are not
+  // a tab (artist, album, profile) - the last tab used (Home by default),
+  // so the circle is never empty.
+  const lastTabRef = React.useRef(0);
+  if (activeIdx >= 0) lastTabRef.current = activeIdx;
+  const shownIdx = activeIdx >= 0 ? activeIdx : lastTabRef.current;
+  const item = (idx: number, active: boolean) =>
     `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-colors duration-300 ${
       active ? "text-brand" : "text-ink-primary/80"
     } ${
       min
-        ? active
+        ? idx === shownIdx
           ? "flex-none w-[54px]"
           : "hidden"
         : "flex-1"
@@ -91,14 +97,14 @@ export default function MobileTabBar() {
 
   return (
     <nav
-      className="md:hidden shrink-0 relative z-20 px-4"
+      className="md:hidden shrink-0 relative z-20 px-4 pointer-events-none"
       style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
       aria-label="Primary"
     >
       <div className="relative flex items-center">
         <div
           ref={capRef}
-          className="relative isolate flex items-stretch p-1 rounded-full"
+          className="relative isolate flex items-stretch p-1 rounded-full pointer-events-auto"
           style={{ width: min ? 62 : "100%" }}
         >
           <span ref={capBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-full pointer-events-none" />
@@ -113,15 +119,15 @@ export default function MobileTabBar() {
               transition: `transform 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.25s ease, background-color 0.3s ease, box-shadow 0.3s ease`,
             }}
           />
-          <NavLink to="/" end className={({ isActive }) => item(isActive)}>
+          <NavLink to="/" end className={({ isActive }) => item(0, isActive)}>
             <HomeIcon className="text-[22px] shrink-0" />
             <span className={label}>Home</span>
           </NavLink>
-          <NavLink to="/search" className={({ isActive }) => item(isActive)}>
+          <NavLink to="/search" className={({ isActive }) => item(1, isActive)}>
             <SearchIcon className="text-[22px] shrink-0" />
             <span className={label}>Search</span>
           </NavLink>
-          <NavLink to={jamTarget} className={({ isActive }) => item(isActive)}>
+          <NavLink to={jamTarget} className={({ isActive }) => item(2, isActive)}>
             <span className="relative shrink-0">
               <GroupIcon className="text-[22px]" />
               {room && isPlaying && (
@@ -130,7 +136,7 @@ export default function MobileTabBar() {
             </span>
             <span className={`${label} max-w-[64px] truncate`}>{room ? room.id : "Jam"}</span>
           </NavLink>
-          <NavLink to="/liked" className={({ isActive }) => item(isActive)}>
+          <NavLink to="/liked" className={({ isActive }) => item(3, isActive)}>
             <LibraryIcon className="text-[22px] shrink-0" />
             <span className={label}>Library</span>
           </NavLink>
