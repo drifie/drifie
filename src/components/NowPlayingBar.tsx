@@ -1136,12 +1136,33 @@ export default function NowPlayingBar() {
     const container = lyricsScrollRef.current;
     const el = lyricRefs.current[activeLyricIdx];
     if (!container || !el) return;
+    // Scroll the LYRICS container itself (the fixed overlay), never
+    // the player sheet behind it. The sheet is also a scroller, and
+    // scrollTo on the overlay used to bleed into it on iOS, making
+    // the whole page judder back and forth behind the lyrics.
     const cRect = container.getBoundingClientRect();
     const eRect = el.getBoundingClientRect();
     const top =
       container.scrollTop + (eRect.top - cRect.top) - container.clientHeight / 2 + eRect.height / 2;
-    container.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    try {
+      container.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    } catch {
+      container.scrollTop = Math.max(0, top);
+    }
   }, [activeLyricIdx, sheetOpen, lyricsFull]);
+  // While the full-screen lyrics are open, lock the player sheet
+  // behind them so playhead-driven sheet scrolling can never move.
+  React.useEffect(() => {
+    if (!sheetOpen || !lyricsFull) return;
+    const sheet = document.querySelector('[role="dialog"][aria-label="Now Playing"]') as HTMLElement | null;
+    if (!sheet) return;
+    const lockedTop = sheet.scrollTop;
+    const lock = () => {
+      if (sheet.scrollTop !== lockedTop) sheet.scrollTop = lockedTop;
+    };
+    sheet.addEventListener("scroll", lock, { passive: true });
+    return () => sheet.removeEventListener("scroll", lock);
+  }, [sheetOpen, lyricsFull]);
 
   // Close the queue popover on Escape or click-outside.
   React.useEffect(() => {
@@ -1334,7 +1355,13 @@ export default function NowPlayingBar() {
       // Only animate when the player actually moved (phones). On desktop
       // the layout does not change, and fading here made it blink.
       if (flipFrom(bg, from, 460, window.innerWidth < 640 ? 30 : 20)) {
-        fadeIn(Array.from(footer.children).filter((c) => c !== bg), 80, 260);
+        fadeIn(
+          Array.from(footer.children).filter(
+            (c) => c !== bg && !(c as HTMLElement).dataset?.flipGhost && !(c as HTMLElement).hasAttribute("data-flip-ghost"),
+          ),
+          80,
+          260,
+        );
       }
     });
   }, [hasTrack]);

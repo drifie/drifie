@@ -329,78 +329,20 @@ export default function Home() {
         </div>
       )}
 
-      {showInitial && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6 sm:mb-8 anim-rise-in">
-          <button
-            onClick={() => nav("/liked")}
-            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
-          >
-            <span
-              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
-            >
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" aria-hidden="true">
-                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-              </svg>
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-ink-primary truncate">Liked Songs</span>
-              <span className="block text-xs text-ink-secondary">Playlist • {liked.length} songs</span>
-            </span>
-          </button>
-          <button
-            onClick={() => {
-              if (history[0]) personalAdd(history[0].track, true);
-            }}
-            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
-          >
-            <span
-              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
-            >
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="8.5" />
-                <path d="M12 7.5V12l3.5 2" />
-              </svg>
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-ink-primary truncate">Recently Played</span>
-              <span className="block text-xs text-ink-secondary">Playlist • {history.length} songs</span>
-            </span>
-          </button>
-          <button
-            onClick={() => setQ("chill lofi songs")}
-            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
-          >
-            <span
-              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
-            >
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M3 8h9a3 3 0 1 0-3-3" />
-                <path d="M2 12h13a3 3 0 1 1-3 3" />
-                <path d="M3 16h6" />
-              </svg>
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-ink-primary truncate">Chill Mix</span>
-              <span className="block text-xs text-ink-secondary">Playlist • by drifie</span>
-            </span>
-          </button>
-          <button
-            onClick={() => setQ("workout motivational songs")}
-            className="flex items-center gap-3 glass rounded-[12px] p-2.5 text-left transition-opacity active:opacity-60"
-          >
-            <span
-              className="w-12 h-12 rounded-[10px] bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0"
-            >
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" aria-hidden="true">
-                <path d="M13 2L4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />
-              </svg>
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-ink-primary truncate">Workout</span>
-              <span className="block text-xs text-ink-secondary">Playlist • by drifie</span>
-            </span>
-          </button>
-        </div>
+      {showInitial && recentlyPlayed.length > 0 && (
+        <HistoryRow
+          title="Recently Played"
+          entries={recentlyPlayed}
+          onPlay={(t) => personalAdd(t, true)}
+        />
+      )}
+      {showInitial && mostListened.length > 0 && (
+        <HistoryRow
+          title="Most Listened"
+          entries={mostListened}
+          showPlays
+          onPlay={(t) => personalAdd(t, true)}
+        />
       )}
 
       {showInitial && customTrack && (
@@ -426,31 +368,6 @@ export default function Home() {
 
       {showInitial && (
         <>
-          {mostListened.length > 0 ? (
-            <HistoryRow
-              title="Most Listened"
-              entries={mostListened}
-              showPlays
-              onPlay={(t) => personalAdd(t, true)}
-            />
-          ) : (
-            <section className="mb-6 sm:mb-8">
-              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Most Listened</h3>
-              <div className="glass rounded-[12px] p-5">
-                <p className="font-semibold text-ink-primary">Nothing here yet</p>
-                <p className="text-sm text-ink-secondary mt-0.5">
-                  Songs you play most will show up here. Play a few songs and this list will fill up.
-                </p>
-              </div>
-            </section>
-          )}
-          {recentlyPlayed.length > 0 && (
-            <HistoryRow
-              title="Recently Played"
-              entries={recentlyPlayed}
-              onPlay={(t) => personalAdd(t, true)}
-            />
-          )}
           <section className="mb-6 sm:mb-8">
             <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Made For You</h3>
             <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">

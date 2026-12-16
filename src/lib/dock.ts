@@ -78,10 +78,21 @@ export function flipFrom(
   // Clear any ghost from a previous flight before adding a new one.
   parent.querySelectorAll("[data-flip-ghost]").forEach((g) => g.remove());
 
+  // The ghost MUST NOT join the parent's flex/grid row: as a flex item
+  // it stole the pill's width and shrank the whole bar. It lives in
+  // its own absolutely-positioned wrapper instead.
+  const wrap = document.createElement("div");
+  wrap.setAttribute("data-flip-ghost", "");
+  wrap.setAttribute("aria-hidden", "true");
+  Object.assign(wrap.style, {
+    position: "absolute",
+    inset: "0",
+    overflow: "visible",
+    pointerEvents: "none",
+    zIndex: "5",
+  });
   const ghost = el.cloneNode(false) as HTMLElement;
   ghost.removeAttribute("id");
-  ghost.setAttribute("data-flip-ghost", "");
-  ghost.setAttribute("aria-hidden", "true");
   Object.assign(ghost.style, {
     position: "absolute",
     inset: "auto",
@@ -90,11 +101,11 @@ export function flipFrom(
     top: `${u.top - p.top}px`,
     width: `${u.right - u.left}px`,
     height: `${u.bottom - u.top}px`,
-    zIndex: "5",
     pointerEvents: "none",
   });
   if (IS_ANDROID) ghost.classList.add("lg-moving");
-  parent.appendChild(ghost);
+  wrap.appendChild(ghost);
+  parent.appendChild(wrap);
 
   // Hide the stretched real layer behind the ghost for the flight.
   const prevVis = el.style.visibility;
@@ -111,7 +122,7 @@ export function flipFrom(
     if (settled) return;
     settled = true;
     el.style.visibility = prevVis;
-    ghost.remove();
+    wrap.remove();
   };
   anim.onfinish = done;
   anim.oncancel = done;

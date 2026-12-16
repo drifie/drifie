@@ -120,6 +120,86 @@ async function resolveAudioUrl(videoId: string): Promise<{ url: string; expiresA
 // so a persistently failing source does not retry in a tight loop.
 const streamRetryAt = new Map<string, number>();
 
+// ---------------------------------------------------------------------
+// YouTube -> JioSaavn fallback (Render YouTube block workaround).
+// The Render backend resolves YouTube through yt-dlp/InnerTube from a
+// datacenter IP, which YouTube bot-gates ("Sign in to confirm you're
+// not a bot") unless YT_COOKIES_TXT is set — it currently is not, so
+// every YouTube track fails with "Not supported". When a YouTube track
+// is played/queued, look the same song up on JioSaavn (direct CDN
+// stream, no backend needed) and prefer that version. The queue then
+// holds the JioSaavn track with its real streamUrl, so Jam sync and
+// personal playback both work anywhere. Falls back to the original
+// YouTube track unchanged when no confident JioSaavn match exists.
+// ---------------------------------------------------------------------
+function normWords(s: string): string[] {
+  return s
+    .toLowerCase()
+    .replace(/\((?:official|audio|video|lyrics?|hd|4k|full).*?\)/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function jaccard(a: string[], b: string[]): number {
+  if (a.length === 0 || b.length === 0) return 0;
+  const sa = new Set(a);
+  const sb = new Set(b);
+  let inter = 0;
+  for (const w of sa) if (sb.has(w)) inter++;
+  const uni = new Set([...sa, ...sb]).size;
+  return uni === 0 ? 0 : inter / uni;
+}
+
+const saavnMatchCache = new Map<string, Track | null>();
+
+export async function preferSaavnVersion(track: Track): Promise<Track> {
+  if (track.source === "jiosaavn" || track.source === "local" || track.streamUrl) {
+    return track;
+  }
+  const key = `${track.title}|${track.artist}`;
+  if (saavnMatchCache.has(key)) return saavnMatchCache.get(key) ?? track;
+  try {
+    const query = `${track.title} ${track.artist}`.trim();
+    const results = await searchJioSaavn(query, 10);
+    if (results.length === 0) {
+      saavnMatchCache.set(key, null);
+      return track;
+    }
+    const titleWords = normWords(track.title);
+    const artistWords = normWords(track.artist);
+    let best: Track | null = null;
+    let bestScore = 0;
+    for (const cand of results) {
+      if (!cand.streamUrl) continue;
+      const tScore = jaccard(titleWords, normWords(cand.title));
+      const aScore = jaccard(artistWords, normWords(cand.artist));
+      let score = tScore * 0.7 + aScore * 0.3;
+      // Duration sanity: a match whose length is wildly off the
+      // YouTube version is probably a different take/edit.
+      if (track.durationSec > 0 && cand.durationSec > 0) {
+        const diff = Math.abs(cand.durationSec - track.durationSec);
+        if (diff > 25) score -= Math.min(0.35, diff / 300);
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    }
+    // Require a reasonably confident match (Jaccard-weighted >= ~0.45
+    // is roughly "same title, artist broadly matching").
+    if (best && bestScore >= 0.45) {
+      saavnMatchCache.set(key, best);
+      return best;
+    }
+    saavnMatchCache.set(key, null);
+    return track;
+  } catch {
+    return track;
+  }
+}
+
 function loadLiked(): Track[] {
   try {
     const raw = localStorage.getItem("jamify:liked");
@@ -366,6 +446,25 @@ export const useJamStore = create<JamState>((set, get) => {
     // Personal playback
     // ------------------------------------------------------------------
     personalAdd(track, playNow) {
+      // YouTube tracks cannot resolve through the Render backend
+      // (bot-gate) — swap in the matching JioSaavn version when one
+      // exists. Done sync-first with the original track so the tap
+      // still feels instant; the swap lands a moment later and
+      // _syncPersonal picks up the direct CDN URL.
+      if (track.source !== "jiosaavn" && track.source !== "local" && !track.streamUrl) {
+        void preferSaavnVersion(track).then((swapped) => {
+          if (swapped.id === track.id) return;
+          const st = get();
+          const idx = st.personalQueue.findIndex(
+            (t) => t.id === track.id && t.title === track.title,
+          );
+          if (idx === -1) return;
+          const q = [...st.personalQueue];
+          q[idx] = swapped;
+          set({ personalQueue: q });
+          if (st.personalIdx === idx) void get()._syncPersonal();
+        });
+      }
       const q = [...get().personalQueue, track];
       if (playNow || get().personalIdx === -1) {
         const { audioRef } = get();
@@ -782,6 +881,10 @@ export const useJamStore = create<JamState>((set, get) => {
     },
 
     async addToQueue(track) {
+      // YouTube -> JioSaavn swap first (see preferSaavnVersion): the
+      // queued track then carries a direct CDN URL every phone can
+      // play, even while the Render backend cannot resolve YouTube.
+      track = await preferSaavnVersion(track);
       // Resolve the direct stream URL on the host first so every
       // client in the room can start instantly with no per-client
       // resolve delay. JioSaavn tracks already carry their URL.
