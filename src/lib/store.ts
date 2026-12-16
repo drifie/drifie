@@ -11,6 +11,7 @@ import {
   type SaavnPlaylist,
   type SaavnArtist,
 } from "./jiosaavn";
+import { searchFlacProviders, getAudiusTrack } from "./flacProviders";
 
 interface JamState {
   // ---- Identity / room -----------------------------------------------
@@ -865,13 +866,25 @@ export const useJamStore = create<JamState>((set, get) => {
         // personal listening (works with our server off / in the APK
         // on any network). Falls through to the backend YouTube
         // search below when both mirrors are unreachable.
-        const [songs, playlists, artists] = await Promise.all([
+        const [songs, flacTracks, playlists, artists] = await Promise.all([
           searchJioSaavn(q, 25),
+          searchFlacProviders(q, 15),
           searchJioSaavnPlaylists(q, 12),
           searchJioSaavnArtists(q, 12),
         ]);
-        if (songs.length > 0 || playlists.length > 0 || artists.length > 0) {
-          set({ searchResults: songs, searchPlaylists: playlists, searchArtists: artists });
+        if (
+          songs.length > 0 ||
+          flacTracks.length > 0 ||
+          playlists.length > 0 ||
+          artists.length > 0
+        ) {
+          // JioSaavn hits stay on top (mainstream catalog unchanged);
+          // Jamendo (true FLAC stream) / Audius results follow.
+          set({
+            searchResults: [...songs, ...flacTracks],
+            searchPlaylists: playlists,
+            searchArtists: artists,
+          });
           return;
         }
       } catch {
@@ -1012,6 +1025,10 @@ async _syncAudio(room) {
           let freshExpires = Date.now() + 4 * 60 * 60 * 1000;
           if (jamTrack?.source === "jiosaavn") {
             const fresh = await getJioSaavnTrack(wantTrackId);
+            if (fresh?.streamUrl) freshUrl = fresh.streamUrl;
+          }
+          if (jamTrack?.source === "audius") {
+            const fresh = await getAudiusTrack(wantTrackId);
             if (fresh?.streamUrl) freshUrl = fresh.streamUrl;
           }
           if (!freshUrl) {
@@ -1204,6 +1221,18 @@ async _syncAudio(room) {
           let freshExpires = Date.now() + 4 * 60 * 60 * 1000;
           if (track.source === "jiosaavn") {
             const fresh = await getJioSaavnTrack(track.id);
+            if (fresh?.streamUrl) {
+              freshUrl = fresh.streamUrl;
+              const q = get().personalQueue.map((t) =>
+                t.id === track.id
+                  ? { ...t, streamUrl: fresh.streamUrl, streamExpiresAt: freshExpires }
+                  : t,
+              );
+              set({ personalQueue: q });
+            }
+          }
+          if (track.source === "audius") {
+            const fresh = await getAudiusTrack(track.id);
             if (fresh?.streamUrl) {
               freshUrl = fresh.streamUrl;
               const q = get().personalQueue.map((t) =>

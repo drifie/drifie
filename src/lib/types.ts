@@ -8,7 +8,14 @@ export interface Track {
   // player uses it as-is and never calls the backend stream resolver.
   streamUrl?: string;
   streamExpiresAt?: number;
-  source?: "youtube" | "jiosaavn" | "local";
+  // Original-file download URL, only set when the artist allows
+  // downloads (Jamendo audiodownload / Audius downloadable original).
+  // Used by the offline-download feature instead of streamUrl.
+  downloadUrl?: string;
+  // Human-readable audio quality label, e.g. "FLAC" (Jamendo stream),
+  // "FLAC original" / "WAV original" / "MP3 stream" (Audius).
+  quality?: string;
+  source?: "youtube" | "jiosaavn" | "local" | "jamendo" | "audius";
   // Bundled timed lyrics (local tracks only): used directly by the
   // player without any network lookup.
   lyrics?: { timeMs: number; text: string }[];

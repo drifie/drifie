@@ -111,11 +111,13 @@ export function downloadedTrack(meta: DownloadedMeta): Track {
 // right decoder (it goes by extension for local files).
 function extFor(mime: string, url: string): string {
   const m = mime.toLowerCase();
+  if (m.includes("flac")) return "flac";
+  if (m.includes("wav") || m.includes("wave")) return "wav";
   if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) return "m4a";
   if (m.includes("mpeg") || m.includes("mp3")) return "mp3";
   if (m.includes("webm")) return "webm";
   if (m.includes("ogg") || m.includes("opus")) return "ogg";
-  const fromUrl = /\.(m4a|mp4|mp3|aac|webm|ogg|opus)(?:$|[?#])/i.exec(url)?.[1]?.toLowerCase();
+  const fromUrl = /\.(m4a|mp4|mp3|aac|webm|ogg|opus|flac|wav)(?:$|[?#])/i.exec(url)?.[1]?.toLowerCase();
   if (fromUrl === "mp4" || fromUrl === "aac") return "m4a";
   return fromUrl || "m4a";
 }
@@ -132,6 +134,9 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 async function resolveSourceUrl(track: Track): Promise<string> {
+  // Prefer the artist-approved original file (lossless where the
+  // provider offers it) over the transcoded stream.
+  if (track.downloadUrl) return track.downloadUrl;
   if (track.streamUrl) return track.streamUrl;
   if (track.source === "youtube" || !track.streamUrl) {
     const res = await fetch(`${apiOrigin()}/api/stream/${encodeURIComponent(track.id)}`);
@@ -159,6 +164,15 @@ export async function downloadTrack(
       /* missing - download again */
     }
     saveRegistry(loadDownloads().filter((d) => d.id !== existing.id));
+  }
+
+  // Jamendo/Audius: only download when the artist allows it
+  // (downloadUrl is set by the provider mappers only in that case).
+  if (
+    (track.source === "jamendo" || track.source === "audius") &&
+    !track.downloadUrl
+  ) {
+    throw new Error("This artist has not allowed downloads for this song");
   }
 
   const sourceUrl = await resolveSourceUrl(track);
