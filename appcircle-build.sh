@@ -1,7 +1,9 @@
 #!/bin/bash
-# Appcircle "Custom Script" step: builds the same unsigned drifie.ipa as
-# codemagic.yaml and hands it to Appcircle as a downloadable artifact.
-# In Appcircle the step only needs:  bash appcircle-build.sh
+# Builds the same unsigned drifie.ipa as codemagic.yaml on any macOS CI.
+# Appcircle: Custom Script step  -> bash appcircle-build.sh
+# Bitrise:   Script step         -> bash appcircle-build.sh
+# The IPA is copied to the service's artifact folder ($AC_OUTPUT_DIR on
+# Appcircle, $BITRISE_DEPLOY_DIR on Bitrise).
 set -euo pipefail
 
 REPO="${AC_REPOSITORY_DIR:-${AC_REPOSITORY_PATH:-$PWD}}"
@@ -35,6 +37,7 @@ mkdir -p Payload
 cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
 zip -qr drifie.ipa Payload
 
-mkdir -p "${AC_OUTPUT_DIR:-$PWD/out}"
-cp drifie.ipa "${AC_OUTPUT_DIR:-$PWD/out}/"
+OUT="${AC_OUTPUT_DIR:-${BITRISE_DEPLOY_DIR:-$PWD/out}}"
+mkdir -p "$OUT"
+cp drifie.ipa "$OUT/"
 echo "drifie.ipa ready ($(du -h drifie.ipa | cut -f1))"
