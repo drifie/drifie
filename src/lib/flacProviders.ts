@@ -52,10 +52,14 @@ function mapAudius(t: any): Track | null {
   if (!t?.id || !t?.stream?.url) return null;
   const streamUrl = `${AUDIUS_API}/tracks/${encodeURIComponent(String(t.id))}/stream?app_name=drifie`;
   const orig = String(t.orig_filename ?? "").toLowerCase();
+  // Search results never include download.url, so the old check never
+  // matched. Use the official original-file endpoint instead, but only
+  // when the artist allows it for free (download-gated = paid purchase,
+  // which Audius answers with 403). Verified: returns the real WAV/FLAC.
   const downloadable =
     t.is_downloadable === true &&
     t.is_original_available === true &&
-    !!t.download?.url;
+    t.is_download_gated !== true;
   return {
     id: `audius:${String(t.id)}`,
     source: "audius",
@@ -64,7 +68,9 @@ function mapAudius(t: any): Track | null {
     durationSec: Number(t.duration ?? 0) || 0,
     thumbnail: String(t.artwork?.["480x480"] ?? t.artwork?.["150x150"] ?? ""),
     streamUrl,
-    downloadUrl: downloadable ? String(t.download.url) : undefined,
+    downloadUrl: downloadable
+      ? `${AUDIUS_API}/tracks/${encodeURIComponent(String(t.id))}/download?original=true&app_name=drifie`
+      : undefined,
     quality: orig.endsWith(".flac")
       ? "FLAC original"
       : orig.endsWith(".wav")
