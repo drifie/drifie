@@ -104,6 +104,14 @@ export function downloadedTrack(meta: DownloadedMeta): Track {
     streamUrl: Capacitor.isNativePlatform()
       ? Capacitor.convertFileSrc(meta.uri ?? meta.path)
       : meta.uri ?? "",
+    // Real format of the saved file, for the player's quality badge.
+    quality: /\.flac$/i.test(meta.path)
+      ? "flac file"
+      : /\.wav$/i.test(meta.path)
+        ? "wav file"
+        : /\.(m4a|mp4|aac)$/i.test(meta.path)
+          ? "aac file"
+          : "mp3 file",
   };
 }
 

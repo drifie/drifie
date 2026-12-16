@@ -6,6 +6,7 @@ import { apiOrigin } from "../lib/config";
 import { getJioSaavnArtist, searchJioSaavnArtists } from "../lib/jiosaavn";
 import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
 import { useDock, flipFrom, slideFrom } from "../lib/dock";
+import { qualityOf } from "../lib/quality";
 import { downloadTrack, getDownload } from "../lib/downloads";
 import { Share } from "@capacitor/share";
 import {
@@ -1917,6 +1918,28 @@ export default function NowPlayingBar() {
                   >
                     {track.artist}
                   </div>
+                  {(() => {
+                    // Apple Music-style badge: what is actually playing.
+                    const qi = qualityOf(track);
+                    if (!qi) return null;
+                    return (
+                      <span
+                        className={`inline-flex items-center gap-1 mt-1.5 h-5 px-2 rounded-[5px] text-[11px] font-semibold tracking-[0.01em] ${
+                          qi.lossless
+                            ? "bg-brand/15 text-brand"
+                            : "bg-black/[0.06] dark:bg-white/10 text-ink-secondary"
+                        }`}
+                        title={qi.lossless ? "Lossless audio - bit-perfect, no compression loss" : "Compressed (lossy) audio"}
+                      >
+                        {qi.lossless && (
+                          <svg viewBox="0 0 16 10" className="w-3.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                            <path d="M1 5h2M4 2v6M7 1v8M10 3v4M13 2v6M15 5h0" />
+                          </svg>
+                        )}
+                        {qi.label}
+                      </span>
+                    );
+                  })()}
                 </div>
                 <button
                   className={`btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
