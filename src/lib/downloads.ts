@@ -5,8 +5,16 @@ import type { Track } from "./types";
 
 // Offline downloads: songs fetched once and stored in app storage
 // (Capacitor Filesystem, Directory.Data). Registry lives in
-// localStorage; playback uses convertFileSrc() URLs so downloaded
-// tracks play with no network at all.
+// localStorage; playback uses convertFileSrc(<absolute file URI>) so
+// downloaded tracks play with no network at all.
+//
+// Fixed 2026-12-16 ("downloads instantly, offline says Not supported"):
+// - playback was given convertFileSrc("downloads/x.mp3") - a RELATIVE
+//   path, which is not a file URL, so nothing could load;
+// - every file was named .mp3 even though JioSaavn serves AAC in MP4
+//   (audio/mp4); iOS picks the decoder from the extension and refuses;
+// - nothing checked the body was really audio, and an entry already in
+//   the registry was reported done instantly even if its file was bad.
 
 export interface DownloadedMeta {
   id: string;
@@ -15,6 +23,9 @@ export interface DownloadedMeta {
   thumbnail: string;
   durationSec: number;
   path: string;
+  /** Absolute file URI from Filesystem.getUri (native). */
+  uri?: string;
+  mime?: string;
   size: number;
   downloadedAt: number;
 }
@@ -22,7 +33,11 @@ export interface DownloadedMeta {
 const KEY = "drifie:downloads";
 const DIR = "downloads";
 
-export function loadDownloads(): DownloadedMeta[] {
+// Web builds cannot keep files across reloads; their downloads live in
+// memory for the session (object URLs) next to the browser file save.
+const webSession = new Map<string, DownloadedMeta>();
+
+function readRegistry(): DownloadedMeta[] {
   try {
     const raw = localStorage.getItem(KEY);
     const arr = raw ? (JSON.parse(raw) as DownloadedMeta[]) : [];
@@ -32,11 +47,42 @@ export function loadDownloads(): DownloadedMeta[] {
   }
 }
 
+let pruned = false;
+export function loadDownloads(): DownloadedMeta[] {
+  if (!Capacitor.isNativePlatform()) return [...webSession.values()];
+  const list = readRegistry();
+  // One-time cleanup of entries saved by the old (broken) code: no
+  // absolute URI = never playable. Drop them and delete their files so
+  // the song can simply be downloaded again.
+  if (!pruned) {
+    pruned = true;
+    const bad = list.filter((d) => !d.uri);
+    if (bad.length) {
+      for (const d of bad) {
+        void Filesystem.deleteFile({ path: d.path, directory: Directory.Data }).catch(() => {});
+      }
+      const good = list.filter((d) => !!d.uri);
+      try {
+        localStorage.setItem(KEY, JSON.stringify(good));
+      } catch {
+        /* ignore */
+      }
+      return good;
+    }
+  }
+  return list;
+}
+
 function saveRegistry(list: DownloadedMeta[]): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(list));
-  } catch {
-    /* ignore */
+  if (Capacitor.isNativePlatform()) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(list));
+    } catch {
+      /* ignore */
+    }
+  } else {
+    webSession.clear();
+    for (const d of list) webSession.set(d.id, d);
   }
   window.dispatchEvent(new CustomEvent("drifie:downloads"));
 }
@@ -53,8 +99,25 @@ export function downloadedTrack(meta: DownloadedMeta): Track {
     artist: meta.artist,
     durationSec: meta.durationSec,
     thumbnail: meta.thumbnail,
-    streamUrl: Capacitor.convertFileSrc(meta.path),
+    // Native: absolute file URI -> WebView-loadable URL. Web: the
+    // session object URL is stored in `uri` directly.
+    streamUrl: Capacitor.isNativePlatform()
+      ? Capacitor.convertFileSrc(meta.uri ?? meta.path)
+      : meta.uri ?? "",
   };
+}
+
+// File extension that matches the real container, so iOS picks the
+// right decoder (it goes by extension for local files).
+function extFor(mime: string, url: string): string {
+  const m = mime.toLowerCase();
+  if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) return "m4a";
+  if (m.includes("mpeg") || m.includes("mp3")) return "mp3";
+  if (m.includes("webm")) return "webm";
+  if (m.includes("ogg") || m.includes("opus")) return "ogg";
+  const fromUrl = /\.(m4a|mp4|mp3|aac|webm|ogg|opus)(?:$|[?#])/i.exec(url)?.[1]?.toLowerCase();
+  if (fromUrl === "mp4" || fromUrl === "aac") return "m4a";
+  return fromUrl || "m4a";
 }
 
 async function blobToBase64(blob: Blob): Promise<string> {
@@ -86,11 +149,25 @@ export async function downloadTrack(
   onProgress?: (pct: number | null) => void,
 ): Promise<DownloadedMeta> {
   const existing = getDownload(track.id);
-  if (existing) return existing;
+  if (existing) {
+    // Only trust the registry if the file is really there.
+    if (!Capacitor.isNativePlatform()) return existing;
+    try {
+      const st = await Filesystem.stat({ path: existing.path, directory: Directory.Data });
+      if (st.size > 64 * 1024) return existing;
+    } catch {
+      /* missing - download again */
+    }
+    saveRegistry(loadDownloads().filter((d) => d.id !== existing.id));
+  }
 
   const sourceUrl = await resolveSourceUrl(track);
   const res = await fetch(sourceUrl);
-  if (!res.ok && res.status !== 206) throw new Error(`Download failed (${res.status})`);
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
+  const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+  if (mime && !/^(audio|video)\/|octet-stream/i.test(mime)) {
+    throw new Error("Download failed: the server did not send audio");
+  }
 
   // Stream the body with progress when content-length is known.
   let blob: Blob;
@@ -108,32 +185,37 @@ export async function downloadTrack(
         onProgress?.(Math.min(99, Math.round((received / total) * 100)));
       }
     }
-    blob = new Blob(chunks as BlobPart[], { type: "audio/mp4" });
+    blob = new Blob(chunks as BlobPart[], { type: mime || "audio/mp4" });
   } else {
     blob = await res.blob();
   }
+  // A real song is hundreds of KB at least; anything tiny is an error
+  // page or a cut-off response, not something to save as a "song".
+  if (blob.size < 64 * 1024) throw new Error("Download failed: incomplete file");
   onProgress?.(99);
 
+  const ext = extFor(mime || blob.type, sourceUrl);
   const safeId = track.id.replace(/[^A-Za-z0-9_-]/g, "_") || "track";
-  const path = `${DIR}/${safeId}.mp3`;
-  const base64 = await blobToBase64(blob);
+  const path = `${DIR}/${safeId}.${ext}`;
+  let uri: string;
 
   if (Capacitor.isNativePlatform()) {
+    const base64 = await blobToBase64(blob);
     await Filesystem.writeFile({
       path,
       data: base64,
       directory: Directory.Data,
       recursive: true,
     });
+    uri = (await Filesystem.getUri({ path, directory: Directory.Data })).uri;
   } else {
-    // Web fallback: trigger a real browser download as well as
-    // keeping registry entry pointing at the blob (session only).
-    const url = URL.createObjectURL(blob);
+    // Web: save a real file for the user and keep a session object URL
+    // so it also plays offline until the page is reloaded.
+    uri = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
-    a.download = `${track.title} - ${track.artist}.mp3`;
+    a.href = uri;
+    a.download = `${track.title} - ${track.artist}.${ext}`;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
   const meta: DownloadedMeta = {
@@ -143,6 +225,8 @@ export async function downloadTrack(
     thumbnail: track.thumbnail,
     durationSec: track.durationSec || 0,
     path,
+    uri,
+    mime: mime || blob.type,
     size: blob.size,
     downloadedAt: Date.now(),
   };

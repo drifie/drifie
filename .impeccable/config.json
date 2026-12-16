@@ -38,6 +38,15 @@
         ],
         "createdAt": "2026-12-16T08:51:50.330Z",
         "reason": "Claude triage: build copy of src/index.css; the only gradient text is the .lyric-fill karaoke word-progress fill, a functional animation that predates this session"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "android/app/src/main/assets/public/assets/index-Ds8OAUch.css"
+        ],
+        "createdAt": "2026-12-16T10:24:22.272Z",
+        "reason": "Claude triage: APK build copy of src/index.css; only gradient text is the .lyric-fill karaoke word-progress fill (functional, predates this session)"
       }
     ]
   }

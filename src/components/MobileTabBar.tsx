@@ -39,37 +39,74 @@ export default function MobileTabBar() {
           : pathname.startsWith("/liked")
             ? 3
             : -1;
-  const [lifted, setLifted] = React.useState(false);
-  const prevIdxRef = React.useRef(activeIdx);
+  // Tab switches are optimistic: the pill/lens moves to the tapped tab
+  // immediately and the new page renders two frames later inside a
+  // transition, so the heavy page render cannot freeze the animation
+  // (that was the "laggy pill switch" on Android).
+  const [pendingIdx, setPendingIdx] = React.useState<number | null>(null);
   React.useEffect(() => {
-    if (prevIdxRef.current === activeIdx) return;
-    const moved = prevIdxRef.current >= 0 && activeIdx >= 0;
-    prevIdxRef.current = activeIdx;
+    if (pendingIdx !== null && pendingIdx === activeIdx) setPendingIdx(null);
+  }, [activeIdx, pendingIdx]);
+  const shownActive = pendingIdx ?? activeIdx;
+  const [lifted, setLifted] = React.useState(false);
+  const prevIdxRef = React.useRef(shownActive);
+  React.useEffect(() => {
+    if (prevIdxRef.current === shownActive) return;
+    const moved = prevIdxRef.current >= 0 && shownActive >= 0;
+    prevIdxRef.current = shownActive;
     if (!moved) return;
     setLifted(true);
     const t = window.setTimeout(() => setLifted(false), 360);
     return () => window.clearTimeout(t);
-  }, [activeIdx]);
+  }, [shownActive]);
 
   // Hold-and-drag the lens across the tabs (Apple Music): past an 8 px
   // threshold the lens lifts and follows the finger; the tab under it
   // lights up; releasing switches to that tab. Shorter touches stay
   // normal taps on the NavLinks.
   const tabRoutes = ["/", "/search", jamTarget, "/liked"];
-  const [drag, setDrag] = React.useState<{ x: number; itemW: number } | null>(null);
-  const dragRef = React.useRef<{ startX: number; active: boolean; pointerId: number } | null>(null);
+  const goTab = (idx: number) => {
+    if (idx === activeIdx) {
+      setPendingIdx(null);
+      return;
+    }
+    setPendingIdx(idx);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => React.startTransition(() => nav(tabRoutes[idx]))),
+    );
+  };
+  const onTabClick = (idx: number) => (e: React.MouseEvent) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+    e.preventDefault();
+    goTab(idx);
+  };
+  // iPhone-smooth drag: the lens is moved straight on the DOM once per
+  // animation frame with NO CSS transition, and React only re-renders
+  // when the highlighted tab changes. (Per-move setState + a restarted
+  // 60 ms transition made WebKit step and jitter; Android hid it.)
+  const lensRef = React.useRef<HTMLSpanElement | null>(null);
+  const dragXRef = React.useRef(0);
+  const rafRef = React.useRef(0);
+  const [dragging, setDragging] = React.useState(false);
+  const [dragIdx, setDragIdx] = React.useState(-1);
+  const dragRef = React.useRef<{
+    startX: number;
+    active: boolean;
+    left: number;
+    itemW: number;
+  } | null>(null);
   const suppressClickRef = React.useRef(false);
-  const lensX = (clientX: number) => {
-    const cap = capRef.current;
-    if (!cap) return null;
-    const r = cap.getBoundingClientRect();
-    const itemW = (r.width - 8) / 4;
-    const x = Math.max(0, Math.min(3 * itemW, clientX - r.left - 4 - itemW / 2));
-    return { x, itemW };
+  const LIFT = "scale(1.16, 1.22)";
+  const applyLens = () => {
+    rafRef.current = 0;
+    const el = lensRef.current;
+    if (el) el.style.transform = `translate3d(${dragXRef.current}px, 0, 0) ${LIFT}`;
   };
   const onCapDown = (e: React.PointerEvent) => {
     if (min || e.button > 0) return;
-    dragRef.current = { startX: e.clientX, active: false, pointerId: e.pointerId };
+    const r = capRef.current?.getBoundingClientRect();
+    if (!r) return;
+    dragRef.current = { startX: e.clientX, active: false, left: r.left, itemW: (r.width - 8) / 4 };
   };
   const onCapMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
@@ -82,23 +119,31 @@ export default function MobileTabBar() {
       } catch {
         /* ignore */
       }
+      setDragging(true);
     }
-    const pos = lensX(e.clientX);
-    if (pos) setDrag(pos);
+    const x = Math.max(0, Math.min(3 * d.itemW, e.clientX - d.left - 4 - d.itemW / 2));
+    dragXRef.current = x;
+    if (!rafRef.current) rafRef.current = requestAnimationFrame(applyLens);
+    const idx = Math.round(x / d.itemW);
+    if (idx !== dragIdx) setDragIdx(idx);
+  };
+  const endDrag = () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    setDragging(false);
+    setDragIdx(-1);
   };
   const onCapUp = (e: React.PointerEvent) => {
     const d = dragRef.current;
     dragRef.current = null;
     if (!d?.active) return;
-    const pos = lensX(e.clientX);
-    setDrag(null);
-    if (!pos) return;
+    const x = Math.max(0, Math.min(3 * d.itemW, e.clientX - d.left - 4 - d.itemW / 2));
+    endDrag();
     suppressClickRef.current = true;
     window.setTimeout(() => (suppressClickRef.current = false), 80);
-    const idx = Math.round(pos.x / pos.itemW);
-    if (idx !== activeIdx) nav(tabRoutes[idx]);
+    goTab(Math.round(x / d.itemW));
   };
-  const dragIdx = drag ? Math.round(drag.x / drag.itemW) : -1;
+  const drag = dragging;
 
   // 60fps collapse/expand: the capsule's layout snaps instantly, its
   // glass layer FLIPs from the old shape (transform only) and the
@@ -133,9 +178,9 @@ export default function MobileTabBar() {
   if (activeIdx >= 0) lastTabRef.current = activeIdx;
   const shownIdx = activeIdx >= 0 ? activeIdx : lastTabRef.current;
   const item = (idx: number, active: boolean) =>
-    `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-[color,transform] duration-200 ${
-      (drag ? idx === dragIdx : active) ? "text-brand" : "text-ink-primary/80"
-    } ${drag && idx === dragIdx ? "scale-[1.08]" : ""} ${
+    `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-colors duration-150 ${
+      (drag ? idx === dragIdx : pendingIdx !== null ? idx === pendingIdx : active) ? "text-brand" : "text-ink-primary/80"
+    } ${
       min
         ? idx === shownIdx
           ? "flex-none w-[54px]"
@@ -160,7 +205,7 @@ export default function MobileTabBar() {
           onPointerUp={onCapUp}
           onPointerCancel={() => {
             dragRef.current = null;
-            setDrag(null);
+            endDrag();
           }}
           onClickCapture={(e) => {
             if (suppressClickRef.current) {
@@ -172,28 +217,29 @@ export default function MobileTabBar() {
           <span ref={capBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-full pointer-events-none" />
           {/* selection pill / travelling lens */}
           <span
+            ref={lensRef}
             aria-hidden="true"
-            className={`absolute top-1 bottom-1 left-1 rounded-full pointer-events-none ${lifted || drag ? "lg-lens" : "lg-pill"}`}
+            className={`absolute top-1 bottom-1 left-1 rounded-full pointer-events-none will-change-transform ${lifted || drag ? "lg-lens" : "lg-pill"}`}
             style={{
               width: "calc((100% - 8px) / 4)",
-              opacity: min || (activeIdx < 0 && !drag) ? 0 : 1,
+              opacity: min || (shownActive < 0 && !drag) ? 0 : 1,
               transform: drag
-                ? `translateX(${drag.x}px) scale(1.16, 1.22)`
-                : `translateX(${Math.max(0, activeIdx) * 100}%) scale(${lifted ? "1.16, 1.22" : "1, 1"})`,
+                ? `translate3d(${dragXRef.current}px, 0, 0) ${LIFT}`
+                : `translate3d(${Math.max(0, shownActive) * 100}%, 0, 0) scale(${lifted ? "1.16, 1.22" : "1, 1"})`,
               transition: drag
-                ? "transform 0.06s linear, background-color 0.2s ease, box-shadow 0.2s ease"
+                ? "background-color 0.2s ease, box-shadow 0.2s ease"
                 : `transform 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.25s ease, background-color 0.3s ease, box-shadow 0.3s ease`,
             }}
           />
-          <NavLink to="/" end className={({ isActive }) => item(0, isActive)}>
+          <NavLink to="/" end onClick={onTabClick(0)} className={({ isActive }) => item(0, isActive)}>
             <HomeIcon className="text-[22px] shrink-0" />
             <span className={label}>Home</span>
           </NavLink>
-          <NavLink to="/search" className={({ isActive }) => item(1, isActive)}>
+          <NavLink to="/search" onClick={onTabClick(1)} className={({ isActive }) => item(1, isActive)}>
             <SearchIcon className="text-[22px] shrink-0" />
             <span className={label}>Search</span>
           </NavLink>
-          <NavLink to={jamTarget} className={({ isActive }) => item(2, isActive)}>
+          <NavLink to={jamTarget} onClick={onTabClick(2)} className={({ isActive }) => item(2, isActive)}>
             <span className="relative shrink-0">
               <GroupIcon className="text-[22px]" />
               {room && isPlaying && (
@@ -202,7 +248,7 @@ export default function MobileTabBar() {
             </span>
             <span className={`${label} max-w-[64px] truncate`}>{room ? room.id : "Jam"}</span>
           </NavLink>
-          <NavLink to="/liked" className={({ isActive }) => item(3, isActive)}>
+          <NavLink to="/liked" onClick={onTabClick(3)} className={({ isActive }) => item(3, isActive)}>
             <LibraryIcon className="text-[22px] shrink-0" />
             <span className={label}>Library</span>
           </NavLink>

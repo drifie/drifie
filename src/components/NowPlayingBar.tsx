@@ -395,7 +395,7 @@ function flyArtwork(
   src: string,
   from: DOMRect,
   to: DOMRect,
-  fromRadius: number,
+  _fromRadius: number,
   toRadius: number,
   duration: number,
   onDone: () => void,
@@ -417,7 +417,8 @@ function flyArtwork(
     zIndex: "80",
     pointerEvents: "none",
     transformOrigin: "0 0",
-    willChange: "transform, border-radius",
+    willChange: "transform",
+    borderRadius: `${toRadius}px`,
     boxShadow: "0 14px 36px rgba(0,0,0,0.22)",
   } as Partial<CSSStyleDeclaration>);
   document.body.appendChild(img);
@@ -425,11 +426,10 @@ function flyArtwork(
   const sy = from.height / to.height;
   const anim = img.animate(
     [
-      {
-        transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})`,
-        borderRadius: `${fromRadius / sx}px`,
-      },
-      { transform: "none", borderRadius: `${toRadius}px` },
+      // transform only: animating border-radius forces a main-thread
+      // repaint every frame on Android (the "laggy open" there).
+      { transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${sx}, ${sy})` },
+      { transform: "none" },
     ],
     { duration, easing: ART_EASE, fill: "both" },
   );
@@ -607,6 +607,7 @@ export default function NowPlayingBar() {
     } else {
       flyFromRef.current = null;
     }
+    sheetOpenRef.current = true;
     setSheetOpen(true);
     try {
       // A history entry so the system/browser back button lands here
@@ -616,8 +617,13 @@ export default function NowPlayingBar() {
       /* ignore */
     }
   };
+  // Set synchronously (state lags a render): guards against a second
+  // close from the popstate that our own history.back() triggers - on
+  // iOS it can arrive before React re-renders, which replayed the whole
+  // close and flew the cover down a second time.
+  const selfPopRef = React.useRef(false);
   const closeSheet = (popHistory = true) => {
-    if (!sheetOpen || sheetClosingRef.current) return;
+    if (!sheetOpenRef.current || sheetClosingRef.current) return;
     sheetClosingRef.current = true;
     setSheetClosing(true);
     // Cover flies back into the mini-bar thumbnail (cover view only,
@@ -635,12 +641,14 @@ export default function NowPlayingBar() {
       }
     }
     window.setTimeout(() => {
+      sheetOpenRef.current = false;
       setArtFlying(false);
       setSheetOpen(false);
       setSheetClosing(false);
       sheetClosingRef.current = false;
       if (popHistory) {
         try {
+          selfPopRef.current = true;
           window.history.back();
         } catch {
           /* ignore */
@@ -907,11 +915,25 @@ export default function NowPlayingBar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [sheetOpen]);
 
+  React.useEffect(() => {
+    const clear = () => {
+      if (selfPopRef.current && !sheetOpenRef.current) selfPopRef.current = false;
+    };
+    window.addEventListener("popstate", clear);
+    return () => window.removeEventListener("popstate", clear);
+  }, []);
+
   // Browser/Android back while the sheet is open: the pushed history
   // entry already popped, so close without popping again.
   React.useEffect(() => {
     if (!sheetOpen) return;
-    const onPop = () => closeSheet(false);
+    const onPop = () => {
+      if (selfPopRef.current) {
+        selfPopRef.current = false;
+        return;
+      }
+      closeSheet(false);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, [sheetOpen]);
@@ -1674,7 +1696,7 @@ export default function NowPlayingBar() {
           }}
         >
           <div
-            className={`absolute inset-0 bg-black/50 backdrop-blur-sm ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
+            className={`absolute inset-0 bg-black/50 backdrop-blur-sm sheet-backdrop ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
             onClick={() => closeSheet()}
           />
           <div className="relative min-h-full flex justify-center px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)] sm:pt-[calc(env(safe-area-inset-top)+24px)] sm:pb-[calc(env(safe-area-inset-bottom)+24px)]">

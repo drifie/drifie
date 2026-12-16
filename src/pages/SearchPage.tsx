@@ -247,7 +247,7 @@ export function SongRow({
 }
 
 export default function SearchPage() {
-  const { search, searchResults, searchPlaylists, searchArtists, personalAdd, personalPlayList, history, searchedTerms, liked, personalQueue } =
+  const { search, searchResults, searchPlaylists, searchArtists, personalAdd, personalPlayList, history, searchedTerms, liked, personalQueue, removeSearchedTerm } =
     useJamStore();
   const nav = useNavigate();
   const [q, setQ] = useState("");
@@ -506,6 +506,7 @@ export default function SearchPage() {
           libraryMatches={libraryMatches}
           onPlay={(t) => personalAdd(t, true)}
           onAdd={(t) => personalAdd(t, false)}
+          onRemove={removeSearchedTerm}
           results={resultsSection}
         />
       )}
@@ -589,6 +590,7 @@ function SearchOverlay({
   libraryMatches,
   onPlay,
   onAdd,
+  onRemove,
   results,
 }: {
   q: string;
@@ -600,6 +602,7 @@ function SearchOverlay({
   libraryMatches: Track[];
   onPlay: (t: Track) => void;
   onAdd: (t: Track) => void;
+  onRemove: (query: string) => void;
   results: React.ReactNode;
 }) {
   const recent = [...searchedTerms].sort((a, b) => b.lastAt - a.lastAt).slice(0, 12);
@@ -649,15 +652,27 @@ function SearchOverlay({
               <>
                 <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-1">Recently Searched</h3>
                 {recent.map((r) => (
-                  <button
+                  <div
                     key={r.query}
-                    type="button"
-                    onClick={() => setQ(r.query)}
-                    className="w-full flex items-center gap-3 py-3 border-b border-black/[0.08] dark:border-white/10 text-left active:opacity-60 transition"
+                    className="flex items-center border-b border-black/[0.08] dark:border-white/10 anim-fade-in"
                   >
-                    <SearchIcon className="text-ink-secondary text-base shrink-0" />
-                    <span className="text-[17px] text-ink-primary truncate">{r.query}</span>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setQ(r.query)}
+                      className="flex-1 min-w-0 flex items-center gap-3 py-3 text-left active:opacity-60 transition"
+                    >
+                      <SearchIcon className="text-ink-secondary text-base shrink-0" />
+                      <span className="text-[17px] text-ink-primary truncate">{r.query}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Remove "${r.query}" from recent searches`}
+                      onClick={() => onRemove(r.query)}
+                      className="w-10 h-10 -mr-2 shrink-0 rounded-full flex items-center justify-center text-ink-tertiary active:opacity-60 transition"
+                    >
+                      <XIcon className="text-[15px]" />
+                    </button>
+                  </div>
                 ))}
               </>
             )

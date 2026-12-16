@@ -147,7 +147,10 @@ export default function AppShell() {
   // (html.platform-ios in index.css); Android/web stay as-is.
   React.useEffect(() => {
     const platform = Capacitor.getPlatform();
-    if (platform === "ios") document.documentElement.classList.add("platform-ios");
+    const iosWeb =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (platform === "ios" || iosWeb) document.documentElement.classList.add("platform-ios");
     if (platform === "android" || /Android/i.test(navigator.userAgent)) {
       document.documentElement.classList.add("platform-android");
     }

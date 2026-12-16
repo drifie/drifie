@@ -79,6 +79,8 @@ interface JamState {
   searchArtists: SaavnArtist[];
   setSearchResults: (tracks: Track[]) => void;
   search: (q: string, opts?: { record?: boolean }) => Promise<void>;
+  /** Remove one term from Recently Searched (persisted). */
+  removeSearchedTerm: (query: string) => void;
   searchedTerms: { query: string; count: number; lastAt: number }[];
 
   // ---- Jam lifecycle -------------------------------------------------
@@ -712,6 +714,16 @@ export const useJamStore = create<JamState>((set, get) => {
     // Search + jam queue + host controls
     // ------------------------------------------------------------------
     setSearchResults: (tracks) => set({ searchResults: tracks }),
+    removeSearchedTerm(query) {
+      const key = query.trim().toLowerCase();
+      const next = get().searchedTerms.filter((s) => s.query.trim().toLowerCase() !== key);
+      try {
+        localStorage.setItem("jamify:searches", JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      set({ searchedTerms: next });
+    },
     async search(q, opts) {
       const term = String(q ?? "").trim();
       if (term && opts?.record !== false && term.toLowerCase() !== "pink floyd greatest hits") {
