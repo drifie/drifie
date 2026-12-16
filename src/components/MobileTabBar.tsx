@@ -18,6 +18,7 @@ const SPRING = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 export default function MobileTabBar() {
   const min = useDock((s) => s.min);
+  const searchOpen = useDock((s) => s.hidden);
   const room = useJamStore((s) => s.room);
   const isPlaying = useJamStore((s) =>
     s.room ? s.room.isPlaying : s.personalPlaying,
@@ -123,7 +124,10 @@ export default function MobileTabBar() {
     }
     const x = Math.max(0, Math.min(3 * d.itemW, e.clientX - d.left - 4 - d.itemW / 2));
     dragXRef.current = x;
-    if (!rafRef.current) rafRef.current = requestAnimationFrame(applyLens);
+    // Apply in the move handler itself: waiting for the next rAF put the
+    // update one frame late and could land on alternate frames (felt
+    // like 30 fps). WebKit still coalesces to one style flush per frame.
+    applyLens();
     const idx = Math.round(x / d.itemW);
     if (idx !== dragIdx) setDragIdx(idx);
   };
@@ -191,7 +195,7 @@ export default function MobileTabBar() {
 
   return (
     <nav
-      className="md:hidden shrink-0 relative z-20 px-4 pointer-events-none"
+      className={`md:hidden shrink-0 relative z-20 px-4 pointer-events-none ${searchOpen ? "!hidden" : ""}`}
       style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
       aria-label="Primary"
     >

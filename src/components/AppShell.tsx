@@ -59,19 +59,16 @@ function BrandDisc({ size, spinning = true }: { size: number; spinning?: boolean
   );
 }
 
-// Bottom dock container. Subscribes to the dock store itself so hiding
-// it (full-screen search) does not re-render AppShell and the page.
+// Bottom dock container. Subscribes to the dock store itself so the
+// full-screen search does not re-render AppShell and the page. While
+// search is open only the tab bar hides (MobileTabBar); the now-playing
+// pill stays and the dock lifts above the search layer (z 45 > 40).
 function DockWrap({ children }: { children: React.ReactNode }) {
-  const hidden = useDock((s) => s.hidden);
+  const searchOpen = useDock((s) => s.hidden);
   return (
     <div
-      className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none"
-      style={{
-        transform: hidden ? "translateY(130%)" : "none",
-        opacity: hidden ? 0 : 1,
-        transition: "transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.25s ease",
-      }}
-      aria-hidden={hidden || undefined}
+      className="absolute bottom-0 inset-x-0 md:left-[240px] flex flex-col pointer-events-none"
+      style={{ zIndex: searchOpen ? 45 : 20 }}
     >
       {children}
     </div>

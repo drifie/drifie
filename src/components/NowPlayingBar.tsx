@@ -1333,7 +1333,7 @@ export default function NowPlayingBar() {
       footer.dataset.dockMin = st.min ? "1" : "0";
       // Only animate when the player actually moved (phones). On desktop
       // the layout does not change, and fading here made it blink.
-      if (flipFrom(bg, from, 460)) {
+      if (flipFrom(bg, from, 460, window.innerWidth < 640 ? 30 : 20)) {
         fadeIn(Array.from(footer.children).filter((c) => c !== bg), 80, 260);
       }
     });

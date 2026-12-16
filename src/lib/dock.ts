@@ -36,30 +36,58 @@ function reducedMotion(): boolean {
 }
 
 /**
- * FLIP a glass background layer: the layout has already snapped to its
- * new size/position; animate the layer from its old rect to the new one
- * with transform only (compositor, 60fps). On Android the backdrop blur
- * is switched off while moving (re-blurring a moving layer every frame
- * is what drops frames there) and restored when it lands.
+ * Animate a glass background layer from its old rect to its new one
+ * WITHOUT scaling it. (A non-uniform scale bent the rounded ends into an
+ * oval mid-animation - the "weird oval" on Android.) The layer is
+ * temporarily stretched over the union of both rects and its visible
+ * window is animated with clip-path inset(... round r), so every frame
+ * is a true capsule. On Android the backdrop blur is off while moving.
  */
-export function flipFrom(el: HTMLElement | null, from: DOMRect | null, duration = 440): boolean {
+export function flipFrom(
+  el: HTMLElement | null,
+  from: DOMRect | null,
+  duration = 440,
+  radius = 9999,
+): boolean {
   if (!el || !from || reducedMotion()) return false;
   const to = el.getBoundingClientRect();
-  if (to.width < 1 || to.height < 1) return false;
-  const dx = from.left - to.left;
-  const dy = from.top - to.top;
-  const sx = from.width / to.width;
-  const sy = from.height / to.height;
-  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) return false;
+  const parent = el.parentElement;
+  if (!parent || to.width < 1 || to.height < 1) return false;
+  if (
+    Math.abs(from.left - to.left) < 0.5 &&
+    Math.abs(from.top - to.top) < 0.5 &&
+    Math.abs(from.width - to.width) < 0.5 &&
+    Math.abs(from.height - to.height) < 0.5
+  ) {
+    return false;
+  }
+  const p = parent.getBoundingClientRect();
+  const u = {
+    left: Math.min(from.left, to.left),
+    top: Math.min(from.top, to.top),
+    right: Math.max(from.right, to.right),
+    bottom: Math.max(from.bottom, to.bottom),
+  };
+  const prev = el.getAttribute("style");
+  Object.assign(el.style, {
+    inset: "auto",
+    left: `${u.left - p.left}px`,
+    top: `${u.top - p.top}px`,
+    width: `${u.right - u.left}px`,
+    height: `${u.bottom - u.top}px`,
+  });
+  const box = (r: DOMRect) =>
+    `inset(${r.top - u.top}px ${u.right - r.right}px ${u.bottom - r.bottom}px ${r.left - u.left}px round ${radius}px)`;
   if (IS_ANDROID) el.classList.add("lg-moving");
-  const anim = el.animate(
-    [
-      { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-      { transformOrigin: "0 0", transform: "none" },
-    ],
-    { duration, easing: EASE },
-  );
-  const done = () => el.classList.remove("lg-moving");
+  const anim = el.animate([{ clipPath: box(from) }, { clipPath: box(to) }], {
+    duration,
+    easing: EASE,
+  });
+  const done = () => {
+    el.classList.remove("lg-moving");
+    if (prev === null) el.removeAttribute("style");
+    else el.setAttribute("style", prev);
+  };
   anim.onfinish = done;
   anim.oncancel = done;
   return true;

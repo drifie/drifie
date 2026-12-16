@@ -296,6 +296,7 @@ export default function SearchPage() {
   }, [focused]);
   React.useEffect(() => {
     useDock.getState().setHidden(focused);
+    if (focused) useDock.getState().setMin(false);
     return () => useDock.getState().setHidden(false);
   }, [focused]);
   // Android back button closes the focused search first.
@@ -611,7 +612,7 @@ function SearchOverlay({
     <>
       <div
         className="md:hidden fixed inset-0 z-40 bg-[#f2f2f7] dark:bg-black overflow-y-auto no-scrollbar anim-fade-in"
-        style={{ paddingTop: "calc(env(safe-area-inset-top) + 64px)", paddingBottom: "calc(env(safe-area-inset-bottom) + 24px)" }}
+        style={{ paddingTop: "calc(env(safe-area-inset-top) + 64px)", paddingBottom: "calc(env(safe-area-inset-bottom) + 110px)" }}
       >
         {/* drifie | Library switch with a sliding glass pill */}
         <div className="px-4 anim-search-in">
