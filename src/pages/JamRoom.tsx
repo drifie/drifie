@@ -131,6 +131,7 @@ export default function JamRoom() {
   // Auto-join: if the user opens /jam/:roomId directly and isn't in that
   // room yet, join using whatever name we have stored.
   const [joinError, setJoinError] = React.useState<string | null>(null);
+  const [starting, setStarting] = React.useState(false);
   React.useEffect(() => {
     const id = params.roomId?.toUpperCase();
     if (!id) return;
@@ -303,15 +304,16 @@ export default function JamRoom() {
   };
 
   return (
-    <div className="pt-2">
+    <div className="pt-2 w-full max-w-full overflow-x-hidden">
       {/* Big mobile-friendly audio gate. Mobile browsers block
           autoplay after the original click-handler window expires (~1s);
           after a page refresh or re-join the audio element is paused and
           no longer has the gesture. Show a prominent CTA so the user can
           start playback with a single tap. */}
-      {room.isPlaying && (
+      {room.isPlaying && audioRef?.paused && (
         <button
           onClick={() => {
+            setStarting(true);
             const a: any = audioRef;
             if (!a) return;
             a.muted = false;
@@ -329,7 +331,9 @@ export default function JamRoom() {
           className="md:hidden mb-4 w-full bg-brand text-white rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:scale-95 transition shadow-lg"
         >
           <PlayIcon className="text-xl shrink-0" />
-          <span className="flex-1 text-left">Tap to hear the music</span>
+          <span className="flex-1 text-left">
+            {starting ? "Starting… kuch seconds me awaz ayegi" : "Tap to hear the music"}
+          </span>
         </button>
       )}
 
@@ -375,10 +379,10 @@ export default function JamRoom() {
         />
       )}
 
-      <div className="grid lg:grid-cols-[1fr_320px] gap-4 sm:gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 sm:gap-6 min-w-0">
         {/* Left: now playing + search */}
-        <div className="space-y-4 sm:space-y-6">
-          <div className="glass rounded-[24px] p-4 sm:p-6">
+        <div className="space-y-4 sm:space-y-6 min-w-0">
+          <div className="glass rounded-[24px] p-4 sm:p-6 overflow-hidden">
             {currentTrack ? (
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-5">
                 <img
@@ -404,7 +408,7 @@ export default function JamRoom() {
                   </div>
 
                   {/* Seek — visible to everyone, host can drag, participants see live */}
-                  <div className="mt-2 sm:mt-3">
+                  <div className="mt-2 sm:mt-3 px-1">
                     <input
                       type="range"
                       className="spotify w-full"
