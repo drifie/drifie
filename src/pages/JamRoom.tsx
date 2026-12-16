@@ -131,7 +131,17 @@ export default function JamRoom() {
   // Auto-join: if the user opens /jam/:roomId directly and isn't in that
   // room yet, join using whatever name we have stored.
   const [joinError, setJoinError] = React.useState<string | null>(null);
-  const [starting, setStarting] = React.useState(false);
+  const [startAt, setStartAt] = React.useState<number | null>(null);
+  const [nowTick, setNowTick] = React.useState(Date.now());
+  React.useEffect(() => {
+    if (startAt == null) return;
+    const id = setInterval(() => {
+      setNowTick(Date.now());
+      const a: any = audioRef;
+      if (a && !a.paused) setStartAt(null);
+    }, 250);
+    return () => clearInterval(id);
+  }, [startAt, audioRef]);
   React.useEffect(() => {
     const id = params.roomId?.toUpperCase();
     if (!id) return;
@@ -313,7 +323,7 @@ export default function JamRoom() {
       {room.isPlaying && audioRef?.paused && (
         <button
           onClick={() => {
-            setStarting(true);
+            setStartAt(Date.now());
             const a: any = audioRef;
             if (!a) return;
             a.muted = false;
@@ -332,7 +342,9 @@ export default function JamRoom() {
         >
           <PlayIcon className="text-xl shrink-0" />
           <span className="flex-1 text-left">
-            {starting ? "Starting… kuch seconds me awaz ayegi" : "Tap to hear the music"}
+            {startAt != null
+              ? `Starting… ${Math.max(0, Math.floor((nowTick - startAt) / 1000))}s — kuch seconds me awaz ayegi`
+              : "Tap to hear the music"}
           </span>
         </button>
       )}
@@ -619,6 +631,9 @@ export default function JamRoom() {
                         {t.artist}
                       </div>
                     </div>
+                    <span className="text-xs text-ink-secondary tabular-nums shrink-0">
+                      {fmt((t.durationSec || 0) * 1000)}
+                    </span>
                     {isCurrent ? (
                       <span className="text-brand text-xs shrink-0">▶</span>
                     ) : isHostControl ? (
