@@ -35,9 +35,9 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
-        value: 22.11.0
+        value: "24"
       - key: RENDER_NODE_VERSION
-        value: 22.11.0
+        value: "24"
       - key: PORT
         value: "3001"
       - key: PUBLIC_URL
