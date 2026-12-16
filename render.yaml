@@ -26,7 +26,7 @@ services:
       curl -fsSL -o .bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
       chmod a+rx .bin/yt-dlp
       ./.bin/yt-dlp --version
-    startCommand: node --import dotenv/config server/index.ts
+    startCommand: npx tsx server/index.ts
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
