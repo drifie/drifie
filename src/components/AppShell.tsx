@@ -200,7 +200,7 @@ export default function AppShell() {
           </div>
         </main>
       </div>
-      <div className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none [&>*]:pointer-events-auto">
+      <div className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none">
         <NowPlayingBar />
         <MobileTabBar />
       </div>

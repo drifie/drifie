@@ -101,7 +101,7 @@ export default function MobileTabBar() {
       style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
       aria-label="Primary"
     >
-      <div className="relative flex items-center">
+      <div className="relative flex items-center pointer-events-none">
         <div
           ref={capRef}
           className="relative isolate flex items-stretch p-1 rounded-full pointer-events-auto"
