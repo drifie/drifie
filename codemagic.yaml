@@ -13,7 +13,7 @@ workflows:
       - name: Install dependencies
         script: npm ci
       - name: Build web
-        script: VITE_API_URL=http://192.168.1.8:3001 npm run build
+        script: VITE_API_URL=https://jamify-api.onrender.com npm run build
       - name: Sync iOS
         script: |
           npx capacitor-assets generate --ios --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000'
