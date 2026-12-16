@@ -25,7 +25,9 @@ export const useDock = create<DockState>((set, get) => ({
 export const IS_ANDROID =
   typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
-const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+// iOS-style spring: quick start, tiny overshoot, soft settle.
+const EASE = "cubic-bezier(0.32, 1.22, 0.42, 1)";
+export const DOCK_SPRING = EASE;
 
 function reducedMotion(): boolean {
   try {
@@ -161,6 +163,47 @@ export function slideFrom(els: HTMLElement[], before: DOMRect[], duration = 460)
       { duration, easing: EASE },
     );
   });
+}
+
+/**
+ * Snapshot elements that are about to disappear (display:none on the
+ * next render) and fade + shrink the snapshots toward `towardX` (a
+ * viewport x), so tabs dissolve into the pill instead of vanishing in
+ * one frame. Snapshots are fixed-position clones: no layout cost.
+ */
+export function ghostOut(els: HTMLElement[], towardX: number, duration = 260): void {
+  if (reducedMotion()) return;
+  for (const el of els) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    const g = el.cloneNode(true) as HTMLElement;
+    g.removeAttribute("href");
+    g.setAttribute("aria-hidden", "true");
+    Object.assign(g.style, {
+      position: "fixed",
+      left: `${r.left}px`,
+      top: `${r.top}px`,
+      width: `${r.width}px`,
+      height: `${r.height}px`,
+      margin: "0",
+      zIndex: "46",
+      pointerEvents: "none",
+      display: "flex",
+    });
+    document.body.appendChild(g);
+    const dx = (towardX - (r.left + r.width / 2)) * 0.35;
+    const a = g.animate(
+      [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: `translate3d(${dx}px, 0, 0) scale(0.6)` },
+      ],
+      { duration, easing: "cubic-bezier(0.4, 0, 0.2, 1)", fill: "forwards" },
+    );
+    const kill = () => g.remove();
+    a.onfinish = kill;
+    a.oncancel = kill;
+    window.setTimeout(kill, duration + 120);
+  }
 }
 
 /** Fade + slight rise for content that snapped to a new spot. */

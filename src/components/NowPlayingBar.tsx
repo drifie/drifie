@@ -1909,37 +1909,41 @@ export default function NowPlayingBar() {
                   <div className="text-lg font-bold truncate" title={track.title}>
                     {track.title}
                   </div>
-                  <div
-                    className={`text-sm text-ink-secondary truncate ${aboutInfo?.id ? "cursor-pointer hover:underline" : ""}`}
-                    title={track.artist}
-                    onClick={() => {
-                      if (aboutInfo?.id) nav(`/artist/${aboutInfo.id}`);
-                    }}
-                  >
-                    {track.artist}
+                  {/* Artist + quality badge on ONE line (a separate badge line
+                      made the whole player card taller). */}
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div
+                      className={`text-sm text-ink-secondary truncate min-w-0 ${aboutInfo?.id ? "cursor-pointer hover:underline" : ""}`}
+                      title={track.artist}
+                      onClick={() => {
+                        if (aboutInfo?.id) nav(`/artist/${aboutInfo.id}`);
+                      }}
+                    >
+                      {track.artist}
+                    </div>
+                    {(() => {
+                      // Apple Music-style badge: what is actually playing.
+                      const qi = qualityOf(track);
+                      if (!qi) return null;
+                      return (
+                        <span
+                          className={`shrink-0 inline-flex items-center gap-1 h-[18px] px-1.5 rounded-[4px] text-[10px] font-semibold tracking-[0.01em] ${
+                            qi.lossless
+                              ? "bg-brand/15 text-brand"
+                              : "bg-black/[0.06] dark:bg-white/10 text-ink-secondary"
+                          }`}
+                          title={qi.lossless ? "Lossless audio - bit-perfect, no compression loss" : "Compressed (lossy) audio"}
+                        >
+                          {qi.lossless && (
+                            <svg viewBox="0 0 16 10" className="w-3 h-2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                              <path d="M1 5h2M4 2v6M7 1v8M10 3v4M13 2v6M15 5h0" />
+                            </svg>
+                          )}
+                          {qi.label}
+                        </span>
+                      );
+                    })()}
                   </div>
-                  {(() => {
-                    // Apple Music-style badge: what is actually playing.
-                    const qi = qualityOf(track);
-                    if (!qi) return null;
-                    return (
-                      <span
-                        className={`inline-flex items-center gap-1 mt-1.5 h-5 px-2 rounded-[5px] text-[11px] font-semibold tracking-[0.01em] ${
-                          qi.lossless
-                            ? "bg-brand/15 text-brand"
-                            : "bg-black/[0.06] dark:bg-white/10 text-ink-secondary"
-                        }`}
-                        title={qi.lossless ? "Lossless audio - bit-perfect, no compression loss" : "Compressed (lossy) audio"}
-                      >
-                        {qi.lossless && (
-                          <svg viewBox="0 0 16 10" className="w-3.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-                            <path d="M1 5h2M4 2v6M7 1v8M10 3v4M13 2v6M15 5h0" />
-                          </svg>
-                        )}
-                        {qi.label}
-                      </span>
-                    );
-                  })()}
                 </div>
                 <button
                   className={`btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
@@ -2046,7 +2050,7 @@ export default function NowPlayingBar() {
               </div>
 
               <div
-                className="max-w-[420px] mx-auto w-full mt-7 mb-2 flex items-center justify-between"
+                className="max-w-[420px] mx-auto w-full mt-3 flex items-center justify-between"
                 onClick={(e) => e.stopPropagation()}
               >
                 <button

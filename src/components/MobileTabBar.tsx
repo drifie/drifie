@@ -2,7 +2,7 @@ import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { HomeIcon, SearchIcon, GroupIcon, LibraryIcon } from "./icons";
-import { useDock, flipFrom, slideFrom } from "../lib/dock";
+import { useDock, flipFrom, slideFrom, ghostOut, DOCK_SPRING } from "../lib/dock";
 
 // Phone navigation: iOS 26 Liquid Glass tab bar - a floating glass
 // capsule over the content, the selected tab sitting in a lighter glass
@@ -160,15 +160,22 @@ export default function MobileTabBar() {
   // synchronously, before React re-renders), so the tab that stays can
   // glide into the circle / back out instead of popping.
   const tabRectsRef = React.useRef<DOMRect[] | null>(null);
+  const shownIdxRef = React.useRef(0);
   React.useEffect(
     () =>
       useDock.subscribe((st, prev) => {
         if (st.min === prev.min) return;
         const cap = capRef.current;
         if (!cap) return;
-        tabRectsRef.current = Array.from(cap.querySelectorAll<HTMLElement>("[data-tab]")).map((t) =>
-          t.getBoundingClientRect(),
-        );
+        const tabs = Array.from(cap.querySelectorAll<HTMLElement>("[data-tab]"));
+        tabRectsRef.current = tabs.map((t) => t.getBoundingClientRect());
+        if (st.min) {
+          // The tabs that will be hidden dissolve toward the pill's left
+          // end (where the remaining circle ends up) - Apple Music style.
+          const capR = cap.getBoundingClientRect();
+          const keep = cap.querySelector<HTMLElement>(`[data-tab="${shownIdxRef.current}"]`);
+          ghostOut(tabs.filter((t) => t !== keep), capR.left + 31);
+        }
       }),
     [],
   );
@@ -202,6 +209,7 @@ export default function MobileTabBar() {
   const lastTabRef = React.useRef(0);
   if (activeIdx >= 0) lastTabRef.current = activeIdx;
   const shownIdx = activeIdx >= 0 ? activeIdx : lastTabRef.current;
+  shownIdxRef.current = shownIdx;
   const item = (idx: number, active: boolean) =>
     `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-colors duration-150 ${
       (drag ? idx === dragIdx : pendingIdx !== null ? idx === pendingIdx : active) ? "text-brand" : "text-ink-primary/80"
@@ -288,9 +296,13 @@ export default function MobileTabBar() {
           className="lg lg-btn absolute right-0 w-[62px] h-[62px] rounded-full flex items-center justify-center text-ink-primary"
           style={{
             opacity: min ? 1 : 0,
-            transform: min ? "scale(1)" : "scale(0.5)",
+            // Slides out of the bar's right end (not a centred pop).
+            transform: min ? "none" : "translate3d(-34px, 0, 0) scale(0.55)",
+            transformOrigin: "right center",
             pointerEvents: min ? "auto" : "none",
-            transition: `opacity 0.35s ease, transform 0.5s ${SPRING}`,
+            transition: min
+              ? `opacity 0.22s ease 0.06s, transform 0.54s ${DOCK_SPRING} 0.04s`
+              : `opacity 0.16s ease, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)`,
           }}
         >
           <SearchIcon className="text-[22px]" />

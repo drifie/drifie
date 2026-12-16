@@ -178,48 +178,6 @@ export default function JamRoom() {
     setLivePosMs(room.positionMs);
   }, [room?.positionMs, room?.isPlaying]);
   const [copied, setCopied] = React.useState(false);
-  const resync = useJamStore((s) => s.resync);
-  const [syncState, setSyncState] = React.useState<"idle" | "busy" | "done" | "fail">("idle");
-  const onSync = async () => {
-    setSyncState("busy");
-    try {
-      await resync();
-      setSyncState("done");
-    } catch {
-      setSyncState("fail");
-    }
-    window.setTimeout(() => setSyncState("idle"), 1800);
-  };
-  // Audio output: real device picker where the browser has one
-  // (selectAudioOutput + setSinkId). Phone WebViews (Android/iOS) do not
-  // expose it - there the OS routes audio to the connected Bluetooth /
-  // headphones automatically, so say that honestly and offer a reconnect.
-  const [audioMsg, setAudioMsg] = React.useState<string | null>(null);
-  const onAudioOutput = async () => {
-    const md: any = navigator.mediaDevices;
-    const a: any = audioRef;
-    if (md?.selectAudioOutput && a?.setSinkId) {
-      try {
-        const dev = await md.selectAudioOutput();
-        await a.setSinkId(dev.deviceId);
-        setAudioMsg(`Playing on ${dev.label || "selected device"}`);
-      } catch {
-        setAudioMsg(null);
-      }
-      return;
-    }
-    setAudioMsg(
-      "Connect Bluetooth / headphones in your phone Settings - audio moves to the connected device automatically.",
-    );
-  };
-  const reconnectAudio = () => {
-    const a = audioRef;
-    if (!a) return;
-    a.muted = false;
-    a.play().catch(() => {});
-    void resync().catch(() => {});
-    setAudioMsg(null);
-  };
   const [nameDraft, setNameDraft] = React.useState("");
   const [editingName, setEditingName] = React.useState(false);
   const [confirmingLeave, setConfirmingLeave] = React.useState(false);
@@ -433,21 +391,7 @@ export default function JamRoom() {
           >
             {copied ? "Link copied ✓" : "Copy invite link"}
           </button>
-          <button
-            className="lg lg-btn h-9 px-4 rounded-full text-sm font-semibold text-ink-primary disabled:opacity-60"
-            onClick={onSync}
-            disabled={syncState === "busy"}
-            title={myRole === "host" ? "Bring every phone to the same spot" : "Re-sync this phone"}
-          >
-            {syncState === "busy" ? "Syncing…" : syncState === "done" ? "Synced ✓" : syncState === "fail" ? "Sync failed" : "Sync"}
-          </button>
-          <button
-            className="lg lg-btn h-9 px-4 rounded-full text-sm font-semibold text-ink-primary"
-            onClick={onAudioOutput}
-            title="Choose speaker / Bluetooth / headphones"
-          >
-            Audio
-          </button>
+
           <button
             className="btn-icon text-ink-secondary hover:text-ink-primary text-sm gap-1.5 shrink-0"
             onClick={() => setConfirmingLeave(true)}
@@ -456,17 +400,7 @@ export default function JamRoom() {
             <LogoutIcon className="text-base" /> Leave
           </button>
         </div>
-        {audioMsg && (
-          <div className="basis-full mt-2 flex items-center gap-3 text-[13px] text-ink-secondary">
-            <span className="flex-1">{audioMsg}</span>
-            <button className="text-brand font-semibold shrink-0" onClick={reconnectAudio}>
-              Reconnect audio
-            </button>
-            <button className="text-ink-tertiary shrink-0" onClick={() => setAudioMsg(null)} aria-label="Dismiss">
-              ✕
-            </button>
-          </div>
-        )}
+
       </div>
 
       {confirmingLeave && (

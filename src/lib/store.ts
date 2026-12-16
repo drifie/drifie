@@ -317,6 +317,7 @@ export const useJamStore = create<JamState>((set, get) => {
   // that lag from its own seeks and aims ahead by it.
   let seekLagMs = 180;
   let lastSeekAt = 0;
+  let lastHostReportAt = 0;
   // A phone that is (re)loading a Jam track stays muted until it is in
   // sync, then fades back to its volume, so nobody hears the catch-up
   // (SharePlay-style).
@@ -353,6 +354,22 @@ export const useJamStore = create<JamState>((set, get) => {
     const target = targetPositionMs(room, get().lastSyncAt);
     if (target == null || !Number.isFinite(audioRef.currentTime)) return;
     const driftMs = target - audioRef.currentTime * 1000; // > 0 = we are behind
+    // HOST IS THE MASTER CLOCK. Correcting the host toward the server's
+    // estimate (speed trims, jumps, mute-until-synced) made the host
+    // phone lag and sometimes stall mid-song. The host now just plays;
+    // if its real audio drifts from the room clock (e.g. a buffering
+    // stall), it re-anchors the room to where it ACTUALLY is and every
+    // guest follows the host.
+    if (get().myRole === "host") {
+      if (audioRef.playbackRate !== 1) audioRef.playbackRate = 1;
+      if (holdMuteUntilSynced) releaseHoldMute(audioRef);
+      if (Math.abs(driftMs) > 300 && Date.now() - lastHostReportAt > 2500) {
+        lastHostReportAt = Date.now();
+        const oneWayMs = Number.isFinite(clockBestRttMs) ? clockBestRttMs / 2 : 80;
+        socket.emit("host_seek", { positionMs: Math.round(audioRef.currentTime * 1000 + oneWayMs) });
+      }
+      return;
+    }
     const sinceSeek = Date.now() - lastSeekAt;
     // Learn this phone's seek lag from the first check after a seek.
     if (lastSeekAt && sinceSeek > 700 && sinceSeek < 2500) {
@@ -380,8 +397,8 @@ export const useJamStore = create<JamState>((set, get) => {
   // (host included) jumps to the live target once, then the normal
   // drift correction carries on.
   socket.on("jam_resync", () => {
-    const { room, audioRef } = get();
-    if (!room?.isPlaying || !audioRef || audioRef.readyState < 2) return;
+    const { room, audioRef, myRole } = get();
+    if (myRole === "host" || !room?.isPlaying || !audioRef || audioRef.readyState < 2) return;
     const target = targetPositionMs(room, get().lastSyncAt);
     if (target != null) jamSeek(audioRef, target);
   });
@@ -1093,7 +1110,7 @@ async _syncAudio(room) {
             if (audioRef.paused) audioRef.play().catch(() => {});
           }
           if (!wasMuted && audioRef.muted) {
-            if (live.isPlaying) {
+            if (live.isPlaying && get().myRole !== "host") {
               // Stay silent until the drift corrector reports in-sync
               // (max 6 s as a safety net), then fade in.
               holdMuteUntilSynced = true;
@@ -1144,7 +1161,7 @@ async _syncAudio(room) {
 
       // Same rule as the drift corrector: the host is not yanked by
       // every room_state (queue edits etc.), only by huge gaps.
-      if (driftMs > (get().myRole === "host" ? 2500 : 500)) {
+      if (get().myRole !== "host" && driftMs > 500) {
         audioRef.currentTime = target;
         audioRef.playbackRate = 1;
       }
