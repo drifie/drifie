@@ -37,7 +37,15 @@ mkdir -p Payload
 cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
 zip -qr drifie.ipa Payload
 
-OUT="${AC_OUTPUT_DIR:-${BITRISE_DEPLOY_DIR:-$PWD/out}}"
-mkdir -p "$OUT"
-cp drifie.ipa "$OUT/"
+if [ -n "${BITRISE_DEPLOY_DIR:-}" ]; then
+  # Bitrise's deploy step parses every .ipa for a signing profile
+  # (embedded.mobileprovision) and fails on our unsigned IPA, so hand it
+  # over zipped: download drifie-ipa.zip, extract -> drifie.ipa.
+  mkdir -p "$BITRISE_DEPLOY_DIR"
+  zip -qj "$BITRISE_DEPLOY_DIR/drifie-ipa.zip" drifie.ipa
+else
+  OUT="${AC_OUTPUT_DIR:-$PWD/out}"
+  mkdir -p "$OUT"
+  cp drifie.ipa "$OUT/"
+fi
 echo "drifie.ipa ready ($(du -h drifie.ipa | cut -f1))"
