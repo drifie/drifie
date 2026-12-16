@@ -221,29 +221,70 @@ export const useJamStore = create<JamState>((set, get) => {
       void sampleServerClock();
     }, 20000);
     // Drift corrector: keeps every phone locked to the server anchor
-    // for the whole song, not just at room_state events.
-    setInterval(() => {
-      const { room, audioRef } = get();
-      if (!audioRef) return;
-      if (!room?.isPlaying) {
-        if (audioRef.playbackRate !== 1) audioRef.playbackRate = 1;
-        return;
-      }
-      if (audioRef.paused || audioRef.seeking || audioRef.readyState < 3) return;
-      const target = targetPositionMs(room, get().lastSyncAt);
-      if (target == null || !Number.isFinite(audioRef.currentTime)) return;
-      const driftMs = target - audioRef.currentTime * 1000; // > 0 = we are behind
-      if (Math.abs(driftMs) > 1500) {
-        audioRef.currentTime = target / 1000;
-        audioRef.playbackRate = 1;
-      } else if (driftMs > 250) {
-        audioRef.playbackRate = 1.08;
-      } else if (driftMs < -250) {
-        audioRef.playbackRate = 0.92;
-      } else if (audioRef.playbackRate !== 1) {
-        audioRef.playbackRate = 1;
-      }
-    }, 1000);
+    // for the whole song, not just at room_state events. Runs every
+    // 500 ms (was 1 s with a 1.5 s jump threshold, so a phone that
+    // joined 1 s late crawled back over ~15 s - "late joiner not in sync").
+    setInterval(correctJamDrift, 500);
+  };
+
+  // Seek-landing compensation: a seek on a phone takes time to resume
+  // (decode/buffer), so it lands behind its target. Each device learns
+  // that lag from its own seeks and aims ahead by it.
+  let seekLagMs = 180;
+  let lastSeekAt = 0;
+  // A phone that is (re)loading a Jam track stays muted until it is in
+  // sync, then fades back to its volume, so nobody hears the catch-up
+  // (SharePlay-style).
+  let holdMuteUntilSynced = false;
+  let holdMuteTimer = 0;
+  const releaseHoldMute = (audio: HTMLAudioElement) => {
+    holdMuteUntilSynced = false;
+    window.clearTimeout(holdMuteTimer);
+    if (!audio.muted) return;
+    const targetVol = audio.volume;
+    audio.volume = 0;
+    audio.muted = false;
+    const t0 = performance.now();
+    const fade = (now: number) => {
+      const k = Math.min(1, (now - t0) / 350);
+      audio.volume = targetVol * k;
+      if (k < 1) requestAnimationFrame(fade);
+    };
+    requestAnimationFrame(fade);
+  };
+  const jamSeek = (audio: HTMLAudioElement, targetMs: number) => {
+    audio.currentTime = Math.max(0, targetMs + seekLagMs) / 1000;
+    audio.playbackRate = 1;
+    lastSeekAt = Date.now();
+  };
+  const correctJamDrift = () => {
+    const { room, audioRef } = get();
+    if (!audioRef) return;
+    if (!room?.isPlaying) {
+      if (audioRef.playbackRate !== 1) audioRef.playbackRate = 1;
+      return;
+    }
+    if (audioRef.paused || audioRef.seeking || audioRef.readyState < 3) return;
+    const target = targetPositionMs(room, get().lastSyncAt);
+    if (target == null || !Number.isFinite(audioRef.currentTime)) return;
+    const driftMs = target - audioRef.currentTime * 1000; // > 0 = we are behind
+    const sinceSeek = Date.now() - lastSeekAt;
+    // Learn this phone's seek lag from the first check after a seek.
+    if (lastSeekAt && sinceSeek > 700 && sinceSeek < 2500) {
+      seekLagMs = Math.min(800, Math.max(0, seekLagMs + driftMs * 0.6));
+      lastSeekAt = 0;
+    }
+    if (Math.abs(driftMs) > 350) {
+      // Clearly out: jump straight back in (aimed ahead by the learnt lag).
+      if (sinceSeek > 700) jamSeek(audioRef, target);
+    } else if (Math.abs(driftMs) > 40) {
+      // Small drift: proportional, inaudible speed trim (max +-6%).
+      const rate = 1 + Math.max(-0.06, Math.min(0.06, driftMs / 5000));
+      audioRef.playbackRate = rate;
+    } else if (audioRef.playbackRate !== 1) {
+      audioRef.playbackRate = 1;
+    }
+    if (holdMuteUntilSynced && Math.abs(driftMs) < 120) releaseHoldMute(audioRef);
   };
 
   socket.on("room_state", (room: RoomSnapshot) => {
@@ -624,6 +665,7 @@ export const useJamStore = create<JamState>((set, get) => {
                 /* ignore */
               }
               set({
+                lastSyncAt: Date.now(),
                 myId: resp.you.id,
                 myName: name,
                 myRole: "participant",
@@ -887,9 +929,27 @@ async _syncAudio(room) {
             seekToFresh();
             if (audioRef.paused) audioRef.play().catch(() => {});
           }
-          if (!wasMuted && audioRef.muted) audioRef.muted = false;
+          if (!wasMuted && audioRef.muted) {
+            if (live.isPlaying) {
+              // Stay silent until the drift corrector reports in-sync
+              // (max 6 s as a safety net), then fade in.
+              holdMuteUntilSynced = true;
+              window.clearTimeout(holdMuteTimer);
+              holdMuteTimer = window.setTimeout(() => releaseHoldMute(audioRef), 6000);
+            } else {
+              audioRef.muted = false;
+            }
+          }
           audioRef.removeEventListener("canplay", onCanPlay);
         };
+        // Starting playback at a fresh position can take up to ~1 s on a
+        // phone; re-check right after sound actually starts so a late
+        // joiner snaps into sync instead of starting behind.
+        const onPlaying = () => {
+          audioRef.removeEventListener("playing", onPlaying);
+          for (const ms of [250, 900]) window.setTimeout(correctJamDrift, ms);
+        };
+        audioRef.addEventListener("playing", onPlaying);
         audioRef.addEventListener("loadedmetadata", onLoaded);
         audioRef.addEventListener("canplay", onCanPlay);
       }

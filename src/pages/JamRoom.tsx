@@ -252,7 +252,7 @@ export default function JamRoom() {
         <h2 className="text-3xl font-bold mb-2">Joining {params.roomId}</h2>
         <p className="text-ink-secondary mb-4">What's your name?</p>
         <input
-          className="w-full glass-chip rounded-[12px] border border-black/10 focus:border-brand outline-none px-4 py-3 text-xl font-bold text-ink-primary"
+          className="w-full bg-black/[0.04] dark:bg-white/[0.08] rounded-[10px] border border-black/[0.08] dark:border-white/10 focus:border-brand/60 outline-none px-4 py-3 text-[17px] font-medium text-ink-primary"
           autoFocus
           value={nameDraft}
           onChange={(e) => setNameDraft(e.target.value)}
@@ -449,7 +449,7 @@ export default function JamRoom() {
                       value={Math.min(seekPreview ?? livePosMs, dur)}
                       disabled={myRole !== "host"}
                       style={{
-                        ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #dcdce3 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
+                        ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, rgba(120,120,128,0.35) ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
                       } as React.CSSProperties}
                       onPointerDown={() => {
                         if (myRole === "host") setSeeking(true);

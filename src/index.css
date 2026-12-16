@@ -429,6 +429,18 @@ html { scrollbar-gutter: stable; }
   40% { opacity: 1; }
   100% { opacity: 1; transform: none; }
 }
+/* Focused search: switch + content rise in, X pops in. */
+@keyframes search-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes search-x {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: none; }
+}
+.anim-search-in { animation: search-in 0.36s cubic-bezier(0.32, 0.72, 0, 1) 0.08s both; }
+.anim-search-x { animation: search-x 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) 0.1s both; }
+
 /* Cover <-> disc carousel slide (no rotation). */
 @keyframes slide-from-right {
   from { opacity: 0; transform: translateX(46%) scale(0.92); }

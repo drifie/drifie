@@ -2,7 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { SongRow } from "./SearchPage";
-import { ChevronLeftIcon, HeartIcon, PlayIcon, TrashIcon } from "../components/icons";
+import { ChevronLeftIcon, PlayIcon, TrashIcon } from "../components/icons";
 import {
   downloadedTrack,
   loadDownloads,
@@ -166,7 +166,7 @@ export default function ProfilePage() {
         ].map((s) => (
           <div
             key={s.label}
-            className="glass rounded-[18px] p-4 text-center anim-rise-in"
+            className="glass rounded-[14px] p-4 text-center anim-rise-in"
           >
             <div className="text-[22px] font-bold text-ink-primary tabular-nums">{s.value}</div>
             <div className="text-xs text-ink-secondary mt-0.5">{s.label}</div>
@@ -202,7 +202,7 @@ export default function ProfilePage() {
             value={glassTint}
             aria-label="Liquid Glass tint"
             className="spotify w-full"
-            style={{ "--track": `linear-gradient(to right, #fa2d48 ${glassTint}%, #dcdce3 ${glassTint}%)` } as React.CSSProperties}
+            style={{ "--track": `linear-gradient(to right, #fa2d48 ${glassTint}%, rgba(120,120,128,0.35) ${glassTint}%)` } as React.CSSProperties}
             onChange={(e) => {
               const v = Number(e.target.value);
               setGlassTint(v);
@@ -301,7 +301,7 @@ export default function ProfilePage() {
 
       <section className="mt-8 max-w-2xl mx-auto w-full">
         <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-3 flex items-center gap-2">
-          <HeartIcon className="text-brand text-lg" /> Liked songs
+          Liked songs
         </h3>
         {liked.length === 0 ? (
           <p className="text-sm text-ink-secondary py-4">

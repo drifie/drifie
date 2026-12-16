@@ -268,7 +268,7 @@ export default function Home() {
 
   return (
     <div className="pt-2">
-      <h2 className="text-[32px] sm:text-4xl font-bold tracking-tight text-ink-primary mb-4 sm:mb-6">Listen Now</h2>
+      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-4 sm:mb-6">Listen Now</h2>
 
       {/* Mobile-only entry point: on big screens the sidebar + topbar
           already expose the Jam lobby, but on phones both are hidden. */}
@@ -415,7 +415,7 @@ export default function Home() {
           />
           <span className="min-w-0 flex-1">
             <span className="block text-[12px] font-semibold text-brand">Custom song</span>
-            <span className="block text-[16px] font-bold text-ink-primary truncate mt-0.5">{customTrack.title}</span>
+            <span className="block text-[16px] font-bold text-ink-primary truncate">{customTrack.title}</span>
             <span className="block text-sm text-ink-secondary truncate">{customTrack.artist} • in-app MP3</span>
           </span>
           <span className="btn-circle-lg w-11 h-11 shrink-0">

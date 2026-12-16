@@ -742,7 +742,7 @@ export default function NowPlayingBar() {
         if (seeking) return; // user is dragging — they're driving the visual
         slider.style.setProperty(
           "--track",
-          `linear-gradient(to right, #fa2d48 ${pct}%, #dcdce3 ${pct}%)`,
+          `linear-gradient(to right, #fa2d48 ${pct}%, rgba(120,120,128,0.35) ${pct}%)`,
         );
       };
       trackStyle(desktopSeekRef.current);
@@ -784,7 +784,7 @@ export default function NowPlayingBar() {
         if (!slider || seeking) return;
         slider.style.setProperty(
           "--track",
-          `linear-gradient(to right, #fa2d48 ${pct}%, #dcdce3 ${pct}%)`,
+          `linear-gradient(to right, #fa2d48 ${pct}%, rgba(120,120,128,0.35) ${pct}%)`,
         );
       };
       trackStyle(desktopSeekRef.current);
@@ -1320,13 +1320,13 @@ export default function NowPlayingBar() {
   if (!track) return null;
 
   return (
-    <footer ref={footerRef} className={`relative isolate min-h-[60px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[30px] sm:rounded-[20px] dock-footer pointer-events-auto px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
+    <footer ref={footerRef} className={`relative isolate min-h-[60px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[30px] sm:rounded-[14px] dock-footer pointer-events-auto px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
       <span ref={footerBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-[inherit] pointer-events-none" />
       {track ? (
         <>
           {/* Left: track info */}
           <div
-            className="flex items-center gap-2.5 sm:gap-3 flex-1 md:flex-none md:w-[30%] lg:w-[28%] min-w-0 cursor-pointer"
+            className="flex items-center gap-2.5 sm:gap-3 flex-1 md:flex-none md:w-[34%] lg:w-[28%] min-w-0 cursor-pointer"
             onClick={openSheet}
             title="Open Now Playing"
           >
@@ -1338,7 +1338,7 @@ export default function NowPlayingBar() {
               style={{ visibility: artFlying ? "hidden" : undefined }}
             />
             {actuallyPlaying && (
-              <span className="hidden md:inline-flex shrink-0" aria-hidden="true">
+              <span className="hidden xl:inline-flex shrink-0" aria-hidden="true">
                 <span className="eq text-brand">
                   <span />
                   <span />
@@ -1361,7 +1361,7 @@ export default function NowPlayingBar() {
               </div>
             </div>
             <button
-              className={`hidden md:inline-flex btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
+              className={`hidden xl:inline-flex btn-icon !p-2 shrink-0 ${liked.some((t) => t.id === track.id) ? "!text-brand" : "text-ink-secondary hover:text-brand"}`}
               aria-label={liked.some((t) => t.id === track.id) ? "Remove from Liked Songs" : "Save to your Liked Songs"}
               aria-pressed={liked.some((t) => t.id === track.id)}
               onClick={(e) => {
@@ -1374,7 +1374,7 @@ export default function NowPlayingBar() {
           </div>
 
           {/* Center: full controls (md+) */}
-          <div className="flex-1 hidden md:flex flex-col items-center gap-1 max-w-[40%]">
+          <div className="flex-1 min-w-0 hidden md:flex flex-col items-center gap-1 max-w-[44%] lg:max-w-[40%]">
             <div className="flex items-center gap-4 lg:gap-5 text-ink-secondary">
               <button
                 className={`btn-icon !p-1.5 relative ${shuffle && !inJam ? "!text-brand" : "text-ink-secondary hover:text-ink-primary"} disabled:opacity-40`}
@@ -1436,7 +1436,7 @@ export default function NowPlayingBar() {
                 defaultValue={Math.min(liveMs, dur)}
                 disabled={!hostCanControl}
                 style={{
-                  ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #dcdce3 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
+                  ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, rgba(120,120,128,0.35) ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
                   ["--thumb" as any]: "#fff",
                 } as React.CSSProperties}
                 onPointerDown={() => {
@@ -1521,7 +1521,7 @@ export default function NowPlayingBar() {
               defaultValue={Math.min(liveMs, dur)}
               disabled={!hostCanControl}
               style={{
-                ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, #dcdce3 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
+                ["--track" as any]: `linear-gradient(to right, #fa2d48 ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%, rgba(120,120,128,0.35) ${seeking && seekPreview != null ? Math.min(100, (seekPreview / dur) * 100) : progress}%)`,
                 ["--thumb" as any]: "#fff",
               } as React.CSSProperties}
               onPointerDown={() => {
@@ -1556,7 +1556,7 @@ export default function NowPlayingBar() {
           </div>
 
           {/* Right: queue + volume */}
-          <div className={`flex items-center justify-end gap-1 sm:gap-2 md:w-[30%] lg:w-[28%] shrink-0 dock-hide-min`}>
+          <div className={`flex items-center justify-end gap-1 sm:gap-2 lg:w-[28%] shrink-0 dock-hide-min`}>
             <div ref={queueWrapRef} className="relative">
               <button
                 className="btn-icon !p-2 text-ink-secondary hover:text-ink-primary"
@@ -1567,7 +1567,7 @@ export default function NowPlayingBar() {
                 <QueueIcon className="text-base" />
               </button>
               {queueOpen && (
-                <div className="lg absolute right-0 bottom-12 w-72 sm:w-80 max-h-96 overflow-y-auto rounded-[24px] p-2">
+                <div className="lg absolute right-0 bottom-12 w-72 sm:w-80 max-h-96 overflow-y-auto rounded-[16px] p-2">
                   <div className="px-2 py-1 text-[13px] text-ink-secondary font-semibold">
                     {inJam ? "Jam queue" : "Playing next"}
                   </div>
@@ -1642,14 +1642,14 @@ export default function NowPlayingBar() {
             </button>
             <input
               type="range"
-              className="hidden sm:inline-block spotify w-24"
+              className="hidden lg:inline-block spotify w-24"
               min={0}
               max={1}
               step={0.01}
               value={muted ? 0 : vol}
               onChange={(e) => setVol(Number(e.target.value))}
               style={{
-                ["--track" as any]: `linear-gradient(to right, #fa2d48 ${(muted ? 0 : vol) * 100}%, #dcdce3 ${(muted ? 0 : vol) * 100}%)`,
+                ["--track" as any]: `linear-gradient(to right, #fa2d48 ${(muted ? 0 : vol) * 100}%, rgba(120,120,128,0.35) ${(muted ? 0 : vol) * 100}%)`,
               } as React.CSSProperties}
               aria-label="Volume"
             />
@@ -1679,16 +1679,11 @@ export default function NowPlayingBar() {
           />
           <div className="relative min-h-full flex justify-center px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)] sm:pt-[calc(env(safe-area-inset-top)+24px)] sm:pb-[calc(env(safe-area-inset-bottom)+24px)]">
             <div
-              className={`relative w-full max-w-[600px] rounded-[28px] overflow-hidden bg-white dark:bg-[#1c1c1e] p-5 sm:p-7 my-auto shadow-[0_20px_60px_rgba(0,0,0,0.25)] text-ink-primary ${
+              className={`relative w-full max-w-[600px] rounded-[16px] overflow-hidden bg-white dark:bg-[#1c1c1e] p-5 sm:p-7 my-auto shadow-[0_20px_60px_rgba(0,0,0,0.25)] text-ink-primary ${
                 sheetClosing ? "anim-fade-out" : "anim-fade-in"
               }`}
             >
-              <img
-                src={track.thumbnail}
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.12] blur-2xl scale-150"
-              />
+              
               <div className="relative mx-auto w-full max-w-[560px]">
               <div className="relative flex items-center justify-between mb-5">
                 <button
@@ -1741,7 +1736,7 @@ export default function NowPlayingBar() {
                 )}
                 {artView === 1 && (
                   <div
-                    className={`relative aspect-square w-full rounded-full shadow-popover ring-1 ring-black/50 ${discSlide}`}
+                    className={`relative aspect-square w-full rounded-full shadow-none ring-1 ring-black/50 ${discSlide}`}
                   >
                     <div
                       className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
@@ -1777,7 +1772,7 @@ export default function NowPlayingBar() {
                 )}
                 {artView === 2 && (
                   <div className={`relative aspect-square w-full ${discSlide}`}>
-                    <div className="absolute inset-0 rounded-full shadow-popover ring-1 ring-black/50">
+                    <div className="absolute inset-0 rounded-full shadow-none ring-1 ring-black/50">
                       <div
                         className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
                         style={{
@@ -2001,7 +1996,7 @@ export default function NowPlayingBar() {
                   }}
                 >
                   {dlPct != null ? (
-                    <span className="text-[10px] font-black text-brand tabular-nums">{dlPct}%</span>
+                    <span className="text-[10px] font-bold text-brand tabular-nums">{dlPct}%</span>
                   ) : dlDone ? (
                     <CheckIcon className="text-brand text-xl" />
                   ) : (
@@ -2031,7 +2026,7 @@ export default function NowPlayingBar() {
 
               {!sectionsHidden && (
               <div
-                className="max-w-[420px] mx-auto w-full mt-4 rounded-[20px] bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-5"
+                className="max-w-[420px] mx-auto w-full mt-4 rounded-[14px] bg-black/[0.05] dark:bg-white/10 ring-1 ring-black/10 dark:ring-white/10 p-5"
                 style={{ touchAction: "none" }}
                 onPointerDown={(e) => {
                   sectionDragRef.current = { y: e.clientY, toggled: false };

@@ -59,6 +59,25 @@ function BrandDisc({ size, spinning = true }: { size: number; spinning?: boolean
   );
 }
 
+// Bottom dock container. Subscribes to the dock store itself so hiding
+// it (full-screen search) does not re-render AppShell and the page.
+function DockWrap({ children }: { children: React.ReactNode }) {
+  const hidden = useDock((s) => s.hidden);
+  return (
+    <div
+      className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none"
+      style={{
+        transform: hidden ? "translateY(130%)" : "none",
+        opacity: hidden ? 0 : 1,
+        transition: "transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.25s ease",
+      }}
+      aria-hidden={hidden || undefined}
+    >
+      {children}
+    </div>
+  );
+}
+
 export default function AppShell() {
   const pathname = useLocation().pathname;
   const room = useJamStore((s) => s.room);
@@ -200,10 +219,10 @@ export default function AppShell() {
           </div>
         </main>
       </div>
-      <div className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none">
+      <DockWrap>
         <NowPlayingBar />
         <MobileTabBar />
-      </div>
+      </DockWrap>
       {locked && (
         <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-[#f2f2f7] dark:bg-black px-6">
           <div className="anim-disc-intro">

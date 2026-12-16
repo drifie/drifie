@@ -148,7 +148,7 @@ export default function Sidebar() {
                 Now playing
               </div>
               <div className="truncate text-sm font-medium" title={track.title}>{track.title}</div>
-              <div className="truncate text-[10px] text-ink-secondary" title={track.artist}>
+              <div className="truncate text-xs text-ink-secondary" title={track.artist}>
                 {track.artist}
               </div>
             </div>

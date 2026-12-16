@@ -51,6 +51,55 @@ export default function MobileTabBar() {
     return () => window.clearTimeout(t);
   }, [activeIdx]);
 
+  // Hold-and-drag the lens across the tabs (Apple Music): past an 8 px
+  // threshold the lens lifts and follows the finger; the tab under it
+  // lights up; releasing switches to that tab. Shorter touches stay
+  // normal taps on the NavLinks.
+  const tabRoutes = ["/", "/search", jamTarget, "/liked"];
+  const [drag, setDrag] = React.useState<{ x: number; itemW: number } | null>(null);
+  const dragRef = React.useRef<{ startX: number; active: boolean; pointerId: number } | null>(null);
+  const suppressClickRef = React.useRef(false);
+  const lensX = (clientX: number) => {
+    const cap = capRef.current;
+    if (!cap) return null;
+    const r = cap.getBoundingClientRect();
+    const itemW = (r.width - 8) / 4;
+    const x = Math.max(0, Math.min(3 * itemW, clientX - r.left - 4 - itemW / 2));
+    return { x, itemW };
+  };
+  const onCapDown = (e: React.PointerEvent) => {
+    if (min || e.button > 0) return;
+    dragRef.current = { startX: e.clientX, active: false, pointerId: e.pointerId };
+  };
+  const onCapMove = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (!d.active) {
+      if (Math.abs(e.clientX - d.startX) < 8) return;
+      d.active = true;
+      try {
+        capRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+    }
+    const pos = lensX(e.clientX);
+    if (pos) setDrag(pos);
+  };
+  const onCapUp = (e: React.PointerEvent) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (!d?.active) return;
+    const pos = lensX(e.clientX);
+    setDrag(null);
+    if (!pos) return;
+    suppressClickRef.current = true;
+    window.setTimeout(() => (suppressClickRef.current = false), 80);
+    const idx = Math.round(pos.x / pos.itemW);
+    if (idx !== activeIdx) nav(tabRoutes[idx]);
+  };
+  const dragIdx = drag ? Math.round(drag.x / drag.itemW) : -1;
+
   // 60fps collapse/expand: the capsule's layout snaps instantly, its
   // glass layer FLIPs from the old shape (transform only) and the
   // visible tab fades in. No width/margin transitions = no per-frame
@@ -84,9 +133,9 @@ export default function MobileTabBar() {
   if (activeIdx >= 0) lastTabRef.current = activeIdx;
   const shownIdx = activeIdx >= 0 ? activeIdx : lastTabRef.current;
   const item = (idx: number, active: boolean) =>
-    `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-colors duration-300 ${
-      active ? "text-brand" : "text-ink-primary/80"
-    } ${
+    `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-[color,transform] duration-200 ${
+      (drag ? idx === dragIdx : active) ? "text-brand" : "text-ink-primary/80"
+    } ${drag && idx === dragIdx ? "scale-[1.08]" : ""} ${
       min
         ? idx === shownIdx
           ? "flex-none w-[54px]"
@@ -104,19 +153,36 @@ export default function MobileTabBar() {
       <div className="relative flex items-center pointer-events-none">
         <div
           ref={capRef}
-          className="relative isolate flex items-stretch p-1 rounded-full pointer-events-auto"
-          style={{ width: min ? 62 : "100%" }}
+          className="relative isolate flex items-stretch p-1 rounded-full pointer-events-auto select-none"
+          style={{ width: min ? 62 : "100%", touchAction: "pan-y" }}
+          onPointerDown={onCapDown}
+          onPointerMove={onCapMove}
+          onPointerUp={onCapUp}
+          onPointerCancel={() => {
+            dragRef.current = null;
+            setDrag(null);
+          }}
+          onClickCapture={(e) => {
+            if (suppressClickRef.current) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
         >
           <span ref={capBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-full pointer-events-none" />
           {/* selection pill / travelling lens */}
           <span
             aria-hidden="true"
-            className={`absolute top-1 bottom-1 left-1 rounded-full pointer-events-none ${lifted ? "lg-lens" : "lg-pill"}`}
+            className={`absolute top-1 bottom-1 left-1 rounded-full pointer-events-none ${lifted || drag ? "lg-lens" : "lg-pill"}`}
             style={{
               width: "calc((100% - 8px) / 4)",
-              opacity: min || activeIdx < 0 ? 0 : 1,
-              transform: `translateX(${Math.max(0, activeIdx) * 100}%) scale(${lifted ? "1.16, 1.22" : "1, 1"})`,
-              transition: `transform 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.25s ease, background-color 0.3s ease, box-shadow 0.3s ease`,
+              opacity: min || (activeIdx < 0 && !drag) ? 0 : 1,
+              transform: drag
+                ? `translateX(${drag.x}px) scale(1.16, 1.22)`
+                : `translateX(${Math.max(0, activeIdx) * 100}%) scale(${lifted ? "1.16, 1.22" : "1, 1"})`,
+              transition: drag
+                ? "transform 0.06s linear, background-color 0.2s ease, box-shadow 0.2s ease"
+                : `transform 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.25s ease, background-color 0.3s ease, box-shadow 0.3s ease`,
             }}
           />
           <NavLink to="/" end className={({ isActive }) => item(0, isActive)}>

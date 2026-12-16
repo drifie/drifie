@@ -9,7 +9,7 @@ export default function LikedSongs() {
 
   return (
     <div className="pt-2">
-      <h2 className="text-[32px] sm:text-4xl font-bold tracking-tight text-ink-primary mb-1">
+      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-1">
         Liked Songs
       </h2>
       <p className="text-ink-secondary mb-6">
@@ -20,7 +20,7 @@ export default function LikedSongs() {
 
       {liked.length === 0 ? (
         <div className="glass rounded-[12px] py-14 px-6 text-center">
-          <HeartIcon className="text-4xl text-brand mx-auto block mb-3" />
+          <HeartIcon className="text-4xl text-ink-tertiary mx-auto block mb-3" />
           <p className="text-ink-primary font-semibold mb-1">No liked songs yet</p>
           <p className="text-sm text-ink-secondary">
             Tap the heart on the player bar to save a song here.
@@ -31,7 +31,7 @@ export default function LikedSongs() {
           {liked.map((t) => (
             <article
               key={t.id}
-              className="grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] hover:bg-black/[0.03] group cursor-pointer"
+              className="grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.06] dark:border-white/10 hover:bg-black/[0.03] group cursor-pointer"
               onDoubleClick={() => personalAdd(t, true)}
             >
               <div className="flex items-center gap-3 min-w-0">

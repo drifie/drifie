@@ -7,11 +7,18 @@ import { create } from "zustand";
 interface DockState {
   min: boolean;
   setMin: (v: boolean) => void;
+  // Whole dock slides away (e.g. while the full-screen search is open).
+  hidden: boolean;
+  setHidden: (v: boolean) => void;
 }
 export const useDock = create<DockState>((set, get) => ({
   min: false,
   setMin: (v) => {
     if (get().min !== v) set({ min: v });
+  },
+  hidden: false,
+  setHidden: (v) => {
+    if (get().hidden !== v) set({ hidden: v });
   },
 }));
 

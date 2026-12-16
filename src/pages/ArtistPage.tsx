@@ -161,11 +161,11 @@ export default function ArtistPage() {
               alt=""
               className="w-40 h-40 rounded-full object-cover shadow-[0_10px_30px_rgba(0,0,0,0.15)] ring-[0.5px] ring-black/10 dark:ring-white/15"
             />
-            <h1 className="text-[32px] sm:text-4xl font-bold tracking-tight text-ink-primary mt-4">
+            <h1 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mt-4">
               {artist.name}
             </h1>
             <p className="text-sm text-ink-secondary mt-1">
-              {artist.verified ? "✓ Verified Artist" : "Artist"}
+              {artist.verified ? "Verified Artist" : "Artist"}
               {artist.followers ? ` • ${artist.followers}` : ""}
             </p>
             {artist.bio && (
@@ -273,7 +273,7 @@ export default function ArtistPage() {
                         a.year,
                         a.songCount ? `${a.songCount} songs` : null,
                         albumPlays[a.id]
-                          ? `▶ ${albumPlays[a.id]} play${albumPlays[a.id] === 1 ? "" : "s"}`
+                          ? `${albumPlays[a.id]} play${albumPlays[a.id] === 1 ? "" : "s"}`
                           : null,
                       ]
                         .filter(Boolean)

@@ -5,6 +5,7 @@ import type { Track } from "../lib/types";
 import { useNavigate } from "react-router-dom";
 import { getJioSaavnPlaylistSongs } from "../lib/jiosaavn";
 import { LOCAL_TRACKS } from "../lib/localTracks";
+import { useDock } from "../lib/dock";
 import { SearchIcon, XIcon, DownloadIcon, CheckIcon } from "../components/icons";
 import {
   downloadTrack,
@@ -229,7 +230,7 @@ export function SongRow({
             }}
           >
             {dlPct != null ? (
-              <span className="text-[9px] font-black text-brand tabular-nums">{dlPct}%</span>
+              <span className="text-[9px] font-bold text-brand tabular-nums">{dlPct}%</span>
             ) : isDl ? (
               <CheckIcon className="text-brand text-base" />
             ) : (
@@ -246,12 +247,68 @@ export function SongRow({
 }
 
 export default function SearchPage() {
-  const { search, searchResults, searchPlaylists, searchArtists, personalAdd, personalPlayList, history, searchedTerms } =
+  const { search, searchResults, searchPlaylists, searchArtists, personalAdd, personalPlayList, history, searchedTerms, liked, personalQueue } =
     useJamStore();
   const nav = useNavigate();
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(false);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Apple Music-style focused search (phones): tapping the field lifts
+  // the SAME input to the top (so the iOS keyboard stays up), fades in a
+  // full-screen layer with an X, a drifie | Library switch and recent
+  // searches; the dock slides away. X / back reverses it.
+  const [focused, setFocused] = React.useState(false);
+  const [scope, setScope] = React.useState<"drifie" | "library">("drifie");
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+  const formFromRef = React.useRef<DOMRect | null>(null);
+  const isPhone = () => typeof window !== "undefined" && window.innerWidth < 768;
+  const enterFocus = () => {
+    if (focused || !isPhone()) return;
+    formFromRef.current = formRef.current?.getBoundingClientRect() ?? null;
+    setFocused(true);
+  };
+  const exitFocus = () => {
+    if (!focused) return;
+    formFromRef.current = formRef.current?.getBoundingClientRect() ?? null;
+    inputRef.current?.blur();
+    setQ("");
+    setScope("drifie");
+    setFocused(false);
+  };
+  React.useLayoutEffect(() => {
+    const f = formRef.current;
+    const from = formFromRef.current;
+    formFromRef.current = null;
+    if (!f || !from) return;
+    const to = f.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    const sx = from.width / to.width;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+    f.animate(
+      [
+        { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scaleX(${sx})` },
+        { transformOrigin: "0 0", transform: "none" },
+      ],
+      { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+    );
+  }, [focused]);
+  React.useEffect(() => {
+    useDock.getState().setHidden(focused);
+    return () => useDock.getState().setHidden(false);
+  }, [focused]);
+  // Android back button closes the focused search first.
+  React.useEffect(() => {
+    if (!focused) return;
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      exitFocus();
+    };
+    window.addEventListener("drifie:native-back", onBack);
+    return () => window.removeEventListener("drifie:native-back", onBack);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focused]);
 
   React.useEffect(() => {
     const trimmed = q.trim();
@@ -281,6 +338,20 @@ export default function SearchPage() {
 
   const searching = q.trim().length > 0;
 
+  // "Library" scope: your own songs (liked, history, queue) matching q.
+  const libraryMatches = React.useMemo(() => {
+    const term = q.trim().toLowerCase();
+    if (!term) return [] as Track[];
+    const seen = new Set<string>();
+    const out: Track[] = [];
+    for (const t of [...liked, ...history.map((h) => h.track), ...personalQueue, ...LOCAL_TRACKS]) {
+      if (!t || seen.has(t.id)) continue;
+      seen.add(t.id);
+      if (`${t.title} ${t.artist}`.toLowerCase().includes(term)) out.push(t);
+    }
+    return out;
+  }, [q, liked, history, personalQueue]);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -291,18 +362,115 @@ export default function SearchPage() {
     }
   }
 
+  const resultsSection = (
+    <section>
+      {searchArtists.length > 0 && (
+        <div className="mb-6">
+          <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Artists</h3>
+          <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+            {searchArtists.map((a, i) => (
+              <button
+                key={a.id}
+                onClick={() => nav(`/artist/${a.id}`)}
+                style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
+                className="w-28 shrink-0 flex flex-col items-center text-center active:opacity-60 transition anim-rise-in"
+              >
+                <img
+                  src={a.thumbnail}
+                  alt=""
+                  className="w-24 h-24 rounded-full object-cover ring-1 ring-black/[0.06] dark:ring-white/10"
+                  loading="lazy"
+                />
+                <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate w-full">{a.name}</span>
+                <span className="block text-xs text-ink-secondary">Artist</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {searchPlaylists.length > 0 && (
+        <div className="mb-6">
+          <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Playlists</h3>
+          <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+            {searchPlaylists.map((p) => (
+              <button
+                key={p.id}
+                className="w-36 shrink-0 text-left active:opacity-60 transition"
+                onClick={async () => {
+                  const tracks = await getJioSaavnPlaylistSongs(p.id);
+                  if (tracks.length > 0) personalPlayList(tracks);
+                }}
+              >
+                <img
+                  src={p.thumbnail}
+                  alt=""
+                  className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
+                  loading="lazy"
+                />
+                <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{p.title}</span>
+                {p.songCount && (
+                  <span className="block text-[13px] text-ink-secondary">{p.songCount} songs</span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex items-baseline gap-2 mb-1">
+        <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
+          Results for &ldquo;{q.trim()}&rdquo;
+        </h3>
+        {!loading && searchResults.length > 0 && (
+          <span className="text-sm text-ink-secondary shrink-0">{searchResults.length} songs</span>
+        )}
+      </div>
+      <p className="text-xs text-ink-secondary mb-3">Swipe a song right to add it to queue. Tap to play.</p>
+
+      {loading && searchResults.length === 0 ? (
+        <p className="py-10 text-center text-ink-secondary text-sm">Searching&hellip;</p>
+      ) : searchResults.length === 0 ? (
+        <p className="py-10 text-center text-ink-secondary text-sm">
+          No songs found. Try different keywords.
+        </p>
+      ) : (
+        <div>
+          {searchResults.map((t, i) => (
+            <SongRow
+              key={t.id}
+              t={t}
+              index={i}
+              onPlay={(track) => personalAdd(track, true)}
+              onAdd={(track) => personalAdd(track, false)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="pt-2">
-      <h2 className="text-[32px] sm:text-4xl font-bold tracking-tight text-ink-primary mb-4">
+      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-4">
         {searching ? "Search" : "Browse"}
       </h2>
 
-      <form onSubmit={onSubmit} className="lg search-pill rounded-full mb-5">
+      {/* keeps the page from jumping while the field is lifted */}
+      {focused && <div className="h-10 mb-5" aria-hidden="true" />}
+      <form
+        ref={formRef}
+        onSubmit={onSubmit}
+        className={`lg search-pill rounded-full ${
+          focused
+            ? "fixed z-50 left-4 right-[68px] top-[calc(env(safe-area-inset-top)+10px)] h-11 !max-w-none !w-auto"
+            : "mb-5"
+        }`}
+      >
         <SearchIcon className="text-ink-secondary text-base shrink-0" />
         <input
           ref={inputRef}
           placeholder="Songs, artists, playlists"
           value={q}
+          onFocus={enterFocus}
           onChange={(e) => setQ(e.target.value)}
           className="min-w-0"
         />
@@ -327,7 +495,22 @@ export default function SearchPage() {
         )}
       </form>
 
-      {!searching ? (
+      {focused && (
+        <SearchOverlay
+          q={q}
+          setQ={setQ}
+          scope={scope}
+          setScope={setScope}
+          onClose={exitFocus}
+          searchedTerms={searchedTerms}
+          libraryMatches={libraryMatches}
+          onPlay={(t) => personalAdd(t, true)}
+          onAdd={(t) => personalAdd(t, false)}
+          results={resultsSection}
+        />
+      )}
+
+      {!searching || focused ? (
         <>
           <TrackCards title="Recently Played" tracks={recentlyPlayed} onPlay={(t) => personalAdd(t, true)} />
           <TrackCards title="Most Listened" tracks={mostListened} onPlay={(t) => personalAdd(t, true)} />
@@ -387,90 +570,119 @@ export default function SearchPage() {
           )}
         </>
       ) : (
-        <section>
-          {searchArtists.length > 0 && (
-            <div className="mb-6">
-              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Artists</h3>
-              <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
-                {searchArtists.map((a, i) => (
-                  <button
-                    key={a.id}
-                    onClick={() => nav(`/artist/${a.id}`)}
-                    style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
-                    className="w-28 shrink-0 flex flex-col items-center text-center active:opacity-60 transition anim-rise-in"
-                  >
-                    <img
-                      src={a.thumbnail}
-                      alt=""
-                      className="w-24 h-24 rounded-full object-cover ring-1 ring-black/[0.06] dark:ring-white/10"
-                      loading="lazy"
-                    />
-                    <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate w-full">{a.name}</span>
-                    <span className="block text-xs text-ink-secondary">Artist</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {searchPlaylists.length > 0 && (
-            <div className="mb-6">
-              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Playlists</h3>
-              <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
-                {searchPlaylists.map((p) => (
-                  <button
-                    key={p.id}
-                    className="w-36 shrink-0 text-left active:opacity-60 transition"
-                    onClick={async () => {
-                      const tracks = await getJioSaavnPlaylistSongs(p.id);
-                      if (tracks.length > 0) personalPlayList(tracks);
-                    }}
-                  >
-                    <img
-                      src={p.thumbnail}
-                      alt=""
-                      className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
-                      loading="lazy"
-                    />
-                    <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{p.title}</span>
-                    {p.songCount && (
-                      <span className="block text-[13px] text-ink-secondary">{p.songCount} songs</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div className="flex items-baseline gap-2 mb-1">
-            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
-              Results for &ldquo;{q.trim()}&rdquo;
-            </h3>
-            {!loading && searchResults.length > 0 && (
-              <span className="text-sm text-ink-secondary shrink-0">{searchResults.length} songs</span>
-            )}
-          </div>
-          <p className="text-xs text-ink-secondary mb-3">Swipe a song right to add it to queue. Tap to play.</p>
+        resultsSection
+      )}
+    </div>
+  );
+}
 
-          {loading && searchResults.length === 0 ? (
-            <p className="py-10 text-center text-ink-secondary text-sm">Searching&hellip;</p>
-          ) : searchResults.length === 0 ? (
-            <p className="py-10 text-center text-ink-secondary text-sm">
-              No songs found. Try different keywords.
-            </p>
+
+// Full-screen focused search (phones). The search field itself lives in
+// SearchPage (lifted to the top); this draws everything around it.
+function SearchOverlay({
+  q,
+  setQ,
+  scope,
+  setScope,
+  onClose,
+  searchedTerms,
+  libraryMatches,
+  onPlay,
+  onAdd,
+  results,
+}: {
+  q: string;
+  setQ: (v: string) => void;
+  scope: "drifie" | "library";
+  setScope: (v: "drifie" | "library") => void;
+  onClose: () => void;
+  searchedTerms: { query: string; count: number; lastAt: number }[];
+  libraryMatches: Track[];
+  onPlay: (t: Track) => void;
+  onAdd: (t: Track) => void;
+  results: React.ReactNode;
+}) {
+  const recent = [...searchedTerms].sort((a, b) => b.lastAt - a.lastAt).slice(0, 12);
+  const typing = q.trim().length > 0;
+  return (
+    <>
+      <div
+        className="md:hidden fixed inset-0 z-40 bg-[#f2f2f7] dark:bg-black overflow-y-auto no-scrollbar anim-fade-in"
+        style={{ paddingTop: "calc(env(safe-area-inset-top) + 64px)", paddingBottom: "calc(env(safe-area-inset-bottom) + 24px)" }}
+      >
+        {/* drifie | Library switch with a sliding glass pill */}
+        <div className="px-4 anim-search-in">
+          <div className="lg relative flex p-1 rounded-full">
+            <span
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 left-1 rounded-full lg-pill"
+              style={{
+                width: "calc(50% - 4px)",
+                transform: scope === "library" ? "translateX(100%)" : "none",
+                transition: "transform 0.38s cubic-bezier(0.34, 1.2, 0.64, 1)",
+              }}
+            />
+            {(["drifie", "library"] as const).map((sc) => (
+              <button
+                key={sc}
+                type="button"
+                onClick={() => setScope(sc)}
+                className={`relative z-[1] flex-1 h-9 rounded-full text-[15px] font-semibold transition-colors ${
+                  scope === sc ? "text-ink-primary" : "text-ink-secondary"
+                }`}
+              >
+                {sc === "drifie" ? "drifie" : "Library"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="px-4 mt-4 anim-search-in" style={{ animationDelay: "60ms" }}>
+          {!typing ? (
+            recent.length === 0 ? (
+              <div className="flex flex-col items-center text-center pt-[18vh]">
+                <SearchIcon className="text-[52px] text-ink-tertiary" />
+                <p className="mt-4 text-[20px] font-bold text-ink-primary">No Recent Searches</p>
+                <p className="mt-1 text-[15px] text-ink-secondary max-w-[220px]">Your recent searches will appear here</p>
+              </div>
+            ) : (
+              <>
+                <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-1">Recently Searched</h3>
+                {recent.map((r) => (
+                  <button
+                    key={r.query}
+                    type="button"
+                    onClick={() => setQ(r.query)}
+                    className="w-full flex items-center gap-3 py-3 border-b border-black/[0.08] dark:border-white/10 text-left active:opacity-60 transition"
+                  >
+                    <SearchIcon className="text-ink-secondary text-base shrink-0" />
+                    <span className="text-[17px] text-ink-primary truncate">{r.query}</span>
+                  </button>
+                ))}
+              </>
+            )
+          ) : scope === "drifie" ? (
+            results
+          ) : libraryMatches.length === 0 ? (
+            <p className="py-16 text-center text-ink-secondary text-sm">No songs in your Library match &ldquo;{q.trim()}&rdquo;.</p>
           ) : (
             <div>
-              {searchResults.map((t, i) => (
-                <SongRow
-                  key={t.id}
-                  t={t}
-                  index={i}
-                  onPlay={(track) => personalAdd(track, true)}
-                  onAdd={(track) => personalAdd(track, false)}
-                />
+              {libraryMatches.map((t, i) => (
+                <SongRow key={t.id} t={t} index={i} onPlay={onPlay} onAdd={onAdd} />
               ))}
             </div>
           )}
-        </section>
-      )}
-    </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        aria-label="Close search"
+        onClick={onClose}
+        className="md:hidden lg lg-btn fixed z-50 right-4 top-[calc(env(safe-area-inset-top)+10px)] w-11 h-11 rounded-full flex items-center justify-center text-ink-primary anim-search-x"
+      >
+        <XIcon className="text-[18px]" />
+      </button>
+    </>
   );
 }

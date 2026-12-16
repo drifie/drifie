@@ -66,7 +66,7 @@ export default function JamLobby() {
 
   return (
     <div className="pt-6 max-w-2xl">
-      <h2 className="text-[32px] font-bold tracking-tight text-ink-primary mb-2">Jam together</h2>
+      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-2">Jam together</h2>
       <p className="text-ink-secondary mb-8">
         One host plays, everyone listens in sync. Anyone in the room can add songs to the shared queue.
       </p>
