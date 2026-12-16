@@ -161,14 +161,14 @@ export default function AppShell() {
               over this scroller, so content passes underneath the glass.
               Padding keeps the first/last items clear of both. */}
           <TopBar title={title} />
-          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-[calc(env(safe-area-inset-top)+52px)] sm:pt-[calc(env(safe-area-inset-top)+56px)] pb-[calc(env(safe-area-inset-bottom)+156px)] md:pb-6">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-[calc(env(safe-area-inset-top)+52px)] sm:pt-[calc(env(safe-area-inset-top)+56px)] pb-[calc(env(safe-area-inset-bottom)+156px)] md:pb-28">
             <div key={pathname} className="max-w-7xl mx-auto w-full min-w-0 px-3 sm:px-6 pt-2 pb-6 sm:pb-8 anim-page-in">
               <Outlet />
             </div>
           </div>
         </main>
       </div>
-      <div className="absolute md:static bottom-0 inset-x-0 z-20 flex flex-col pointer-events-none md:pointer-events-auto [&>*]:pointer-events-auto">
+      <div className="absolute bottom-0 inset-x-0 md:left-[240px] z-20 flex flex-col pointer-events-none [&>*]:pointer-events-auto">
         <NowPlayingBar />
         <MobileTabBar />
       </div>

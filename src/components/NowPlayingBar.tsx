@@ -514,11 +514,17 @@ export default function NowPlayingBar() {
   const flyFromRef = React.useRef<DOMRect | null>(null);
   const [artFlying, setArtFlying] = React.useState(false);
   // Direction of the last cover/disc change (for the morph animation).
-  const prevArtViewRef = React.useRef(0);
-  const artDir = artView >= prevArtViewRef.current ? 1 : -1;
-  React.useEffect(() => {
-    prevArtViewRef.current = artView;
-  }, [artView]);
+  // Which view we came from, captured at the moment artView changes
+  // (not in an effect, so later re-renders can't restart the slide).
+  const artAnimRef = React.useRef({ view: 0, from: 0 });
+  if (artAnimRef.current.view !== artView) {
+    artAnimRef.current = { view: artView, from: artAnimRef.current.view };
+  }
+  const artFrom = artAnimRef.current.from;
+  // Cover slides in from the left (no rotation); the record rolls in from
+  // the right with a spin. Disc -> disc+arm only swings the arm.
+  const coverSlide = artView === 0 && artFrom !== 0 ? "anim-slide-from-left" : "";
+  const discSlide = artView !== 0 && artFrom === 0 ? "anim-disc-roll-in" : "";
   const artStartRef = React.useRef<{
     x: number;
     y: number;
@@ -1268,7 +1274,7 @@ export default function NowPlayingBar() {
   if (!track) return null;
 
   return (
-    <footer className="lg min-h-[60px] sm:h-[72px] mx-4 sm:mx-3 mb-2 mt-1 rounded-[22px] sm:rounded-[20px] px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
+    <footer className="lg min-h-[60px] sm:h-[72px] mx-4 sm:mx-4 mb-2 md:mb-4 mt-1 rounded-[22px] sm:rounded-[20px] px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary">
       {track ? (
         <>
           {/* Left: track info */}
@@ -1682,13 +1688,13 @@ export default function NowPlayingBar() {
                     key={track.id}
                     src={track.thumbnail}
                     alt=""
-                    className="w-full aspect-square object-cover rounded-[12px] shadow-[0_12px_32px_rgba(0,0,0,0.18)] anim-cover-in"
+                    className={`w-full aspect-square object-cover rounded-[12px] shadow-[0_12px_32px_rgba(0,0,0,0.18)] ${coverSlide}`}
                     style={{ visibility: artFlying ? "hidden" : undefined }}
                   />
                 )}
                 {artView === 1 && (
                   <div
-                    className={`relative aspect-square w-full rounded-full shadow-popover ring-1 ring-black/50 ${artDir > 0 ? "anim-disc-in" : ""}`}
+                    className={`relative aspect-square w-full rounded-full shadow-popover ring-1 ring-black/50 ${discSlide}`}
                   >
                     <div
                       className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
@@ -1723,7 +1729,7 @@ export default function NowPlayingBar() {
                   </div>
                 )}
                 {artView === 2 && (
-                  <div className="relative aspect-square w-full">
+                  <div className={`relative aspect-square w-full ${discSlide}`}>
                     <div className="absolute inset-0 rounded-full shadow-popover ring-1 ring-black/50">
                       <div
                         className="absolute inset-0 rounded-full overflow-hidden anim-spin-slow"
@@ -1926,7 +1932,7 @@ export default function NowPlayingBar() {
               </div>
 
               <div
-                className="max-w-[420px] mx-auto w-full mt-3 flex items-center justify-between"
+                className="max-w-[420px] mx-auto w-full mt-7 mb-2 flex items-center justify-between"
                 onClick={(e) => e.stopPropagation()}
               >
                 <button
