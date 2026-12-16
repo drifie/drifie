@@ -322,9 +322,11 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); 
    of the animation (re-blurring every frame is what stutters there),
    and the travelling tab lens never blurs. */
 .lg-moving {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  background-color: rgb(var(--lg-fill) / calc(0.55 + var(--glass-tint) * 0.35)) !important;
+  /* Same fill as the resting glass (no tint jump mid-animation on
+     Android); only the blur is lighter while moving, which keeps it
+     cheap without changing the shade. */
+  -webkit-backdrop-filter: blur(8px) saturate(170%) !important;
+  backdrop-filter: blur(8px) saturate(170%) !important;
 }
 html.platform-android .lg {
   -webkit-backdrop-filter: blur(12px) saturate(170%);

@@ -86,6 +86,9 @@ export default function AppShell() {
   // State lives in a tiny store (lib/dock) so scrolling never
   // re-renders AppShell / the page - only the two bars.
   const lastScrollRef = React.useRef(0);
+  // Hysteresis: at most one collapse/expand per 350 ms, so small
+  // direction wobbles while scrolling cannot restart the animation.
+  const lastDockToggleRef = React.useRef(0);
   const onMainScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const y = e.currentTarget.scrollTop;
     const dy = y - lastScrollRef.current;
@@ -96,12 +99,19 @@ export default function AppShell() {
       if (min) setMin(false);
       return;
     }
+    const now = Date.now();
+    const canToggle = now - lastDockToggleRef.current > 350;
     if (y < 24) {
-      if (min) setMin(false);
-    } else if (dy > 6 && !min) {
+      if (min) {
+        setMin(false);
+        lastDockToggleRef.current = now;
+      }
+    } else if (canToggle && dy > 6 && !min) {
       setMin(true);
-    } else if (dy < -10 && min) {
+      lastDockToggleRef.current = now;
+    } else if (canToggle && dy < -10 && min) {
       setMin(false);
+      lastDockToggleRef.current = now;
     }
   };
   React.useEffect(() => {

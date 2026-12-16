@@ -75,7 +75,9 @@ export function flipFrom(
     right: Math.max(from.right, to.right),
     bottom: Math.max(from.bottom, to.bottom),
   };
-  // Clear any ghost from a previous flight before adding a new one.
+  // Finish any previous flight properly first (restores the real layer).
+  // Just deleting its ghost left the real layer stuck hidden.
+  (el as any).__flipDone?.();
   parent.querySelectorAll("[data-flip-ghost]").forEach((g) => g.remove());
 
   // The ghost MUST NOT join the parent's flex/grid row: as a flex item
@@ -89,7 +91,10 @@ export function flipFrom(
     inset: "0",
     overflow: "visible",
     pointerEvents: "none",
-    zIndex: "5",
+    // BEHIND the bar's content (the parent is an isolated stacking
+    // context): at z 5 the ghost covered the song pill / tabs and the
+    // bar looked blank while scrolling back up.
+    zIndex: "-1",
   });
   const ghost = el.cloneNode(false) as HTMLElement;
   ghost.removeAttribute("id");
@@ -107,8 +112,7 @@ export function flipFrom(
   wrap.appendChild(ghost);
   parent.appendChild(wrap);
 
-  // Hide the stretched real layer behind the ghost for the flight.
-  const prevVis = el.style.visibility;
+  // Hide the real layer behind the ghost for the flight.
   el.style.visibility = "hidden";
 
   const box = (r: DOMRect) =>
@@ -121,9 +125,11 @@ export function flipFrom(
   const done = () => {
     if (settled) return;
     settled = true;
-    el.style.visibility = prevVis;
+    el.style.visibility = "";
     wrap.remove();
+    if ((el as any).__flipDone === done) (el as any).__flipDone = undefined;
   };
+  (el as any).__flipDone = done;
   anim.onfinish = done;
   anim.oncancel = done;
   // Belt and braces: even if neither event ever fires, the ghost must
