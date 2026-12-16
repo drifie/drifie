@@ -95,6 +95,8 @@ interface JamState {
   pause: () => Promise<void>;
   next: () => Promise<void>;
   seek: (positionMs: number) => Promise<void>;
+  /** Jam Sync button: host re-anchors the whole room, a participant re-syncs itself. */
+  resync: () => Promise<void>;
   jumpToTrack: (trackId: string) => Promise<void>;
   moveInQueue: (trackId: string, direction: "up" | "down") => Promise<void>;
   removeFromQueue: (trackId: string) => Promise<void>;
@@ -356,7 +358,11 @@ export const useJamStore = create<JamState>((set, get) => {
       seekLagMs = Math.min(800, Math.max(0, seekLagMs + driftMs * 0.6));
       lastSeekAt = 0;
     }
-    if (Math.abs(driftMs) > 350) {
+    // The host is the room's audible reference: hard-seeking it against
+    // its own (estimated) anchor made the host phone stutter. Host only
+    // jumps for huge gaps (e.g. back from background); otherwise trims.
+    const hardSeekAt = get().myRole === "host" ? 2500 : 350;
+    if (Math.abs(driftMs) > hardSeekAt) {
       // Clearly out: jump straight back in (aimed ahead by the learnt lag).
       if (sinceSeek > 700) jamSeek(audioRef, target);
     } else if (Math.abs(driftMs) > 40) {
@@ -368,6 +374,16 @@ export const useJamStore = create<JamState>((set, get) => {
     }
     if (holdMuteUntilSynced && Math.abs(driftMs) < 120) releaseHoldMute(audioRef);
   };
+
+  // Sync button: the server re-anchored the room clock; every client
+  // (host included) jumps to the live target once, then the normal
+  // drift correction carries on.
+  socket.on("jam_resync", () => {
+    const { room, audioRef } = get();
+    if (!room?.isPlaying || !audioRef || audioRef.readyState < 2) return;
+    const target = targetPositionMs(room, get().lastSyncAt);
+    if (target != null) jamSeek(audioRef, target);
+  });
 
   socket.on("room_state", (room: RoomSnapshot) => {
     startClockSampling();
@@ -885,21 +901,13 @@ export const useJamStore = create<JamState>((set, get) => {
       // queued track then carries a direct CDN URL every phone can
       // play, even while the Render backend cannot resolve YouTube.
       track = await preferSaavnVersion(track);
-      // Resolve the direct stream URL on the host first so every
-      // client in the room can start instantly with no per-client
-      // resolve delay. JioSaavn tracks already carry their URL.
+      // Queue immediately. The old code awaited a YouTube stream resolve
+      // (up to 3.5 s) before emitting, which froze the host's UI on every
+      // add. A still-YouTube track is warmed in the background instead;
+      // each client resolves it when it plays.
       if (!track.streamUrl && track.source !== "jiosaavn") {
-        try {
-          const r = await Promise.race([
-            resolveAudioUrl(track.id),
-            new Promise<never>((_, rej) =>
-              setTimeout(() => rej(new Error("resolve timeout")), 3500),
-            ),
-          ]);
-          track = { ...track, streamUrl: r.url, streamExpiresAt: r.expiresAt };
-        } catch {
-          /* queue as-is; clients will resolve themselves */
-        }
+        const id = track.id;
+        void resolveAudioUrl(id).catch(() => {});
       }
       const sock = getSocket();
       await new Promise<void>((resolve, reject) => {
@@ -912,6 +920,29 @@ export const useJamStore = create<JamState>((set, get) => {
 
     async play() {
       getSocket().emit("host_play", {});
+    },
+    async resync() {
+      const { myRole, room, audioRef } = get();
+      if (!room) return;
+      if (myRole === "host") {
+        // Server re-anchors at its live position and broadcasts
+        // room_state + jam_resync; every phone (us too) jumps on receipt.
+        // An older server without host_resync never answers: fall back
+        // to re-syncing this phone only (below) after 3 s.
+        const ok = await new Promise<boolean>((resolve) => {
+          getSocket()
+            .timeout(3000)
+            .emit("host_resync", {}, (err: any, resp: any) => resolve(!err && !!resp?.ok));
+        });
+        if (ok) return;
+      }
+      // Participant: fresh clock sample, then jump to the live position.
+      clockBestRttMs = Infinity;
+      await sampleServerClock();
+      const target = targetPositionMs(get().room ?? room, get().lastSyncAt);
+      if (audioRef && target != null && (get().room ?? room).isPlaying) {
+        jamSeek(audioRef, target);
+      }
     },
     async pause() {
       getSocket().emit("host_pause", {});
@@ -1094,7 +1125,9 @@ async _syncAudio(room) {
         set({ _lastSyncedRoomIsPlaying: room.isPlaying });
       }
 
-      if (driftMs > 500) {
+      // Same rule as the drift corrector: the host is not yanked by
+      // every room_state (queue edits etc.), only by huge gaps.
+      if (driftMs > (get().myRole === "host" ? 2500 : 500)) {
         audioRef.currentTime = target;
         audioRef.playbackRate = 1;
       }

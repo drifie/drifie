@@ -300,6 +300,32 @@ io.on("connection", (socket: Socket) => {
     },
   );
 
+  // --------------------------------------------------------------------
+  // host_resync — host presses Sync: re-anchor the room clock at the
+  // current server position and rebroadcast. Every client hard-seeks
+  // to the anchor on receipt, so all devices jump back in line at once
+  // instead of crawling via drift correction. Position is derived
+  // server-side so the host never sends a stale local clock.
+  // --------------------------------------------------------------------
+  socket.on("host_resync", (_: unknown, ack?: (resp: any) => void) => {
+    const meta = socketMeta.get(socket.id);
+    const room = meta && getRoom(meta.roomId);
+    if (!room) return ack?.({ ok: false, error: "No room" });
+    if (room.hostId !== socket.id) return ack?.({ ok: false, error: "Not host" });
+    if (!room.currentTrackId) return ack?.({ ok: false, error: "No track loaded" });
+
+    if (room.isPlaying && room.playingStartedAt) {
+      room.playingOffsetMs = Math.max(
+        0,
+        room.playingOffsetMs + (Date.now() - room.playingStartedAt),
+      );
+      room.playingStartedAt = Date.now();
+    }
+    io.to(room.id).emit("room_state", snapshotRoom(room));
+    io.to(room.id).emit("jam_resync", { at: Date.now() });
+    ack?.({ ok: true });
+  });
+
   socket.on("host_next", (_: unknown, ack?: (resp: any) => void) => {
     const meta = socketMeta.get(socket.id);
     const room = meta && getRoom(meta.roomId);

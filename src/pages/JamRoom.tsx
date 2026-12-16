@@ -165,7 +165,6 @@ export default function JamRoom() {
   // The JamRoom timestamp everyone agrees on. We keep two: local audio
   // time (the host's actual player clock, slightly more accurate) and
   // room.positionMs (the server-anchored clock visible to everyone).
-  const [localAudioMs, setLocalAudioMs] = React.useState(0);
   const [audioDuration, setAudioDuration] = React.useState(0);
   // Smooth interpolation of room.positionMs between server updates.
   const [livePosMs, setLivePosMs] = React.useState(0);
@@ -179,6 +178,48 @@ export default function JamRoom() {
     setLivePosMs(room.positionMs);
   }, [room?.positionMs, room?.isPlaying]);
   const [copied, setCopied] = React.useState(false);
+  const resync = useJamStore((s) => s.resync);
+  const [syncState, setSyncState] = React.useState<"idle" | "busy" | "done" | "fail">("idle");
+  const onSync = async () => {
+    setSyncState("busy");
+    try {
+      await resync();
+      setSyncState("done");
+    } catch {
+      setSyncState("fail");
+    }
+    window.setTimeout(() => setSyncState("idle"), 1800);
+  };
+  // Audio output: real device picker where the browser has one
+  // (selectAudioOutput + setSinkId). Phone WebViews (Android/iOS) do not
+  // expose it - there the OS routes audio to the connected Bluetooth /
+  // headphones automatically, so say that honestly and offer a reconnect.
+  const [audioMsg, setAudioMsg] = React.useState<string | null>(null);
+  const onAudioOutput = async () => {
+    const md: any = navigator.mediaDevices;
+    const a: any = audioRef;
+    if (md?.selectAudioOutput && a?.setSinkId) {
+      try {
+        const dev = await md.selectAudioOutput();
+        await a.setSinkId(dev.deviceId);
+        setAudioMsg(`Playing on ${dev.label || "selected device"}`);
+      } catch {
+        setAudioMsg(null);
+      }
+      return;
+    }
+    setAudioMsg(
+      "Connect Bluetooth / headphones in your phone Settings - audio moves to the connected device automatically.",
+    );
+  };
+  const reconnectAudio = () => {
+    const a = audioRef;
+    if (!a) return;
+    a.muted = false;
+    a.play().catch(() => {});
+    void resync().catch(() => {});
+    setAudioMsg(null);
+  };
   const [nameDraft, setNameDraft] = React.useState("");
   const [editingName, setEditingName] = React.useState(false);
   const [confirmingLeave, setConfirmingLeave] = React.useState(false);
@@ -192,27 +233,29 @@ export default function JamRoom() {
     seek(ms);
   };
 
-  // Pollers — must run unconditionally for stable hook order.
+  // One light ticker (was two 250 ms pollers re-rendering this whole
+  // page ~8x/s, a big part of the host-phone lag). State only changes
+  // when the displayed second or the duration actually changes.
   React.useEffect(() => {
+    if (!room) return;
+    let lastSec = -1;
+    let lastDur = -1;
     const id = setInterval(() => {
-      if (audioRef) {
-        setLocalAudioMs(audioRef.currentTime * 1000);
-        setAudioDuration((audioRef.duration || 0) * 1000);
+      const elapsed = room.isPlaying ? Date.now() - lastServerTsRef.current : 0;
+      const pos = room.positionMs + elapsed;
+      const sec = Math.floor(pos / 1000);
+      if (sec !== lastSec) {
+        lastSec = sec;
+        setLivePosMs(pos);
+      }
+      const d = audioRef && Number.isFinite(audioRef.duration) ? Math.round(audioRef.duration * 1000) : 0;
+      if (d !== lastDur) {
+        lastDur = d;
+        setAudioDuration(d);
       }
     }, 250);
     return () => clearInterval(id);
-  }, []);
-
-  // Re-tick room.positionMs every 250ms so the seek bar moves smoothly
-  // even though the server only emits room_state on state changes.
-  React.useEffect(() => {
-    if (!room) return;
-    const id = setInterval(() => {
-      const elapsed = room.isPlaying ? Date.now() - lastServerTsRef.current : 0;
-      setLivePosMs(room.positionMs + elapsed);
-    }, 250);
-    return () => clearInterval(id);
-  }, [room]);
+  }, [room, audioRef]);
 
   async function copyLink() {
     try {
@@ -383,12 +426,27 @@ export default function JamRoom() {
             {room.id}
           </div>
         </div>
-        <div className="flex gap-2 sm:gap-3 shrink-0">
+        <div className="flex flex-wrap gap-2 sm:gap-3 shrink-0">
           <button
             className="btn-pill-brand px-4 h-9 text-sm flex-1 sm:flex-initial"
             onClick={copyLink}
           >
             {copied ? "Link copied ✓" : "Copy invite link"}
+          </button>
+          <button
+            className="lg lg-btn h-9 px-4 rounded-full text-sm font-semibold text-ink-primary disabled:opacity-60"
+            onClick={onSync}
+            disabled={syncState === "busy"}
+            title={myRole === "host" ? "Bring every phone to the same spot" : "Re-sync this phone"}
+          >
+            {syncState === "busy" ? "Syncing…" : syncState === "done" ? "Synced ✓" : syncState === "fail" ? "Sync failed" : "Sync"}
+          </button>
+          <button
+            className="lg lg-btn h-9 px-4 rounded-full text-sm font-semibold text-ink-primary"
+            onClick={onAudioOutput}
+            title="Choose speaker / Bluetooth / headphones"
+          >
+            Audio
           </button>
           <button
             className="btn-icon text-ink-secondary hover:text-ink-primary text-sm gap-1.5 shrink-0"
@@ -398,6 +456,17 @@ export default function JamRoom() {
             <LogoutIcon className="text-base" /> Leave
           </button>
         </div>
+        {audioMsg && (
+          <div className="basis-full mt-2 flex items-center gap-3 text-[13px] text-ink-secondary">
+            <span className="flex-1">{audioMsg}</span>
+            <button className="text-brand font-semibold shrink-0" onClick={reconnectAudio}>
+              Reconnect audio
+            </button>
+            <button className="text-ink-tertiary shrink-0" onClick={() => setAudioMsg(null)} aria-label="Dismiss">
+              ✕
+            </button>
+          </div>
+        )}
       </div>
 
       {confirmingLeave && (
