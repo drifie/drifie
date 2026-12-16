@@ -2,6 +2,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { SearchIcon, GroupIcon, ArrowRightIcon } from "../components/icons";
+import { apiOrigin } from "../lib/config";
 
 export default function JamLobby() {
   const nav = useNavigate();
@@ -11,34 +12,55 @@ export default function JamLobby() {
 
   const [name, setName] = React.useState(myName);
   const [joinCode, setJoinCode] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
+  const [busyAction, setBusyAction] = React.useState<"create" | "join" | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
 
+  // Fast pre-flight: if the PC backend is unreachable (server off /
+  // different WiFi), fail in ~3s with a clear message instead of
+  // looking like the tap did nothing for 12 seconds.
+  async function serverReachable(): Promise<boolean> {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 3000);
+    try {
+      const r = await fetch(`${apiOrigin()}/api/health`, { signal: ctrl.signal });
+      return r.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  const unreachableMsg =
+    "PC server tak nahi pahuncha — PC par server chalu rakho aur phone ko usi WiFi par rakho, phir dobara try karo.";
+
   async function onCreate() {
-    setBusy(true);
+    setBusyAction("create");
     setErr(null);
     try {
+      if (!(await serverReachable())) throw new Error(unreachableMsg);
       await createRoom(name || "Host");
       const id = useJamStore.getState().room?.id;
       if (id) nav(`/jam/${id}`);
     } catch (e: any) {
       setErr(e.message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
   async function onJoin() {
-    setBusy(true);
+    setBusyAction("join");
     setErr(null);
     try {
+      if (!(await serverReachable())) throw new Error(unreachableMsg);
       await joinRoom(joinCode, name || "Guest");
       const id = useJamStore.getState().room?.id;
       if (id) nav(`/jam/${id}`);
     } catch (e: any) {
       setErr(e.message);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   }
 
@@ -61,15 +83,24 @@ export default function JamLobby() {
 
       <div className="grid sm:grid-cols-2 gap-4">
         <button
-          className="glass rounded-[24px] p-6 text-left transition group active:scale-[0.99]"
+          className="glass rounded-[24px] p-6 text-left transition group active:scale-[0.99] disabled:opacity-60"
           onClick={onCreate}
-          disabled={busy}
+          disabled={busyAction != null}
         >
           <GroupIcon className="text-3xl text-brand mb-3" />
           <div className="text-xl font-bold mb-1">Create a room</div>
           <p className="text-sm text-ink-secondary mb-4">You'll be the host — your player drives everyone.</p>
-          <div className="text-brand text-sm font-bold flex items-center gap-1 group-hover:gap-2 transition-all">
-            Start jamming <ArrowRightIcon className="text-sm" />
+          <div className="text-brand text-sm font-bold flex items-center gap-2 group-hover:gap-2 transition-all">
+            {busyAction === "create" ? (
+              <>
+                <span className="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                Creating room…
+              </>
+            ) : (
+              <>
+                Start jamming <ArrowRightIcon className="text-sm" />
+              </>
+            )}
           </div>
         </button>
 
@@ -85,11 +116,18 @@ export default function JamLobby() {
             maxLength={6}
           />
           <button
-            className="btn-pill-white mt-3 w-full h-10 text-sm"
+            className="btn-pill-white mt-3 w-full h-10 text-sm disabled:opacity-60"
             onClick={onJoin}
-            disabled={busy || joinCode.length < 4}
+            disabled={busyAction != null || joinCode.length < 4}
           >
-            Join
+            {busyAction === "join" ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                Joining…
+              </span>
+            ) : (
+              "Join"
+            )}
           </button>
         </div>
       </div>
