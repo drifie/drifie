@@ -15,6 +15,16 @@ import { ensureCookies, getCookiesState } from "./cookies.js";
 
 const PORT = Number(process.env.PORT ?? 3001);
 const HOST_GRACE_MS = 5 * 60 * 1000; // host can refresh and reclaim within 5 min
+// Promise.any rejects with an AggregateError whose message ("All
+// promises were rejected") hides why each resolver failed. Surface the
+// individual reasons (yt-dlp stderr tail, InnerTube error) instead.
+function explainErr(err: any, fallback: string): string {
+  if (err && Array.isArray(err.errors) && err.errors.length) {
+    return err.errors.map((e: any) => String(e?.message ?? e)).join(" || ");
+  }
+  return err?.message ?? fallback;
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -78,7 +88,7 @@ app.get("/api/stream/:videoId", async (req, res) => {
     const { audioUrl, expiresAt, track } = await resolveStream(req.params.videoId);
     res.json({ audioUrl, expiresAt, track });
   } catch (err: any) {
-    res.status(500).json({ error: err?.message ?? "resolve failed" });
+    res.status(500).json({ error: explainErr(err, "resolve failed") });
   }
 });
 
@@ -128,7 +138,7 @@ app.get("/api/audio/:videoId", async (req, res) => {
     }
     Readable.fromWeb(upstream.body as any).pipe(res);
   } catch (err: any) {
-    if (!res.headersSent) res.status(500).json({ error: err?.message ?? "audio proxy failed" });
+    if (!res.headersSent) res.status(500).json({ error: explainErr(err, "audio proxy failed") });
     else res.end();
   }
 });

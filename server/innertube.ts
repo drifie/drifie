@@ -160,7 +160,9 @@ function ytDlpGetUrlOnce(videoId: string, extractorArgs?: string): Promise<strin
     const timeout = setTimeout(() => {
       proc.kill("SIGKILL");
       reject(new Error(`yt-dlp timeout (${videoId})`));
-    }, 15_000);
+      // 40 s: on Render's free CPU, solving YouTube's JS challenge with
+      // deno (needed for signed formats) can take well over 15 s.
+    }, 40_000);
     proc.on("close", (code) => {
       clearTimeout(timeout);
       const url = stdout.trim().split("\n").filter(Boolean).pop();
