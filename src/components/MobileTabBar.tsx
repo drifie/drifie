@@ -2,7 +2,7 @@ import React from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { HomeIcon, SearchIcon, GroupIcon, LibraryIcon } from "./icons";
-import { useDock, flipFrom, fadeIn } from "../lib/dock";
+import { useDock, flipFrom, slideFrom } from "../lib/dock";
 
 // Phone navigation: iOS 26 Liquid Glass tab bar - a floating glass
 // capsule over the content, the selected tab sitting in a lighter glass
@@ -156,14 +156,35 @@ export default function MobileTabBar() {
   const capRef = React.useRef<HTMLDivElement | null>(null);
   const capBgRef = React.useRef<HTMLSpanElement | null>(null);
   const capRectRef = React.useRef<DOMRect | null>(null);
+  // Rects of every tab taken right when min flips (the store notifies
+  // synchronously, before React re-renders), so the tab that stays can
+  // glide into the circle / back out instead of popping.
+  const tabRectsRef = React.useRef<DOMRect[] | null>(null);
+  React.useEffect(
+    () =>
+      useDock.subscribe((st, prev) => {
+        if (st.min === prev.min) return;
+        const cap = capRef.current;
+        if (!cap) return;
+        tabRectsRef.current = Array.from(cap.querySelectorAll<HTMLElement>("[data-tab]")).map((t) =>
+          t.getBoundingClientRect(),
+        );
+      }),
+    [],
+  );
   React.useLayoutEffect(() => {
     const bg = capBgRef.current;
     if (!bg) return;
     const from = capRectRef.current;
     capRectRef.current = bg.getBoundingClientRect();
+    const tabsBefore = tabRectsRef.current;
+    tabRectsRef.current = null;
     if (from) {
       const cap = capRef.current;
-      if (flipFrom(bg, from, 460) && cap) fadeIn(Array.from(cap.querySelectorAll("a[aria-current='page']")), 60, 240);
+      if (flipFrom(bg, from, 540) && cap && tabsBefore) {
+        const tabs = Array.from(cap.querySelectorAll<HTMLElement>("[data-tab]"));
+        slideFrom(tabs, tabsBefore, 540);
+      }
     }
   }, [min]);
   React.useEffect(() => {
@@ -235,15 +256,15 @@ export default function MobileTabBar() {
                 : `transform 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), opacity 0.25s ease, background-color 0.3s ease, box-shadow 0.3s ease`,
             }}
           />
-          <NavLink to="/" end onClick={onTabClick(0)} className={({ isActive }) => item(0, isActive)}>
+          <NavLink to="/" end data-tab="0" onClick={onTabClick(0)} className={({ isActive }) => item(0, isActive)}>
             <HomeIcon className="text-[22px] shrink-0" />
             <span className={label}>Home</span>
           </NavLink>
-          <NavLink to="/search" onClick={onTabClick(1)} className={({ isActive }) => item(1, isActive)}>
+          <NavLink to="/search" data-tab="1" onClick={onTabClick(1)} className={({ isActive }) => item(1, isActive)}>
             <SearchIcon className="text-[22px] shrink-0" />
             <span className={label}>Search</span>
           </NavLink>
-          <NavLink to={jamTarget} onClick={onTabClick(2)} className={({ isActive }) => item(2, isActive)}>
+          <NavLink to={jamTarget} data-tab="2" onClick={onTabClick(2)} className={({ isActive }) => item(2, isActive)}>
             <span className="relative shrink-0">
               <GroupIcon className="text-[22px]" />
               {room && isPlaying && (
@@ -252,7 +273,7 @@ export default function MobileTabBar() {
             </span>
             <span className={`${label} max-w-[64px] truncate`}>{room ? room.id : "Jam"}</span>
           </NavLink>
-          <NavLink to="/liked" onClick={onTabClick(3)} className={({ isActive }) => item(3, isActive)}>
+          <NavLink to="/liked" data-tab="3" onClick={onTabClick(3)} className={({ isActive }) => item(3, isActive)}>
             <LibraryIcon className="text-[22px] shrink-0" />
             <span className={label}>Library</span>
           </NavLink>

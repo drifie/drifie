@@ -25,7 +25,7 @@ export const useDock = create<DockState>((set, get) => ({
 export const IS_ANDROID =
   typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
-const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 function reducedMotion(): boolean {
   try {
@@ -136,6 +136,31 @@ export function flipFrom(
   // not outlive the flight window.
   window.setTimeout(done, duration + 150);
   return true;
+}
+
+/**
+ * Apple Music-style move: elements that snapped to a new spot glide from
+ * where they were (translate only - compositor, no text distortion).
+ * Elements that were hidden before simply fade in.
+ */
+export function slideFrom(els: HTMLElement[], before: DOMRect[], duration = 460): void {
+  if (reducedMotion()) return;
+  els.forEach((e, i) => {
+    const b = before[i];
+    const a = e.getBoundingClientRect();
+    if (!a.width) return; // hidden now
+    if (!b || !b.width) {
+      e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 120, easing: EASE, fill: "backwards" });
+      return;
+    }
+    const dx = b.left - a.left;
+    const dy = b.top - a.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    e.animate(
+      [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: "none" }],
+      { duration, easing: EASE },
+    );
+  });
 }
 
 /** Fade + slight rise for content that snapped to a new spot. */

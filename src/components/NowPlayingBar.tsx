@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { apiOrigin } from "../lib/config";
 import { getJioSaavnArtist, searchJioSaavnArtists } from "../lib/jiosaavn";
 import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
-import { useDock, flipFrom, fadeIn } from "../lib/dock";
+import { useDock, flipFrom, slideFrom } from "../lib/dock";
 import { downloadTrack, getDownload } from "../lib/downloads";
 import { Share } from "@capacitor/share";
 import {
@@ -1351,17 +1351,17 @@ export default function NowPlayingBar() {
       const bg = footerBgRef.current;
       if (!footer || !bg) return;
       const from = bg.getBoundingClientRect();
+      // Song bar content (art, title, buttons) measured before the snap so
+      // it can glide down into / up out of the tab-bar row like Apple Music.
+      const kids = Array.from(footer.children).filter(
+        (c) => c !== bg && !(c as HTMLElement).hasAttribute("data-flip-ghost"),
+      ) as HTMLElement[];
+      const before = kids.map((k) => k.getBoundingClientRect());
       footer.dataset.dockMin = st.min ? "1" : "0";
       // Only animate when the player actually moved (phones). On desktop
-      // the layout does not change, and fading here made it blink.
-      if (flipFrom(bg, from, 460, window.innerWidth < 640 ? 30 : 20)) {
-        fadeIn(
-          Array.from(footer.children).filter(
-            (c) => c !== bg && !(c as HTMLElement).dataset?.flipGhost && !(c as HTMLElement).hasAttribute("data-flip-ghost"),
-          ),
-          80,
-          260,
-        );
+      // the layout does not change, and animating here made it blink.
+      if (flipFrom(bg, from, 540, window.innerWidth < 640 ? 30 : 20)) {
+        slideFrom(kids, before, 540);
       }
     });
   }, [hasTrack]);
