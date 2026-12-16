@@ -9,6 +9,7 @@ import MobileTabBar from "./MobileTabBar";
 import { useJamStore } from "../lib/store";
 import { passwordMatches } from "../lib/passwordHash";
 import { useDock } from "../lib/dock";
+import { startServerKeepAlive } from "../lib/socket";
 
 const ROUTE_TITLES: Record<string, string> = {
   "/": "Home",
@@ -178,6 +179,10 @@ export default function AppShell() {
   React.useEffect(() => {
     if (audioRef.current) bindAudio(audioRef.current);
   }, [bindAudio]);
+  // Keep the (free-tier) Jam server awake while the app is open.
+  React.useEffect(() => {
+    startServerKeepAlive();
+  }, []);
 
   // Android/system back button (native shell only): let the page
   // claim the press first (e.g. close the expanded player), and

@@ -744,10 +744,10 @@ export const useJamStore = create<JamState>((set, get) => {
           () =>
             reject(
               new Error(
-                "Server tak nahi pahuncha. PC server on hai aur phone usi WiFi par hai, check karke dobara try karo.",
+                "Jam server did not answer. Check your internet and try again.",
               ),
             ),
-          12000,
+          60000,
         );
         sock.emit("create_room", { name }, (resp: any) => {
           clearTimeout(timer);
@@ -784,10 +784,10 @@ export const useJamStore = create<JamState>((set, get) => {
           () =>
             reject(
               new Error(
-                "Server tak nahi pahuncha. PC server on hai aur phone usi WiFi par hai, check karke dobara try karo.",
+                "Jam server did not answer. Check your internet and try again.",
               ),
             ),
-          12000,
+          60000,
         );
         sock.emit(
           "join_room",

@@ -1,0 +1,17 @@
+name: Keep Jam server awake
+
+# Render's free tier sleeps after ~15 min without traffic, and waking
+# takes ~50 s (Jam then looked "down" unless someone had used it
+# recently). Ping it every 10 minutes so it stays awake.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /api/health
+        run: curl -fsS --max-time 90 https://jamify-api.onrender.com/api/health || true

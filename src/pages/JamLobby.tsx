@@ -15,12 +15,28 @@ export default function JamLobby() {
   const [busyAction, setBusyAction] = React.useState<"create" | "join" | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
 
-  // Fast pre-flight: if the PC backend is unreachable (server off /
-  // different WiFi), fail in ~3s with a clear message instead of
-  // looking like the tap did nothing for 12 seconds.
+  // Pre-flight: make sure the Jam server is awake. Render's free tier
+  // sleeps after ~15 min idle and needs ~50 s to wake; the old 3 s check
+  // failed every time it was asleep ("PC server tak nahi pahuncha"),
+  // which looked like Jam only worked while the PC was on.
+  const [waking, setWaking] = React.useState(false);
   async function serverReachable(): Promise<boolean> {
+    const deadline = Date.now() + 75000;
+    const showWake = setTimeout(() => setWaking(true), 2500);
+    try {
+      while (Date.now() < deadline) {
+        if (await pingOnce(Math.min(25000, deadline - Date.now()))) return true;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      return false;
+    } finally {
+      clearTimeout(showWake);
+      setWaking(false);
+    }
+  }
+  async function pingOnce(ms: number): Promise<boolean> {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 3000);
+    const t = setTimeout(() => ctrl.abort(), ms);
     try {
       const r = await fetch(`${apiOrigin()}/api/health`, { signal: ctrl.signal });
       return r.ok;
@@ -31,8 +47,7 @@ export default function JamLobby() {
     }
   }
 
-  const unreachableMsg =
-    "PC server tak nahi pahuncha — PC par server chalu rakho aur phone ko usi WiFi par rakho, phir dobara try karo.";
+  const unreachableMsg = "Jam server did not wake up. Check your internet and try again.";
 
   async function onCreate() {
     setBusyAction("create");
@@ -94,7 +109,7 @@ export default function JamLobby() {
             {busyAction === "create" ? (
               <>
                 <span className="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                Creating room…
+                {waking ? "Waking up the Jam server… (up to a minute)" : "Creating room…"}
               </>
             ) : (
               <>
@@ -123,7 +138,7 @@ export default function JamLobby() {
             {busyAction === "join" ? (
               <span className="inline-flex items-center gap-2">
                 <span className="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
-                Joining…
+                {waking ? "Waking up server…" : "Joining…"}
               </span>
             ) : (
               "Join"
