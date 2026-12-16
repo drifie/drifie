@@ -338,9 +338,16 @@ export const useJamStore = create<JamState>((set, get) => {
     };
     requestAnimationFrame(fade);
   };
+  // iOS (WKWebView/AVPlayer) re-buffers on every playbackRate change, so
+  // the speed-trim correction made iOS audio stutter ("keeps getting
+  // stuck") even though sync was fine. iOS only ever does clean jumps.
+  const IS_IOS =
+    typeof navigator !== "undefined" &&
+    (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   const jamSeek = (audio: HTMLAudioElement, targetMs: number) => {
     audio.currentTime = Math.max(0, targetMs + seekLagMs) / 1000;
-    audio.playbackRate = 1;
+    if (audio.playbackRate !== 1) audio.playbackRate = 1;
     lastSeekAt = Date.now();
   };
   const correctJamDrift = () => {
@@ -379,6 +386,14 @@ export const useJamStore = create<JamState>((set, get) => {
     // The host is the room's audible reference: hard-seeking it against
     // its own (estimated) anchor made the host phone stutter. Host only
     // jumps for huge gaps (e.g. back from background); otherwise trims.
+    if (IS_IOS) {
+      // No speed trims on iOS: tolerate small drift, one clean jump at
+      // most every 3 s when clearly out.
+      if (audioRef.playbackRate !== 1) audioRef.playbackRate = 1;
+      if (Math.abs(driftMs) > 400 && sinceSeek > 3000) jamSeek(audioRef, target);
+      if (holdMuteUntilSynced && Math.abs(driftMs) < 250) releaseHoldMute(audioRef);
+      return;
+    }
     const hardSeekAt = get().myRole === "host" ? 2500 : 350;
     if (Math.abs(driftMs) > hardSeekAt) {
       // Clearly out: jump straight back in (aimed ahead by the learnt lag).
