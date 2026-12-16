@@ -2,6 +2,11 @@ workflows:
   ios-ipa:
     name: iOS IPA (unsigned)
     max_build_duration: 60
+    # Speed: npm downloads and Swift packages are cached between builds.
+    cache:
+      cache_paths:
+        - $HOME/.npm
+        - $CM_BUILD_DIR/ios/App/build/SourcePackages
     scripts:
       - name: Setup Node 24
         script: |
@@ -11,20 +16,23 @@ workflows:
           nvm use 24 || true
           node -v
       - name: Install dependencies
-        script: npm ci
+        # --prefer-offline uses the cached ~/.npm instead of re-downloading.
+        script: npm ci --prefer-offline --no-audit --no-fund
       - name: Build web
         script: VITE_API_URL=https://jamify-api.onrender.com npm run build
       - name: Sync iOS
-        script: |
-          npx capacitor-assets generate --ios --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000'
-          npx cap sync ios
+        # App icon + splash are already committed in ios/App/App/Assets.xcassets,
+        # so `capacitor-assets generate` is no longer run on every build.
+        script: npx cap sync ios
       - name: Build unsigned IPA
+        # No `clean` (the machine is fresh anyway); no debug symbols or code index
+        # (not needed for a sideload IPA) - both just cost build time.
         script: |
           cd ios/App
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" clean build
+          xcodebuild -quiet -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" DEBUG_INFORMATION_FORMAT=dwarf COMPILER_INDEX_STORE_ENABLE=NO build
           cd ../..
           mkdir -p Payload
           cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -r drifie.ipa Payload
+          zip -qr drifie.ipa Payload
     artifacts:
       - drifie.ipa
