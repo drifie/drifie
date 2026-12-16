@@ -18,6 +18,46 @@ const ROUTE_TITLES: Record<string, string> = {
   "/profile": "Profile",
 };
 
+// Brand record used by the launch splash and the lock screen: grooved
+// vinyl with a static light sheen, red label (matches the app icon)
+// with the spindle hole in the exact centre, and a small white marker
+// on the label so the spin is visible.
+function BrandDisc({ size, spinning = true }: { size: number; spinning?: boolean }) {
+  return (
+    <div
+      className="relative rounded-full"
+      style={{
+        width: size,
+        height: size,
+        background:
+          "repeating-radial-gradient(circle at center, #08080a 0px, #08080a 2px, #17171c 3px, #060607 4.5px)",
+        boxShadow: "0 0 0 1px rgba(255,255,255,0.07), 0 18px 44px rgba(0,0,0,0.45)",
+      }}
+    >
+      <div className={`absolute inset-0 rounded-full ${spinning ? "anim-spin-disc" : ""}`}>
+        {/* red label */}
+        <div className="absolute inset-[31%] rounded-full bg-brand" style={{ boxShadow: "inset 0 0 0 2px rgba(0,0,0,0.18)" }}>
+          <div className="absolute inset-[22%] rounded-full" style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.35)" }} />
+          <span className="absolute left-1/2 top-[9%] h-[18%] w-[5%] -translate-x-1/2 rounded-full bg-white/90" />
+        </div>
+      </div>
+      {/* static sheen: light stays put while the record turns */}
+      <div
+        className="pointer-events-none absolute inset-0 rounded-full"
+        style={{
+          background:
+            "conic-gradient(from 215deg, transparent 0deg, rgba(255,255,255,0.13) 55deg, transparent 120deg, transparent 195deg, rgba(255,255,255,0.06) 250deg, transparent 310deg)",
+        }}
+      />
+      {/* spindle hole */}
+      <span
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black"
+        style={{ width: Math.max(6, size * 0.07), height: Math.max(6, size * 0.07), boxShadow: "0 0 0 1.5px rgba(255,255,255,0.55)" }}
+      />
+    </div>
+  );
+}
+
 export default function AppShell() {
   const pathname = useLocation().pathname;
   const room = useJamStore((s) => s.room);
@@ -65,8 +105,8 @@ export default function AppShell() {
   // Splash: disc logo scales in, holds briefly, then fades away.
   const [splashPhase, setSplashPhase] = React.useState<0 | 1 | 2>(0);
   React.useEffect(() => {
-    const t1 = setTimeout(() => setSplashPhase(1), 950);
-    const t2 = setTimeout(() => setSplashPhase(2), 1500);
+    const t1 = setTimeout(() => setSplashPhase(1), 1150);
+    const t2 = setTimeout(() => setSplashPhase(2), 1650);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -133,25 +173,17 @@ export default function AppShell() {
         <MobileTabBar />
       </div>
       {locked && (
-        <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-white dark:bg-[#0b0b0f] px-6">
-          <div
-            className="anim-splash-in relative flex h-20 w-20 items-center justify-center rounded-full bg-black shadow-popover ring-1 ring-black/60 overflow-hidden"
-            style={{
-              backgroundImage:
-                "repeating-radial-gradient(circle at center, #0a0a0d 0px, #0a0a0d 3px, #1b1b22 4px, #050507 6px)",
-            }}
-          >
-            <span className="rounded-full bg-white/10 ring-1 ring-white/25 px-2 py-0.5 text-[10px] font-black italic text-white">
-              drifie
-            </span>
+        <div className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-5 bg-[#f2f2f7] dark:bg-black px-6">
+          <div className="anim-disc-intro">
+            <BrandDisc size={84} />
           </div>
-          <div className="anim-splash-in text-center">
-            <div className="text-[20px] font-black tracking-tight text-ink-primary">drifie locked</div>
+          <div className="anim-splash-text text-center">
+            <div className="text-[22px] font-bold tracking-[-0.02em] text-ink-primary">drifie is locked</div>
             <div className="text-xs text-ink-secondary mt-0.5">Enter your password to open the app</div>
           </div>
           <form
             key={lockAttempts}
-            className={`anim-splash-in flex w-full max-w-[320px] flex-col items-center gap-3 ${lockError ? "anim-shake" : ""}`}
+            className={`anim-splash-text flex w-full max-w-[320px] flex-col items-center gap-3 ${lockError ? "anim-shake" : ""}`}
             onSubmit={(e) => {
               e.preventDefault();
               unlock();
@@ -167,7 +199,7 @@ export default function AppShell() {
               }}
               placeholder="Password"
               aria-label="App password"
-              className="search-pill h-12 w-full text-center text-base"
+              className="lg search-pill rounded-full h-12 w-full text-center text-base"
             />
             {lockError && <p className="text-xs font-semibold text-brand">Wrong password — try again</p>}
             <button
@@ -181,26 +213,17 @@ export default function AppShell() {
       )}
       {splashPhase < 2 && (
         <div
-          className={`fixed inset-0 z-[60] flex flex-col items-center justify-center gap-5 bg-white dark:bg-[#0b0b0f] transition-opacity duration-500 ease-out ${
-            splashPhase === 1 ? "opacity-0 pointer-events-none" : "opacity-100"
+          className={`fixed inset-0 z-[60] flex flex-col items-center justify-center gap-6 bg-[#f2f2f7] dark:bg-black transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            splashPhase === 1 ? "opacity-0 scale-[1.08] pointer-events-none" : "opacity-100"
           }`}
           aria-hidden="true"
         >
-          <div
-            className="anim-splash-in relative flex h-28 w-28 items-center justify-center rounded-full bg-black shadow-popover ring-1 ring-black/60 overflow-hidden"
-            style={{
-              backgroundImage:
-                "repeating-radial-gradient(circle at center, #0a0a0d 0px, #0a0a0d 3px, #1b1b22 4px, #050507 6px)",
-            }}
-          >
-            <span className="rounded-full bg-white/10 ring-1 ring-white/25 px-2.5 py-1 text-[11px] font-black italic text-white shadow">
-              drifie
-            </span>
-            <span className="absolute left-1/2 top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black ring-2 ring-white/50" />
+          <div className="anim-disc-intro">
+            <BrandDisc size={132} />
           </div>
-          <div className="anim-splash-in text-center">
-            <div className="text-[22px] font-black tracking-tight text-ink-primary">drifie</div>
-            <div className="text-xs text-ink-secondary mt-0.5">your music, everywhere</div>
+          <div className="anim-splash-text text-center">
+            <div className="text-[30px] font-bold tracking-[-0.03em] text-ink-primary leading-none">drifie</div>
+            <div className="text-[13px] text-ink-secondary mt-1.5">your music, everywhere</div>
           </div>
         </div>
       )}

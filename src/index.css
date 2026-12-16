@@ -300,6 +300,21 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); 
   to { opacity: 1; transform: scale(1); }
 }
 .anim-splash-in { animation: splash-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; will-change: transform, opacity; }
+/* Launch splash / lock screen: record spins in from small with a spring,
+   keeps turning; the wordmark rises in just after. */
+@keyframes disc-intro {
+  0% { opacity: 0; transform: scale(0.55) rotate(-160deg); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes splash-text {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes spin-disc { to { transform: rotate(360deg); } }
+.anim-disc-intro { animation: disc-intro 0.8s cubic-bezier(0.34, 1.3, 0.64, 1) both; will-change: transform, opacity; }
+.anim-splash-text { animation: splash-text 0.5s cubic-bezier(0.32, 0.72, 0, 1) 0.28s both; }
+.anim-spin-disc { animation: spin-disc 2.4s linear infinite; }
 @keyframes shake-x {
   0%, 100% { transform: translateX(0); }
   20% { transform: translateX(-9px); }
