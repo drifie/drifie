@@ -54,6 +54,14 @@ export default function AppShell() {
     }
   };
 
+  // iOS builds get the Apple Music-style Liquid Glass theme layer
+  // (html.platform-ios in index.css); Android/web stay as-is.
+  React.useEffect(() => {
+    if (Capacitor.getPlatform() === "ios") {
+      document.documentElement.classList.add("platform-ios");
+    }
+  }, []);
+
   // Splash: disc logo scales in, holds briefly, then fades away.
   const [splashPhase, setSplashPhase] = React.useState<0 | 1 | 2>(0);
   React.useEffect(() => {
