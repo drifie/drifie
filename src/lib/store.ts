@@ -160,7 +160,94 @@ function loadHistory(): JamState["history"] {
 export const useJamStore = create<JamState>((set, get) => {
   const socket = getSocket();
 
+  // ---- Jam sync hardening (inter-phone delay fix) --------------------
+  // 1) Clock offset: sample server time via /api/health and keep the
+  //    lowest-RTT sample (NTP-style min-delay filter). Converting the
+  //    server anchor with this offset removes the systematic
+  //    transit-time lag every phone used to have.
+  // 2) targetPositionMs(): the true track position "now", computed
+  //    from the server anchor at call time (never a stale capture).
+  // 3) Drift corrector (1s): gentle playbackRate nudge for small
+  //    drift, hard seek only past 1.5s. Jam playback only.
+  let clockOffsetMs: number | null = null;
+  let clockBestRttMs = Infinity;
+  let clockTimerStarted = false;
+  let preloadAudio: HTMLAudioElement | null = null;
+
+  const targetPositionMs = (
+    snap: RoomSnapshot | null | undefined,
+    syncAt: number | null,
+  ): number | null => {
+    if (!snap) return null;
+    if (
+      snap.isPlaying &&
+      snap.playingStartedAt != null &&
+      snap.playingOffsetMs != null &&
+      clockOffsetMs != null
+    ) {
+      const serverNowEst = Date.now() + clockOffsetMs;
+      return Math.max(0, snap.playingOffsetMs + (serverNowEst - snap.playingStartedAt));
+    }
+    if (snap.isPlaying && syncAt != null) {
+      return snap.positionMs + Math.max(0, Date.now() - syncAt);
+    }
+    return snap.positionMs;
+  };
+
+  const sampleServerClock = async () => {
+    try {
+      const t0 = Date.now();
+      const res = await fetch(`${apiOrigin()}/api/health`);
+      const t1 = Date.now();
+      if (!res.ok) return;
+      const data: any = await res.json();
+      const serverTime = Number(data?.time);
+      if (!Number.isFinite(serverTime)) return;
+      const rtt = t1 - t0;
+      if (rtt < clockBestRttMs) {
+        clockBestRttMs = rtt;
+        clockOffsetMs = serverTime - Math.round((t0 + t1) / 2);
+      }
+    } catch {
+      /* offline: keep the last offset, or fall back to receipt extrapolation */
+    }
+  };
+
+  const startClockSampling = () => {
+    if (clockTimerStarted) return;
+    clockTimerStarted = true;
+    void sampleServerClock();
+    setInterval(() => {
+      void sampleServerClock();
+    }, 20000);
+    // Drift corrector: keeps every phone locked to the server anchor
+    // for the whole song, not just at room_state events.
+    setInterval(() => {
+      const { room, audioRef } = get();
+      if (!audioRef) return;
+      if (!room?.isPlaying) {
+        if (audioRef.playbackRate !== 1) audioRef.playbackRate = 1;
+        return;
+      }
+      if (audioRef.paused || audioRef.seeking || audioRef.readyState < 3) return;
+      const target = targetPositionMs(room, get().lastSyncAt);
+      if (target == null || !Number.isFinite(audioRef.currentTime)) return;
+      const driftMs = target - audioRef.currentTime * 1000; // > 0 = we are behind
+      if (Math.abs(driftMs) > 1500) {
+        audioRef.currentTime = target / 1000;
+        audioRef.playbackRate = 1;
+      } else if (driftMs > 250) {
+        audioRef.playbackRate = 1.08;
+      } else if (driftMs < -250) {
+        audioRef.playbackRate = 0.92;
+      } else if (audioRef.playbackRate !== 1) {
+        audioRef.playbackRate = 1;
+      }
+    }, 1000);
+  };
+
   socket.on("room_state", (room: RoomSnapshot) => {
+    startClockSampling();
     set({ room, lastSyncAt: Date.now() });
     // Clear the host-disconnected banner if the host slot is filled —
     // either by ourselves (we just reclaimed) or by someone else.
@@ -692,7 +779,7 @@ export const useJamStore = create<JamState>((set, get) => {
     // Audio sync helpers
     // ------------------------------------------------------------------
 async _syncAudio(room) {
-      const { audioRef, audioUrl, audioUrlExpiresAt, audioUrlTrackId, lastSyncAt } = get();
+      const { audioRef, audioUrl, audioUrlExpiresAt, audioUrlTrackId } = get();
       const wantTrackId = room.currentTrackId;
       if (!wantTrackId) {
         audioRef?.pause();
@@ -771,24 +858,34 @@ async _syncAudio(room) {
         // a manual click. The personal-mode block does the same.
         const wasMuted = audioRef.muted;
         if (!wasMuted) audioRef.muted = true;
+        audioRef.playbackRate = 1;
         audioRef.src = url;
         audioRef.load();
         // currentTime set before metadata loads is silently ignored by
-        // most browsers. Re-apply once loadedmetadata fires, and try
-        // play() if the room is currently playing so late-joiners
-        // actually hear audio without waiting for a host action.
+        // most browsers. Re-apply once loadedmetadata fires, using a
+        // FRESH target computed at that moment — not a value captured
+        // when load() started. Capturing it at load time was the main
+        // inter-phone delay: however long buffering took (often 1-3s),
+        // that phone stayed exactly that far behind the host forever.
+        const freshTarget = () => targetPositionMs(get().room ?? room, get().lastSyncAt);
+        const seekToFresh = () => {
+          const t = freshTarget();
+          if (t != null && Math.abs(audioRef.currentTime * 1000 - t) > 200) {
+            audioRef.currentTime = t / 1000;
+          }
+        };
         const onLoaded = () => {
-          const drift = Math.abs(audioRef.currentTime * 1000 - extrapolatedMs);
-          if (drift > 750) audioRef.currentTime = extrapolatedMs / 1000;
+          seekToFresh();
           audioRef.removeEventListener("loadedmetadata", onLoaded);
         };
         const onCanPlay = () => {
-          // Try play() here — audio has enough data to start now, and
-          // because we muted before load() this usually bypasses the
-          // browser's autoplay gate (Chrome/Safari/Firefox all allow
-          // muted playback without a gesture).
-          if (room.isPlaying && audioRef.paused) {
-            audioRef.play().catch(() => {});
+          // Seek to the live position BEFORE starting playback, so
+          // the first audible sample is already in sync. Muted
+          // playback from load() usually bypasses the autoplay gate.
+          const live = get().room ?? room;
+          if (live.isPlaying) {
+            seekToFresh();
+            if (audioRef.paused) audioRef.play().catch(() => {});
           }
           if (!wasMuted && audioRef.muted) audioRef.muted = false;
           audioRef.removeEventListener("canplay", onCanPlay);
@@ -802,10 +899,9 @@ async _syncAudio(room) {
       // been playing for N seconds would be ~N * 1000 — and any unrelated
       // room_state broadcast (e.g. add_to_queue) would jerk the audio
       // back to the snapshot's stale position.
+      // Fresh anchor conversion (with clock offset when sampled).
       const extrapolatedMs =
-        room.isPlaying && lastSyncAt
-          ? room.positionMs + Math.max(0, Date.now() - lastSyncAt)
-          : room.positionMs;
+        targetPositionMs(get().room ?? room, get().lastSyncAt) ?? room.positionMs;
 
       const driftMs = Math.abs(audioRef.currentTime * 1000 - extrapolatedMs);
       const target = extrapolatedMs / 1000;
@@ -823,13 +919,39 @@ async _syncAudio(room) {
         set({ _lastSyncedRoomIsPlaying: room.isPlaying });
       }
 
-      if (driftMs > 750) {
+      if (driftMs > 500) {
         audioRef.currentTime = target;
+        audioRef.playbackRate = 1;
+      }
+
+      // Preload the next track when it has a direct CDN URL, so the
+      // next transition starts instantly on every phone. Proxy
+      // (YouTube) URLs are skipped: resolving them early would make
+      // the server do yt-dlp work for tracks that may never play.
+      try {
+        const curIdx = room.queue.findIndex((t) => t.id === wantTrackId);
+        const nextTrack = curIdx >= 0 ? room.queue[curIdx + 1] : undefined;
+        const nextUrl = nextTrack?.streamUrl;
+        if (nextUrl && !nextUrl.includes("/api/audio/") && !nextUrl.includes("googlevideo")) {
+          if (typeof document !== "undefined") {
+            if (!preloadAudio) preloadAudio = document.createElement("audio");
+            if (preloadAudio.src !== nextUrl) {
+              preloadAudio.preload = "auto";
+              preloadAudio.src = nextUrl;
+              preloadAudio.load();
+            }
+          }
+        }
+      } catch {
+        /* preload is best-effort */
       }
     },
 
     async _syncPersonal() {
       const { audioRef, personalQueue, personalIdx, personalPlaying, personalPositionMs } = get();
+      // Jam drift correction may have nudged the rate; personal mode
+      // always plays at exactly 1x.
+      if (audioRef && audioRef.playbackRate !== 1) audioRef.playbackRate = 1;
       const track = personalIdx >= 0 ? personalQueue[personalIdx] : null;
       if (!track) {
         audioRef?.pause();

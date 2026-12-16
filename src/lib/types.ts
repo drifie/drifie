@@ -31,4 +31,8 @@ export interface RoomSnapshot {
   currentTrackId: string | null;
   isPlaying: boolean;
   positionMs: number;
+  // Server-clock anchor (optional for older snapshots).
+  serverNowMs?: number;
+  playingStartedAt?: number | null;
+  playingOffsetMs?: number;
 }

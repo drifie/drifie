@@ -76,5 +76,12 @@ export function snapshotRoom(room) {
         positionMs: room.isPlaying && room.playingStartedAt
             ? Math.max(0, room.playingOffsetMs + (Date.now() - room.playingStartedAt))
             : room.playingOffsetMs,
+        // Anchor fields so clients can convert the server clock to their
+        // own (via a /api/health offset sample) and compute the true
+        // position at any instant — including after slow audio loads,
+        // which was the main source of inter-phone delay.
+        serverNowMs: Date.now(),
+        playingStartedAt: room.playingStartedAt,
+        playingOffsetMs: room.playingOffsetMs,
     };
 }
