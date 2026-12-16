@@ -525,6 +525,9 @@ export default function NowPlayingBar() {
   // advanced off of so a duplicate event doesn't re-advance the queue
   // (which would cause the next track to be skipped past).
   const lastEndedTrackIdRef = React.useRef<string | null>(null);
+  // Throttle jam-mode error recovery so a persistently broken stream
+  // does not hammer the resolver in a load-error loop.
+  const lastJamErrorRetryRef = React.useRef(0);
 
   // ---- What we're showing -----------------------------------------------
   const personalTrack = personalIdx >= 0 ? personalQueue[personalIdx] : null;
@@ -671,6 +674,14 @@ export default function NowPlayingBar() {
       // entries) recovers automatically by re-resolving a fresh one.
       if (!room) {
         void useJamStore.getState()._syncPersonal().catch(() => {});
+      } else if (Date.now() - lastJamErrorRetryRef.current > 8000) {
+        // Jam mode: without this the element stays stuck on
+        // "Not supported" until the next room_state broadcast, which
+        // may never come. _syncAudio sees the broken src and
+        // re-resolves a fresh URL (fresh JioSaavn CDN link first).
+        lastJamErrorRetryRef.current = Date.now();
+        const s = useJamStore.getState();
+        if (s.room) void s._syncAudio(s.room).catch(() => {});
       }
     };
     const onCanPlay = () => {

@@ -2,6 +2,7 @@ import React from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { apiOrigin } from "../lib/config";
+import { searchJioSaavn } from "../lib/jiosaavn";
 import { PlayIcon, PauseIcon, SkipNextIcon, HeartIcon, SearchIcon, LogoutIcon, CrownIcon } from "../components/icons";
 
 // Jam search row: tap plays (host jumps everyone to it), slide
@@ -295,6 +296,20 @@ export default function JamRoom() {
 
   async function onSearch(e: React.FormEvent) {
     e.preventDefault();
+    // JioSaavn first, same as the main search: those tracks carry a
+    // direct CDN stream URL, so they play in Jam even when the
+    // Render backend cannot resolve YouTube streams. The backend
+    // (YouTube) search is only the fallback when JioSaavn has
+    // nothing for this query.
+    try {
+      const songs = await searchJioSaavn(q, 25);
+      if (songs.length > 0) {
+        setSearchResults(songs);
+        return;
+      }
+    } catch {
+      /* fall through to backend search */
+    }
     const res = await fetch(`${apiOrigin()}/api/search?q=${encodeURIComponent(q)}`);
     const data = await res.json();
     setSearchResults(data.tracks ?? []);
@@ -305,8 +320,13 @@ export default function JamRoom() {
 
   // Tap a search result: queue it and (as host) jump everyone to it.
   // Slide right: queue only, playback uninterrupted.
-  const tapAddPlay = (t: any) => {
-    void addToQueue(t).catch((e) => alert(e.message));
+  const tapAddPlay = async (t: any) => {
+    try {
+      await addToQueue(t);
+    } catch (e: any) {
+      alert(e.message);
+      return;
+    }
     if (myRole === "host") void jumpToTrack(t.id);
   };
   const slideAdd = (t: any) => {
