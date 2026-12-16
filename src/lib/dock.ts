@@ -61,6 +61,13 @@ export function flipFrom(
   ) {
     return false;
   }
+  // The REAL glass layer is never touched again. The flight runs on a
+  // throwaway clone positioned over the union rect, clipped with
+  // inset(... round r) so every frame is a true capsule, while the
+  // real layer sits invisible underneath and fades in at the end.
+  // The old approach stretched the real layer itself, and any flight
+  // cancelled mid-way (fast scroll, re-render, WebView dropping the
+  // finish event) left that stretched box stuck on screen.
   const p = parent.getBoundingClientRect();
   const u = {
     left: Math.min(from.left, to.left),
@@ -68,33 +75,34 @@ export function flipFrom(
     right: Math.max(from.right, to.right),
     bottom: Math.max(from.bottom, to.bottom),
   };
-  // Remember whatever style was there before, so a re-run of this
-  // function (fast scroll toggling min twice) restores the ORIGINAL
-  // style, not its own stretched union box. Without this a cancelled
-  // flight left the glass layer stretched over the full union rect —
-  // the black strip glitch on the left edge.
-  const prev = el.getAttribute("data-flip-style");
-  if (prev === null) el.setAttribute("data-flip-style", el.getAttribute("style") ?? "");
-  const savedStyle = el.getAttribute("data-flip-style") ?? "";
-  // Cancel any flight already in progress on this element so its
-  // cleanup cannot restore stale geometry over the new one.
-  try {
-    const running = el.getAnimations().filter((a) => a.playState === "running");
-    for (const a of running) a.cancel();
-  } catch {
-    /* animations API only */
-  }
-  Object.assign(el.style, {
+  // Clear any ghost from a previous flight before adding a new one.
+  parent.querySelectorAll("[data-flip-ghost]").forEach((g) => g.remove());
+
+  const ghost = el.cloneNode(false) as HTMLElement;
+  ghost.removeAttribute("id");
+  ghost.setAttribute("data-flip-ghost", "");
+  ghost.setAttribute("aria-hidden", "true");
+  Object.assign(ghost.style, {
+    position: "absolute",
     inset: "auto",
+    margin: "0",
     left: `${u.left - p.left}px`,
     top: `${u.top - p.top}px`,
     width: `${u.right - u.left}px`,
     height: `${u.bottom - u.top}px`,
+    zIndex: "5",
+    pointerEvents: "none",
   });
+  if (IS_ANDROID) ghost.classList.add("lg-moving");
+  parent.appendChild(ghost);
+
+  // Hide the stretched real layer behind the ghost for the flight.
+  const prevVis = el.style.visibility;
+  el.style.visibility = "hidden";
+
   const box = (r: DOMRect) =>
     `inset(${r.top - u.top}px ${u.right - r.right}px ${u.bottom - r.bottom}px ${r.left - u.left}px round ${radius}px)`;
-  if (IS_ANDROID) el.classList.add("lg-moving");
-  const anim = el.animate([{ clipPath: box(from) }, { clipPath: box(to) }], {
+  const anim = ghost.animate([{ clipPath: box(from) }, { clipPath: box(to) }], {
     duration,
     easing: EASE,
   });
@@ -102,17 +110,14 @@ export function flipFrom(
   const done = () => {
     if (settled) return;
     settled = true;
-    el.classList.remove("lg-moving");
-    el.removeAttribute("data-flip-style");
-    if (savedStyle) el.setAttribute("style", savedStyle);
-    else el.removeAttribute("style");
+    el.style.visibility = prevVis;
+    ghost.remove();
   };
   anim.onfinish = done;
   anim.oncancel = done;
-  // Belt and braces: even if neither event ever fires (element
-  // detached by a re-render mid-flight), the stretched box must not
-  // outlive the animation window.
-  window.setTimeout(done, duration + 120);
+  // Belt and braces: even if neither event ever fires, the ghost must
+  // not outlive the flight window.
+  window.setTimeout(done, duration + 150);
   return true;
 }
 
