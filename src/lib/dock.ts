@@ -68,7 +68,22 @@ export function flipFrom(
     right: Math.max(from.right, to.right),
     bottom: Math.max(from.bottom, to.bottom),
   };
-  const prev = el.getAttribute("style");
+  // Remember whatever style was there before, so a re-run of this
+  // function (fast scroll toggling min twice) restores the ORIGINAL
+  // style, not its own stretched union box. Without this a cancelled
+  // flight left the glass layer stretched over the full union rect —
+  // the black strip glitch on the left edge.
+  const prev = el.getAttribute("data-flip-style");
+  if (prev === null) el.setAttribute("data-flip-style", el.getAttribute("style") ?? "");
+  const savedStyle = el.getAttribute("data-flip-style") ?? "";
+  // Cancel any flight already in progress on this element so its
+  // cleanup cannot restore stale geometry over the new one.
+  try {
+    const running = el.getAnimations().filter((a) => a.playState === "running");
+    for (const a of running) a.cancel();
+  } catch {
+    /* animations API only */
+  }
   Object.assign(el.style, {
     inset: "auto",
     left: `${u.left - p.left}px`,
@@ -83,13 +98,21 @@ export function flipFrom(
     duration,
     easing: EASE,
   });
+  let settled = false;
   const done = () => {
+    if (settled) return;
+    settled = true;
     el.classList.remove("lg-moving");
-    if (prev === null) el.removeAttribute("style");
-    else el.setAttribute("style", prev);
+    el.removeAttribute("data-flip-style");
+    if (savedStyle) el.setAttribute("style", savedStyle);
+    else el.removeAttribute("style");
   };
   anim.onfinish = done;
   anim.oncancel = done;
+  // Belt and braces: even if neither event ever fires (element
+  // detached by a re-render mid-flight), the stretched box must not
+  // outlive the animation window.
+  window.setTimeout(done, duration + 120);
   return true;
 }
 
