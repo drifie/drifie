@@ -311,9 +311,9 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); 
    no transition here - the glass layer FLIPs instead (lib/dock.ts). */
 @media (max-width: 767px) {
   .dock-footer[data-dock-min="1"] {
-    margin-left: 86px;
-    margin-right: 86px;
-    transform: translateY(69px);
+    margin-left: 76px;
+    margin-right: 76px;
+    transform: translateY(63px);
   }
   .dock-footer[data-dock-min="1"] .dock-hide-min { display: none; }
 }

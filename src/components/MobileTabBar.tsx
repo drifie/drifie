@@ -174,7 +174,7 @@ export default function MobileTabBar() {
           // end (where the remaining circle ends up) - Apple Music style.
           const capR = cap.getBoundingClientRect();
           const keep = cap.querySelector<HTMLElement>(`[data-tab="${shownIdxRef.current}"]`);
-          ghostOut(tabs.filter((t) => t !== keep), capR.left + 31);
+          ghostOut(tabs.filter((t) => t !== keep), capR.left + 28);
         }
       }),
     [],
@@ -211,12 +211,12 @@ export default function MobileTabBar() {
   const shownIdx = activeIdx >= 0 ? activeIdx : lastTabRef.current;
   shownIdxRef.current = shownIdx;
   const item = (idx: number, active: boolean) =>
-    `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[54px] rounded-full overflow-hidden transition-colors duration-150 ${
+    `relative z-[1] flex flex-col items-center justify-center gap-[2px] h-[48px] rounded-full overflow-hidden transition-colors duration-150 ${
       (drag ? idx === dragIdx : pendingIdx !== null ? idx === pendingIdx : active) ? "text-brand" : "text-ink-primary/80"
     } ${
       min
         ? idx === shownIdx
-          ? "flex-none w-[54px]"
+          ? "flex-none w-[48px]"
           : "hidden"
         : "flex-1"
     }`;
@@ -232,7 +232,7 @@ export default function MobileTabBar() {
         <div
           ref={capRef}
           className="relative isolate flex items-stretch p-1 rounded-full pointer-events-auto select-none"
-          style={{ width: min ? 62 : "100%", touchAction: "pan-y" }}
+          style={{ width: min ? 56 : "100%", touchAction: "pan-y" }}
           onPointerDown={onCapDown}
           onPointerMove={onCapMove}
           onPointerUp={onCapUp}
@@ -265,16 +265,16 @@ export default function MobileTabBar() {
             }}
           />
           <NavLink to="/" end data-tab="0" onClick={onTabClick(0)} className={({ isActive }) => item(0, isActive)}>
-            <HomeIcon className="text-[22px] shrink-0" />
+            <HomeIcon className="text-[20px] shrink-0" />
             <span className={label}>Home</span>
           </NavLink>
           <NavLink to="/search" data-tab="1" onClick={onTabClick(1)} className={({ isActive }) => item(1, isActive)}>
-            <SearchIcon className="text-[22px] shrink-0" />
+            <SearchIcon className="text-[20px] shrink-0" />
             <span className={label}>Search</span>
           </NavLink>
           <NavLink to={jamTarget} data-tab="2" onClick={onTabClick(2)} className={({ isActive }) => item(2, isActive)}>
             <span className="relative shrink-0">
-              <GroupIcon className="text-[22px]" />
+              <GroupIcon className="text-[20px]" />
               {room && isPlaying && (
                 <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-brand ring-2 ring-white/80 dark:ring-black/60" />
               )}
@@ -282,7 +282,7 @@ export default function MobileTabBar() {
             <span className={`${label} max-w-[64px] truncate`}>{room ? room.id : "Jam"}</span>
           </NavLink>
           <NavLink to="/liked" data-tab="3" onClick={onTabClick(3)} className={({ isActive }) => item(3, isActive)}>
-            <LibraryIcon className="text-[22px] shrink-0" />
+            <LibraryIcon className="text-[20px] shrink-0" />
             <span className={label}>Library</span>
           </NavLink>
         </div>
@@ -293,11 +293,11 @@ export default function MobileTabBar() {
           aria-label="Search"
           tabIndex={min ? 0 : -1}
           onClick={() => nav("/search")}
-          className="lg lg-btn absolute right-0 w-[62px] h-[62px] rounded-full flex items-center justify-center text-ink-primary"
+          className="lg lg-btn absolute right-0 w-[56px] h-[56px] rounded-full flex items-center justify-center text-ink-primary"
           style={{
             opacity: min ? 1 : 0,
             // Slides out of the bar's right end (not a centred pop).
-            transform: min ? "none" : "translate3d(-34px, 0, 0) scale(0.55)",
+            transform: min ? "none" : "translate3d(-30px, 0, 0) scale(0.55)",
             transformOrigin: "right center",
             pointerEvents: min ? "auto" : "none",
             transition: min
@@ -305,7 +305,7 @@ export default function MobileTabBar() {
               : `opacity 0.16s ease, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)`,
           }}
         >
-          <SearchIcon className="text-[22px]" />
+          <SearchIcon className="text-[20px]" />
         </button>
       </div>
     </nav>

@@ -1370,7 +1370,7 @@ export default function NowPlayingBar() {
   if (!track) return null;
 
   return (
-    <footer ref={footerRef} className={`relative isolate min-h-[60px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[30px] sm:rounded-[14px] dock-footer pointer-events-auto px-2.5 sm:px-5 py-2 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
+    <footer ref={footerRef} className={`relative isolate min-h-[52px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[26px] sm:rounded-[14px] dock-footer pointer-events-auto px-2 sm:px-5 py-1.5 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
       <span ref={footerBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-[inherit] pointer-events-none" />
       {track ? (
         <>
@@ -1384,7 +1384,7 @@ export default function NowPlayingBar() {
               ref={miniArtRef}
               src={track.thumbnail}
               alt=""
-              className="w-11 h-11 sm:w-14 sm:h-14 rounded-[8px] object-cover shrink-0"
+              className="w-9 h-9 sm:w-14 sm:h-14 rounded-[7px] object-cover shrink-0"
               style={{ visibility: artFlying ? "hidden" : undefined }}
             />
             {actuallyPlaying && (
