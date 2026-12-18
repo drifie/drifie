@@ -9,6 +9,7 @@ import MobileTabBar from "./MobileTabBar";
 import GlassDefs from "./GlassDefs";
 import AmbientField from "./AmbientField";
 import { initGlassPointer } from "../lib/glassPointer";
+import { initGlassTilt } from "../lib/glassTilt";
 import { useJamStore } from "../lib/store";
 import { passwordMatches } from "../lib/passwordHash";
 import { useDock } from "../lib/dock";
@@ -188,6 +189,8 @@ export default function AppShell() {
   }, []);
   // Liquid Glass: highlight follows the cursor across glass surfaces.
   React.useEffect(() => initGlassPointer(), []);
+  // Liquid Glass on phones: tilt moves the rim glow + highlight (gyro).
+  React.useEffect(() => initGlassTilt(), []);
 
   // Android/system back button (native shell only): let the page
   // claim the press first (e.g. close the expanded player), and

@@ -227,7 +227,8 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); 
    5. a feTurbulence grain in the fill keeps it reading as glass, not
       plastic;
    6. --lg-gx/--lg-gy (glassPointer.ts) slide the highlight under the
-      cursor. */
+      cursor; on phones --lg-tilt-x/--lg-tilt-y (glassTilt.ts) move the rim
+      arcs, prism fringe and highlight pool as the device tilts. */
 @layer components {
   .lg {
     position: relative;
@@ -261,9 +262,9 @@ html.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.45); 
     padding: 1.5px;
     pointer-events: none;
     background:
-      radial-gradient(130% 150% at 0% 0%, rgb(var(--lg-rim) / 1) 0%, rgb(var(--lg-rim) / 0.38) 22%, transparent 50%),
-      radial-gradient(130% 140% at 100% 100%, rgb(var(--lg-rim) / 0.9) 0%, rgb(var(--lg-rim) / 0.28) 22%, transparent 50%),
-      conic-gradient(from 205deg,
+      radial-gradient(130% 150% at calc(20% + var(--lg-tilt-x, 0) * 28%) calc(18% + var(--lg-tilt-y, 0) * 28%), rgb(var(--lg-rim) / 1) 0%, rgb(var(--lg-rim) / 0.38) 22%, transparent 50%),
+      radial-gradient(130% 140% at calc(80% - var(--lg-tilt-x, 0) * 28%) calc(82% - var(--lg-tilt-y, 0) * 28%), rgb(var(--lg-rim) / 0.9) 0%, rgb(var(--lg-rim) / 0.28) 22%, transparent 50%),
+      conic-gradient(from calc(205deg + var(--lg-tilt-x, 0) * 34deg + var(--lg-tilt-y, 0) * 20deg),
         rgba(255, 90, 170, 0) 0deg,
         rgba(255, 90, 170, 0.55) 38deg,
         rgba(255, 214, 110, 0.5) 76deg,
@@ -395,14 +396,14 @@ html.platform-android .lg {
   backdrop-filter: blur(12px) saturate(170%);
 }
 html.platform-android .lg-edge-top {
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
 html.platform-android .lg-prism {
   -webkit-backdrop-filter: blur(12px) saturate(170%);
   backdrop-filter: blur(12px) saturate(170%);
 }
 html.platform-android .lg::after { display: none; }
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-}
 html.platform-android .sheet-backdrop {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
