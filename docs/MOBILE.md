@@ -1,16 +1,15 @@
-# drifie on iPhone, iPad and Android
+# drifie on iPhone and iPad
 
-One web codebase (React + Vite) runs everywhere:
+One web codebase (React + Vite) runs everywhere (the app now ships iOS only - Android is not built):
 
 - **Browser / PWA** — open the site, or "Add to Home Screen" on
-  iPhone/iPad/Android. Icon, name (`drifie`) and splash come from
+  iPhone/iPad. Icon, name (`drifie`) and splash come from
   `public/manifest.webmanifest` + `public/icon*`. The web app is
   responsive: sidebar on iPad/desktop, a floating Liquid Glass tab bar
   on phones, safe-area insets for notched screens.
 - **Native app (Capacitor)** — `capacitor.config.ts` wraps the built
-  web app (`dist/`) into iOS and Android shells. Native `ios/` and
-  `android/` folders are generated on demand (they are gitignored) or
-  by CI.
+  web app (`dist/`) into the iOS shell. The native `ios/` project is
+  kept in the repo and synced by CI.
 
 ## Get a build without a Mac
 
@@ -22,8 +21,6 @@ One web codebase (React + Vite) runs everywhere:
   (AltStore, Sideloadly, or your own certificate) and install it from
   Windows with AltStore/Sideloadly — or any USB IPA installer; the
   installer only transfers the file, signing is what iOS checks.
-- `drifie-Android-APK` — a debug APK you can install directly on
-  Android.
 
 ### Backend URL (important)
 
@@ -44,16 +41,11 @@ Prerequisites: Node 22+, `npm install`, then:
 ```bash
 npm run build
 npx cap add ios       # once, creates ios/
-npx cap add android   # once, creates android/
 npm run mobile:ios    # rebuild web + sync into ios/
-npm run mobile:android
 ```
 
 - **iOS locally** needs a Mac with Xcode (open `ios/App` and run) —
   iOS binaries cannot be compiled on Windows.
-- **Android locally** needs the Android SDK + JDK 17
-  (open `android/` in Android Studio, or
-  `cd android && ./gradlew assembleDebug`).
 
 ## Icon
 

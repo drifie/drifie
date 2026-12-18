@@ -1,10 +1,9 @@
-name: Build Mobile Apps
+name: Build iOS IPA
 
-# Builds a sideload-ready iOS .ipa (unsigned) and an Android debug APK.
-# Generated native projects (ios/, android/) are created fresh on the
-# runners, so this works from a Windows checkout too — no Mac needed
-# locally. The .ipa still needs signing at install time (AltStore /
-# Sideloadly / your own certificate), which is the usual sideload flow.
+# Builds a sideload-ready iOS .ipa (unsigned). iOS only - the Android
+# APK build was removed (it lagged on phones). The .ipa still needs
+# signing at install time (AltStore / Sideloadly / your own certificate),
+# which is the usual sideload flow.
 #
 # Backend URL: set the repo variable VITE_API_URL (Settings > Secrets
 # and variables > Actions > Variables) to the deployed backend, e.g.
@@ -65,47 +64,3 @@ jobs:
         with:
           name: drifie-iOS-IPA
           path: drifie.ipa
-
-  android-apk:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Resolve backend URL
-        env:
-          REPO_API_URL: ${{ vars.VITE_API_URL }}
-          REPO_PUBLIC_URL: ${{ vars.VITE_PUBLIC_URL }}
-        run: |
-          echo "VITE_API_URL=${REPO_API_URL:-https://jamify-api.onrender.com}" >> "$GITHUB_ENV"
-          echo "VITE_PUBLIC_URL=$REPO_PUBLIC_URL" >> "$GITHUB_ENV"
-
-      - run: npm ci
-      - run: npm run build
-      - run: npx capacitor-assets generate --android --iconBackgroundColor '#000000' --iconBackgroundColorDark '#000000'
-      - run: npx cap sync android
-
-      - name: Install Android SDK 37
-        run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "platform-tools"
-
-      - name: Build debug APK
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: drifie-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
