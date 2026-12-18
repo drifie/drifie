@@ -137,9 +137,12 @@ export default function JamRoom() {
   React.useEffect(() => {
     if (startAt == null) return;
     const id = setInterval(() => {
-      setNowTick(Date.now());
+      const now = Date.now();
+      setNowTick(now);
       const a: any = audioRef;
       if (a && !a.paused) setStartAt(null);
+      // Don't leave "Starting… 162s" stuck forever if the tap couldn't play.
+      else if (now - startAt > 8000) setStartAt(null);
     }, 250);
     return () => clearInterval(id);
   }, [startAt, audioRef]);
@@ -348,6 +351,14 @@ export default function JamRoom() {
             const a: any = audioRef;
             if (!a) return;
             a.muted = false;
+            // Audio was blocked (autoplay / fresh tab / refresh). Pick up at
+            // the room's live position instead of restarting from an old
+            // spot, then play. Desktop needs this gate too, not just mobile.
+            try {
+              if (Number.isFinite(livePosMs) && livePosMs > 0) a.currentTime = livePosMs / 1000;
+            } catch {
+              /* not seekable yet — the drift corrector catches up after play */
+            }
             if (a.error) {
               const onReady = () => {
                 a.play().catch(() => {});
@@ -359,7 +370,7 @@ export default function JamRoom() {
               a.play().catch(() => {});
             }
           }}
-          className="md:hidden mb-4 w-full bg-brand text-white rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:opacity-60 transition shadow-lg"
+          className="mb-4 w-full bg-brand text-white rounded-xl px-4 py-3 font-bold flex items-center gap-3 active:opacity-60 transition shadow-lg"
         >
           <PlayIcon className="text-xl shrink-0" />
           <span className="flex-1 text-left">

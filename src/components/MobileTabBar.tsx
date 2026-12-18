@@ -247,7 +247,7 @@ export default function MobileTabBar() {
             }
           }}
         >
-          <span ref={capBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-full pointer-events-none" />
+          <span ref={capBgRef} aria-hidden="true" className="lg lg-prism absolute inset-0 -z-10 rounded-full pointer-events-none" />
           {/* selection pill / travelling lens */}
           <span
             ref={lensRef}

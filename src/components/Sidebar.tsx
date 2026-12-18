@@ -31,7 +31,7 @@ export default function Sidebar() {
 
   return (
     <aside
-      className="hidden md:flex flex-col gap-2 w-[240px] h-full p-2 shrink-0 bg-[#ebebef] dark:bg-[#111113] border-r-[0.5px] border-black/[0.12] dark:border-white/[0.12]"
+      className="hidden md:flex flex-col gap-2 w-[240px] h-full p-2 shrink-0 bg-[#ebebef]/75 dark:bg-[#0c0c0f]/70 backdrop-blur-2xl border-r-[0.5px] border-black/[0.12] dark:border-white/[0.10]"
       style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}
     >
       {/* Primary nav */}

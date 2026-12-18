@@ -6,6 +6,9 @@ import Sidebar from "./Sidebar";
 import TopBar from "./TopBar";
 import NowPlayingBar from "./NowPlayingBar";
 import MobileTabBar from "./MobileTabBar";
+import GlassDefs from "./GlassDefs";
+import AmbientField from "./AmbientField";
+import { initGlassPointer } from "../lib/glassPointer";
 import { useJamStore } from "../lib/store";
 import { passwordMatches } from "../lib/passwordHash";
 import { useDock } from "../lib/dock";
@@ -183,6 +186,8 @@ export default function AppShell() {
   React.useEffect(() => {
     startServerKeepAlive();
   }, []);
+  // Liquid Glass: highlight follows the cursor across glass surfaces.
+  React.useEffect(() => initGlassPointer(), []);
 
   // Android/system back button (native shell only): let the page
   // claim the press first (e.g. close the expanded player), and
@@ -212,6 +217,9 @@ export default function AppShell() {
 
   return (
     <div className="relative h-full flex flex-col bg-transparent overflow-hidden">
+      {/* Liquid Glass: ambient artwork light + SVG prism filter defs. */}
+      <AmbientField />
+      <GlassDefs />
       {/* Audio is in flow but zero-sized and invisible. position:fixed
           instead of absolute so it can't be pushed by any flex layout. */}
       <audio
@@ -220,7 +228,7 @@ export default function AppShell() {
         className="opacity-0 pointer-events-none fixed"
         style={{ width: 0, height: 0, top: 0, left: 0 }}
       />
-      <div className="flex-1 min-h-0 flex overflow-hidden">
+      <div className="relative z-10 flex-1 min-h-0 flex overflow-hidden">
         <Sidebar />
         <main className="relative flex-1 min-w-0 flex flex-col bg-transparent overflow-hidden">
           {/* Liquid Glass layout: the top bar and the bottom dock float

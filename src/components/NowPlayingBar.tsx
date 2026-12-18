@@ -1371,7 +1371,7 @@ export default function NowPlayingBar() {
 
   return (
     <footer ref={footerRef} className={`relative isolate min-h-[52px] sm:h-[72px] mx-4 mb-2 md:mb-4 mt-1 rounded-[26px] sm:rounded-[14px] dock-footer pointer-events-auto px-2 sm:px-5 py-1.5 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
-      <span ref={footerBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-[inherit] pointer-events-none" />
+      <span ref={footerBgRef} aria-hidden="true" className="lg lg-prism absolute inset-0 -z-10 rounded-[inherit] pointer-events-none" />
       {track ? (
         <>
           {/* Left: track info */}
