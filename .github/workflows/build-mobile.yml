@@ -17,7 +17,10 @@ on:
 
 jobs:
   ios-ipa:
-    runs-on: macos-15
+    # macos-15 (arm64) jobs sat queued and were cancelled after 15 min
+    # (GitHub capacity); macos-26 runners are being acquired.
+    runs-on: macos-26
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
