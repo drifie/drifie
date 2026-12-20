@@ -5,10 +5,10 @@ import WebKit
 import Foundation
 
 // Liquid Glass tilt: CoreMotion gravity feeds the web layer's
-// window.__drifieGlassTilt(gx, gy) so glass highlights, glare and the
-// aurora backdrop move as the phone tilts. CoreMotion is used instead of
-// the web DeviceOrientationEvent because WKWebView does not hand motion
-// events to the page reliably on iOS.
+// window.__drifieTilt(x, y) so the glass border glow and highlight move
+// as the phone tilts. CoreMotion is used instead of the web
+// DeviceOrientationEvent because WKWebView does not hand motion events
+// to the page reliably on iOS.
 final class TiltBridgeViewController: CAPBridgeViewController {
     private let motion = CMMotionManager()
     private var lastX = 99.0
@@ -55,7 +55,7 @@ final class TiltBridgeViewController: CAPBridgeViewController {
             self.lastX = gx
             self.lastY = gy
             self.lastSentAt = now
-            let js = String(format: "window.__drifieGlassTilt&&window.__drifieGlassTilt(%.4f,%.4f);", gx, gy)
+            let js = String(format: "window.__drifieTilt&&window.__drifieTilt(%.4f,%.4f);", gx, gy)
             webView.evaluateJavaScript(js, completionHandler: nil)
         }
     }

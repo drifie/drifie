@@ -1,308 +1,481 @@
-import { useEffect, useMemo, useState } from "react";
+import React from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArtCard, HScroll } from "../components/Cards";
-import { BrandGlyph, BrandVinyl } from "../components/Vinyl";
-import { Icon, type IconName } from "../components/Icons";
-import { TrackRow } from "../components/TrackRow";
-import { Artwork, EmptyState, PageHeader, SectionHeader, SkeletonCards, Spinner } from "../components/ui";
-import { cached } from "../core/cache";
-import { seedTracks } from "../core/api";
-import { formatTime } from "../core/storage";
-import { historyTracks, useMusicStore } from "../store/music";
-import { playOrQueue } from "../store/playback";
-import { useJamStore } from "../store/jam";
-import { LOCAL_TRACKS } from "../core/local";
-import type { Track } from "../core/types";
+import { useJamStore } from "../lib/store";
+import { LOCAL_TRACKS } from "../lib/localTracks";
+import type { Track } from "../lib/types";
+import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon, HeartIcon, ChevronRightIcon } from "../components/icons";
 
-interface Mix {
-  key: string;
-  title: string;
-  sub: string;
-  query: string;
-  hue: string;
-  tracks: Track[];
-}
+const HistoryIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+    <path d="M3 3v5h5" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
 
-const MIX_DEFS = [
-  { key: "bollywood", title: "Bollywood glow", sub: "Big Hindi melodies", query: "arijit singh hits", hue: "rose" },
-  { key: "punjabi", title: "Punjabi heat", sub: "Dhol, swagger, repeat", query: "punjabi hits", hue: "amber" },
-  { key: "chill", title: "Neon chill", sub: "Low-key late-night flow", query: "chill english songs", hue: "violet" },
-];
+const WindIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
+    <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2" />
+    <path d="M9.6 4.6A2 2 0 1 1 11 8H2" />
+    <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
+  </svg>
+);
 
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return "Late night";
-  if (h < 12) return "Good morning";
-  if (h < 17) return "Good afternoon";
-  if (h < 21) return "Good evening";
-  return "Late night";
-}
+const ZapIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" {...p}>
+    <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
+  </svg>
+);
 
-function dateLine(): string {
-  try {
-    return new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  } catch {
-    return "";
-  }
-}
+// Home list row: tap plays, slide right adds to queue.
+function HomeListRow({
+  t,
+  index,
+  onPlay,
+  onAdd,
+}: {
+  t: Track;
+  index: number;
+  onPlay: (t: Track) => void;
+  onAdd: (t: Track) => void;
+}) {
+  const [offset, setOffset] = React.useState(0);
+  const [dragging, setDragging] = React.useState(false);
+  const startRef = React.useRef<{ x: number; y: number; disabled: boolean; maxDx: number } | null>(null);
+  const swipedRef = React.useRef(false);
 
-export function HomePage() {
-  const navigate = useNavigate();
-  const profile = useMusicStore((s) => s.profile);
-  const history = useMusicStore((s) => s.history);
-  const liked = useMusicStore((s) => s.liked);
-  const downloads = useMusicStore((s) => s.downloads);
-  const queue = useMusicStore((s) => s.queue);
-  const index = useMusicStore((s) => s.index);
-  const isPlaying = useMusicStore((s) => s.isPlaying);
-  const isBuffering = useMusicStore((s) => s.isBuffering);
-  const positionMs = useMusicStore((s) => s.positionMs);
-  const durationMs = useMusicStore((s) => s.durationMs);
-  const jamMode = useMusicStore((s) => s.jamMode);
-  const jamRoomId = useMusicStore((s) => s.jamRoomId);
-  const [mixes, setMixes] = useState<Mix[] | null>(null);
-
-  const featured = LOCAL_TRACKS[0];
-  const now = queue[index] ?? null;
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const loaded = await Promise.all(
-        MIX_DEFS.map(async (def) => {
-          const tracks = await cached("home:mix:" + def.key, () => seedTracks(def.query, 10)).catch(() => [] as Track[]);
-          return { ...def, tracks };
-        }),
-      );
-      if (!cancelled) setMixes(loaded);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const recent = useMemo(() => history.slice(0, 8), [history]);
-  const top = useMemo(() => [...history].sort((a, b) => b.plays - a.plays).slice(0, 5), [history]);
-  const topTracks = useMemo(() => top.map((t) => t.track), [top]);
-  const likedCount = Object.keys(liked).length;
-
-  const quick: Array<{ label: string; sub: string; icon: IconName; to: string; tone: string }> = [
-    { label: "Liked Songs", sub: likedCount + (likedCount === 1 ? " track" : " tracks"), icon: "heart", to: "/library?tab=liked", tone: "rose" },
-    { label: "Recently played", sub: history.length + (history.length === 1 ? " track" : " tracks"), icon: "clock", to: "/library?tab=recent", tone: "violet" },
-    { label: "Offline", sub: downloads.length + (downloads.length === 1 ? " download" : " downloads"), icon: "download", to: "/library?tab=downloads", tone: "cyan" },
-    { label: "Jam room", sub: jamRoomId ? "Room " + jamRoomId : "Listen together", icon: "jam", to: jamRoomId ? "/jam/" + jamRoomId : "/jam", tone: "amber" },
-  ];
-
-  const transport = () => {
-    if (jamMode === "listener") return;
-    const st = useMusicStore.getState();
-    if (jamMode === "host") {
-      if (st.isPlaying) void useJamStore.getState().hostPause();
-      else void useJamStore.getState().hostPlay();
-    } else {
-      st.togglePlay();
+  const handleDown = (e: React.PointerEvent) => {
+    startRef.current = { x: e.clientX, y: e.clientY, disabled: false, maxDx: 0 };
+    swipedRef.current = false;
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
     }
   };
-
-  const pct = durationMs > 0 ? Math.min(100, Math.max(0, (positionMs / durationMs) * 100)) : 0;
+  const handleMove = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    if (!s || s.disabled) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
+      s.disabled = true;
+      setDragging(false);
+      setOffset(0);
+      return;
+    }
+    if (dx > 0) {
+      s.maxDx = Math.max(s.maxDx, dx);
+      setDragging(true);
+      setOffset(Math.min(dx, 120));
+    }
+  };
+  const handleEnd = (e: React.PointerEvent) => {
+    const s = startRef.current;
+    startRef.current = null;
+    setDragging(false);
+    if (s && !s.disabled && Math.max(s.maxDx, e.clientX - s.x) > 40) {
+      swipedRef.current = true;
+      onAdd(t);
+    }
+    setOffset(0);
+  };
 
   return (
-    <div className="page">
-      <PageHeader
-        eyebrow={dateLine()}
-        title={greeting() + ", " + profile.name}
-        subtitle="Your glass cockpit for everything that sounds good."
-      />
-
-      {now && (
-        <section className="continue glass glass--thick glass-spot" aria-label="Continue listening">
-          <button type="button" className="continue__art" onClick={() => useMusicStore.getState().setPlayerOpen(true)} aria-label="Open player">
-            <Artwork src={now.thumbnail} alt="" eager />
-          </button>
-          <div className="continue__body">
-            <div className="eyebrow">{jamMode !== "none" ? "Live in jam " + (jamRoomId ?? "") : "Continue listening"}</div>
-            <button type="button" className="continue__title" onClick={() => useMusicStore.getState().setPlayerOpen(true)}>
-              {now.title}
-            </button>
-            <div className="continue__sub">{now.artist}</div>
-            <div className="continue__progress" aria-hidden="true">
-              <span style={{ width: pct + "%" }} />
-            </div>
-            <div className="continue__times">
-              <span>{formatTime(positionMs)}</span>
-              <span>{durationMs > 0 ? formatTime(durationMs) : formatTime((now.durationSec || 0) * 1000)}</span>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="continue__play glass glass--accent glass-spot"
-            onClick={transport}
-            disabled={jamMode === "listener"}
-            aria-label={isPlaying ? "Pause" : "Play"}
-          >
-            {isBuffering && !isPlaying ? <Spinner size={22} /> : <Icon name={isPlaying ? "pause" : "play"} size={26} />}
-          </button>
-        </section>
-      )}
-
-      <section className="hero glass glass--thick glass-spot" aria-label="Featured">
-        <div className="hero__text">
-          <div className="eyebrow">Bundled offline gem</div>
-          <h2 className="hero__title">{featured.title}</h2>
-          <p className="hero__artist">{featured.artist}</p>
-          <p className="hero__desc">
-            Ships inside drifie with timed Gurmukhi lyrics. No signal, no problem — press play anywhere.
-          </p>
-          <div className="hero__actions">
-            <button type="button" className="btn btn--accent" onClick={() => playOrQueue([featured], 0, { label: "Offline" })}>
-              <Icon name="play" size={18} />
-              <span>Play now</span>
-            </button>
-            <button
-              type="button"
-              className="btn btn--glass"
-              onClick={() => {
-                if (useJamStore.getState().room) void useJamStore.getState().addTrack(featured);
-                else useMusicStore.getState().addToQueue([featured]);
-              }}
-            >
-              <Icon name="plus" size={18} />
-              <span>Add to queue</span>
-            </button>
-          </div>
-          <div className="hero__meta">
-            <span className="src-badge src-badge--local">Offline MP3</span>
-            <span className="src-badge src-badge--ghost">Lyrics included</span>
-          </div>
-        </div>
-        <div className="hero__art">
-          <BrandVinyl size={196} spinning />
-          <span className="hero__glyph" aria-hidden="true">
-            <BrandGlyph size={20} />
+    <div
+      className="relative overflow-hidden anim-rise-in"
+      style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
+    >
+      <div className="absolute inset-0 bg-brand text-white flex items-center pl-4 gap-1.5">
+        <span className="text-lg leading-none font-bold">+</span>
+        <span className="text-[13px] font-semibold">Add to queue</span>
+      </div>
+      <article
+        style={{
+          transform: `translateX(${offset}px)`,
+          backgroundColor: "rgb(var(--spotify-bg))",
+          touchAction: "pan-y",
+        }}
+        className={`relative grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] dark:border-white/10 hover:bg-black/[0.03] group cursor-pointer ${
+          dragging ? "" : "transition-transform duration-200"
+        }`}
+        onPointerDown={handleDown}
+        onPointerMove={handleMove}
+        onPointerUp={handleEnd}
+        onPointerCancel={handleEnd}
+        onClick={() => {
+          if (swipedRef.current) {
+            swipedRef.current = false;
+            return;
+          }
+          onPlay(t);
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
+            <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" />
           </span>
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>{t.title}</div>
+            <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
+          </div>
         </div>
-      </section>
+        <span className="text-xs text-ink-secondary tabular-nums">
+          {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            className="btn-circle-md opacity-0 group-hover:opacity-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(t);
+            }}
+            aria-label="Play"
+          >
+            <PlayIcon className="text-base" />
+          </button>
+          <button
+            className="btn-icon text-ink-secondary hover:text-brand !p-1.5 opacity-0 group-hover:opacity-100"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAdd(t);
+            }}
+            aria-label="Add to queue"
+            title="Add to queue"
+          >
+            +
+          </button>
+        </div>
+      </article>
+    </div>
+  );
+}
 
-      <section className="quick-grid" aria-label="Shortcuts">
-        {quick.map((q) => (
-          <button key={q.label} type="button" className={"quick glass glass--thin glass-spot quick--" + q.tone} onClick={() => navigate(q.to)}>
-            <span className="quick__icon">
-              <Icon name={q.icon} size={20} />
+function HistoryRow({
+  title,
+  entries,
+  showPlays = false,
+  onPlay,
+}: {
+  title: string;
+  entries: { track: Track; plays: number }[];
+  showPlays?: boolean;
+  onPlay: (t: Track) => void;
+}) {
+  return (
+    <section className="mb-6 sm:mb-8">
+      <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">{title}</h3>
+      <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+        {entries.map((e, i) => (
+          <button
+            key={e.track.id}
+            onClick={() => onPlay(e.track)}
+            style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
+            className="w-32 sm:w-36 shrink-0 text-left active:opacity-60 transition anim-rise-in"
+          >
+            <span className="relative block">
+              <img
+                src={e.track.thumbnail}
+                alt=""
+                className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/5 dark:ring-white/10"
+                loading="lazy"
+              />
+              {showPlays && (
+                <span className="lg absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold text-ink-primary">
+                  #{i + 1}
+                </span>
+              )}
             </span>
-            <span className="quick__text">
-              <span className="quick__label">{q.label}</span>
-              <span className="quick__sub">{q.sub}</span>
-            </span>
-            <Icon name="chevronRight" size={16} className="quick__chev" />
+            <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{e.track.title}</span>
+            <span className="block text-[13px] text-ink-secondary truncate">{e.track.artist}</span>
+            {showPlays && (
+              <span className="block text-[11px] text-ink-secondary">
+                {e.plays} {e.plays === 1 ? "play" : "plays"}
+              </span>
+            )}
           </button>
         ))}
-      </section>
+      </div>
+    </section>
+  );
+}
 
-      <section>
-        <SectionHeader title="Made for you" subtitle="Auto-mixed from the live catalog each morning" action={<span className="section-tag">Updated today</span>} />
-        {mixes === null ? (
-          <SkeletonCards count={3} />
-        ) : mixes.every((m) => m.tracks.length === 0) ? (
-          <EmptyState icon="globe" title="Catalog is quiet right now" text="Mix cards appear when the music sources respond. Your offline tracks still play." />
-        ) : (
-          <div className="mix-grid">
-            {mixes.map((mix) => {
-              const first = mix.tracks[0];
-              return (
-                <article key={mix.key} className={"mix glass glass--thick glass-spot mix--" + mix.hue}>
-                  <div className="mix__head">
-                    <div className="mix__art">
-                      {first ? <Artwork src={first.thumbnail} alt="" /> : <Icon name="music" size={26} />}
-                      <span className="mix__glow" aria-hidden="true" />
-                    </div>
-                    <div className="mix__meta">
-                      <h3 className="mix__title">{mix.title}</h3>
-                      <p className="mix__sub">{mix.sub}</p>
-                      <p className="mix__count">{mix.tracks.length ? mix.tracks.length + " tracks · play all" : "Unavailable"}</p>
-                    </div>
-                  </div>
-                  {mix.tracks.length > 0 && (
-                    <>
-                      <ul className="mix__list">
-                        {mix.tracks.slice(0, 3).map((t, i) => (
-                          <li key={t.source + t.id + i}>
-                            <button type="button" onClick={() => playOrQueue(mix.tracks, i, { label: mix.title })}>
-                              <span>{t.title}</span>
-                              <span className="mix__list-artist">{t.artist}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                      <div className="mix__actions">
-                        <button type="button" className="btn btn--glass btn--sm" onClick={() => playOrQueue(mix.tracks, 0, { label: mix.title })}>
-                          <Icon name="play" size={15} />
-                          <span>Play</span>
-                        </button>
-                        <button type="button" className="btn btn--ghost btn--sm" onClick={() => playOrQueue(mix.tracks, Math.floor(Math.random() * mix.tracks.length), { shuffle: true, label: mix.title })}>
-                          <Icon name="shuffle" size={15} />
-                          <span>Shuffle</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+export default function Home() {
+  const nav = useNavigate();
+  const { search, searchResults, personalAdd, history, liked, searchedTerms } = useJamStore();
+  const customTrack = LOCAL_TRACKS[0];
+  const [q, setQ] = useState("");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [loading, setLoading] = useState(false);
+  const inputRef = React.useRef<HTMLInputElement | null>(null);
 
-      {recent.length > 0 && (
-        <section>
-          <SectionHeader title="Jump back in" subtitle="Picked up from your listening history" action={<button type="button" className="text-link" onClick={() => navigate("/library?tab=recent")}>See all</button>} />
-          <HScroll>
-            {historyTracks(recent).map((t, i) => (
-              <ArtCard
-                key={t.source + t.id}
-                image={t.thumbnail}
-                title={t.title}
-                subtitle={t.artist}
-                onOpen={() => playOrQueue(historyTracks(recent), i, { label: "Recently played" })}
-                onPlay={() => playOrQueue(historyTracks(recent), i, { label: "Recently played" })}
-              />
-            ))}
-          </HScroll>
-        </section>
-      )}
+  // Initial browse.
+  React.useEffect(() => {
+    search("Top songs 2026", { record: false });
+  }, [search]);
 
-      <section>
-        <SectionHeader
-          title="Your top songs"
-          subtitle={top.length ? "Most replayed on this device" : "Play a few tracks and your favourites show up here"}
-          action={top.length > 0 ? <button type="button" className="text-link" onClick={() => navigate("/library?tab=recent")}>History</button> : undefined}
+  // Debounced auto-search as the user types.
+  React.useEffect(() => {
+    const trimmed = q.trim();
+    if (!trimmed) return;
+    setLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        await search(trimmed);
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      setLoading(false);
+    };
+  }, [q, search]);
+
+  // Cmd/Ctrl+K focuses search.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        inputRef.current?.focus();
+      } else if (e.key === "Escape" && document.activeElement === inputRef.current) {
+        inputRef.current?.blur();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await search(q.trim() || "Pink Floyd greatest hits");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const showEmpty = q.trim().length > 0 && searchResults.length === 0 && !loading;
+  const showInitial = q.trim().length === 0;
+  const mostListened = [...history]
+    .sort((a, b) => b.plays - a.plays || b.lastPlayedAt - a.lastPlayedAt)
+    .slice(0, 10);
+  const recentlyPlayed = [...history]
+    .sort((a, b) => b.lastPlayedAt - a.lastPlayedAt)
+    .slice(0, 8);
+
+  return (
+    <div className="pt-2">
+      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-4 sm:mb-6">Listen Now</h2>
+
+      {/* Mobile-only entry point: on big screens the sidebar + topbar
+          already expose the Jam lobby, but on phones both are hidden. */}
+      <button
+        onClick={() => nav("/jam")}
+        className="md:hidden mb-4 w-full flex items-center gap-3 glass rounded-[12px] px-4 h-12 transition-opacity active:opacity-60"
+      >
+        <GroupIcon className="text-xl shrink-0 text-brand" />
+        <span className="flex-1 text-left text-[16px] text-ink-primary">Start or join a jam</span>
+        <ChevronRightIcon className="text-sm text-ink-tertiary" />
+      </button>
+
+      <form onSubmit={onSubmit} className="lg search-pill rounded-full mb-2">
+        <SearchIcon className="text-ink-secondary text-base shrink-0" />
+        <input
+          ref={inputRef}
+          placeholder="What do you want to play?"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="min-w-0"
         />
-        {top.length === 0 ? (
-          <EmptyState
-            icon="sparkles"
-            title="Nothing played yet"
-            text="Start with the offline gem above, or search the catalog for something new."
-            action={
-              <button type="button" className="btn btn--accent btn--sm" onClick={() => navigate("/search")}>
-                <Icon name="search" size={16} />
-                <span>Find music</span>
-              </button>
-            }
+        {q && (
+          <button
+            type="button"
+            className="btn-icon !p-1 text-ink-secondary hover:text-ink-primary shrink-0"
+            onClick={() => {
+              setQ("");
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear search"
+          >
+            <XIcon className="text-sm" />
+          </button>
+        )}
+        {loading ? (
+          <span
+            className="inline-block w-4 h-4 rounded-full border-2 border-ink-secondary border-t-transparent animate-spin shrink-0"
+            aria-label="Loading"
           />
         ) : (
-          <div className="track-list">
-            {top.map((h, i) => (
-              <TrackRow
-                key={h.track.source + h.track.id}
-                track={h.track}
-                active={now?.id === h.track.id && now?.source === h.track.source}
-                playing={isPlaying}
-                onPlay={() => playOrQueue(topTracks, i, { label: "Top songs" })}
-                secondary={h.track.artist + " · " + h.plays + (h.plays === 1 ? " play" : " plays")}
-              />
-            ))}
-          </div>
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-black/[0.06] dark:bg-white/10 text-[10px] text-ink-secondary font-mono shrink-0">
+            ⌘K
+          </kbd>
         )}
-      </section>
+      </form>
+
+      {showInitial && searchedTerms.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-4 sm:mb-6">
+          {searchedTerms.slice(0, 6).map((s) => (
+            <button
+              key={s.query}
+              className="lg lg-btn px-3.5 py-1.5 rounded-full text-sm text-ink-primary transition-opacity active:opacity-60"
+              onClick={() => setQ(s.query)}
+            >
+              {s.query}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showInitial && recentlyPlayed.length > 0 && (
+        <HistoryRow
+          title="Recently Played"
+          entries={recentlyPlayed}
+          onPlay={(t) => personalAdd(t, true)}
+        />
+      )}
+      {showInitial && mostListened.length > 0 && (
+        <HistoryRow
+          title="Most Listened"
+          entries={mostListened}
+          showPlays
+          onPlay={(t) => personalAdd(t, true)}
+        />
+      )}
+
+      {showInitial && customTrack && (
+        <button
+          onClick={() => personalAdd(customTrack, true)}
+          className="w-full flex items-center gap-3 glass rounded-[12px] p-2.5 mb-6 sm:mb-8 text-left transition-opacity active:opacity-60 anim-rise-in"
+        >
+          <img
+            src={customTrack.thumbnail}
+            alt=""
+            className="w-14 h-14 rounded-[12px] object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[12px] font-semibold text-brand">Custom song</span>
+            <span className="block text-[16px] font-bold text-ink-primary truncate">{customTrack.title}</span>
+            <span className="block text-sm text-ink-secondary truncate">{customTrack.artist} • in-app MP3</span>
+          </span>
+          <span className="btn-circle-lg w-11 h-11 shrink-0">
+            <PlayIcon className="text-lg ml-0.5" />
+          </span>
+        </button>
+      )}
+
+      {showInitial && (
+        <>
+          <section className="mb-6 sm:mb-8">
+            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Made For You</h3>
+            <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+              {[
+                { title: "Daily Mix 1", bg: "#d63a4f", q: "top punjabi songs 2026" },
+                { title: "Discover Weekly", bg: "#3d5a80", q: "new punjabi songs 2026" },
+                { title: "Release Radar", bg: "#2f6f62", q: "latest hindi songs 2026" },
+                { title: "Chill Mix", bg: "#8a5a2b", q: "chill lofi songs" },
+              ].map((c, i) => (
+                <button
+                  key={c.title}
+                  style={{ animationDelay: `${i * 45}ms` }}
+                  onClick={() => setQ(c.q)}
+                  className="w-36 sm:w-40 shrink-0 text-left group anim-rise-in transition-opacity active:opacity-70"
+                >
+                  <span className="relative block">
+                    <span
+                      className="flex flex-col justify-between w-full aspect-square rounded-[8px] p-3 text-white"
+                      style={{ backgroundColor: c.bg }}
+                    >
+                      <span className="text-[11px] font-semibold opacity-80">drifie</span>
+                      <span className="text-[19px] font-bold leading-[1.1] tracking-[-0.01em]">{c.title}</span>
+                    </span>
+                    <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-white/90 text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                      <PlayIcon className="text-sm ml-0.5" />
+                    </span>
+                  </span>
+                  <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{c.title}</span>
+                  <span className="block text-[13px] text-ink-secondary">By drifie</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      <div className="flex items-baseline justify-between mb-3 sm:mb-4 gap-2">
+        <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
+          {showInitial ? "Trending" : `Results for "${q.trim()}"`}
+        </h3>
+        <div className="lg flex items-center gap-0.5 p-1 rounded-full shrink-0">
+          <button
+            className={`px-3.5 py-1 rounded-full text-[13px] font-semibold transition ${view === "grid" ? "bg-white dark:bg-[#636366] text-ink-primary shadow-[0_3px_8px_rgba(0,0,0,0.12)]" : "text-ink-secondary hover:text-ink-primary"}`}
+            onClick={() => setView("grid")}
+          >
+            Grid
+          </button>
+          <button
+            className={`px-3.5 py-1 rounded-full text-[13px] font-semibold transition ${view === "list" ? "bg-white dark:bg-[#636366] text-ink-primary shadow-[0_3px_8px_rgba(0,0,0,0.12)]" : "text-ink-secondary hover:text-ink-primary"}`}
+            onClick={() => setView("list")}
+          >
+            List
+          </button>
+        </div>
+      </div>
+
+      {showEmpty ? (
+        <div className="py-16 text-center text-ink-secondary">
+          <p className="text-ink-primary font-semibold mb-1">No matches</p>
+          <p className="text-sm">Try different keywords or one of the trending searches.</p>
+        </div>
+      ) : view === "grid" ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+          {searchResults.map((t, i) => (
+            <article
+              key={t.id}
+              style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
+              className="tile group cursor-pointer anim-rise-in"
+              onClick={() => personalAdd(t, true)}
+            >
+              <div className="relative">
+                <img
+                  src={t.thumbnail}
+                  alt=""
+                  className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/5"
+                  loading="lazy"
+                />
+                <button
+                  className="btn-circle-lg absolute bottom-2 right-2 w-11 h-11 shadow-xl opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    personalAdd(t, true);
+                  }}
+                  aria-label={`Play ${t.title}`}
+                >
+                  <PlayIcon className="text-lg ml-0.5" />
+                </button>
+              </div>
+              <div className="mt-2.5">
+<div className="text-[15px] font-semibold text-ink-primary truncate" title={t.title}>{t.title}</div>
+              <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <div>
+          {searchResults.map((t, i) => (
+            <HomeListRow
+              key={t.id}
+              t={t}
+              index={i}
+              onPlay={(track) => personalAdd(track, true)}
+              onAdd={(track) => personalAdd(track, false)}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
