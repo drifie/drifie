@@ -32,6 +32,20 @@ func dockHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
     }
 }
 
+enum DockSafeArea {
+    /// Real device / simulator safe area insets. The dock overlay fills the whole window
+    /// (the web view behind it ignores the safe area), so the bar and the player pad themselves.
+    static var insets: UIEdgeInsets {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        let window = scene?.keyWindow ?? scene?.windows.first(where: { $0.isKeyWindow }) ?? scene?.windows.first
+        if let w = window, w.safeAreaInsets.top > 0 || w.safeAreaInsets.bottom > 0 {
+            return w.safeAreaInsets
+        }
+        return UIEdgeInsets(top: 47, left: 0, bottom: 34, right: 0)
+    }
+}
+
 enum DockPalette {
     static let ink = Color(red: 17 / 255, green: 18 / 255, blue: 20 / 255)
     static let gray = Color(red: 106 / 255, green: 112 / 255, blue: 124 / 255)
@@ -222,7 +236,8 @@ struct LiquidGlassDock: View {
                 if !wide && !s.hidden {
                     dock(collapsed: collapsed, compact: compact)
                         .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
+                        // 8pt gap above the home indicator: safe-area bottom + 8.
+                        .padding(.bottom, DockSafeArea.insets.bottom + 8)
                         .frame(maxWidth: .infinity, alignment: .bottom)
                         .transition(.opacity)
                 }
@@ -526,8 +541,8 @@ struct FullScreenPlayer: View {
                     controls
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 14)
+                .padding(.top, DockSafeArea.insets.top + 8)
+                .padding(.bottom, DockSafeArea.insets.bottom + 14)
                 .offset(y: max(0, dragY))
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
@@ -848,7 +863,7 @@ struct DockDemoView: View {
                 Text("Listen Now")
                     .font(.system(size: 34, weight: .bold))
                     .foregroundStyle(DockPalette.primary(dark))
-                    .padding(.top, 24)
+                    .padding(.top, DockSafeArea.insets.top + 12)
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(dark ? Color.white.opacity(0.07) : Color.white)
                     .frame(height: 64)
