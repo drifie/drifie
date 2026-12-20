@@ -252,6 +252,22 @@ struct LiquidGlassDock: View {
             .onChange(of: s.hasTrack) { has in
                 if !has && playerOpen { closePlayer() }
             }
+            .onChange(of: s.trackKey) { _ in
+                // Track change: the new art + title slide in from the left with a fade.
+                guard s.hasTrack else { return }
+                var reset = Transaction()
+                reset.animation = nil
+                withTransaction(reset) {
+                    trackSlide = -18
+                    trackFade = 0
+                }
+                DispatchQueue.main.async {
+                    withAnimation(DockSpring.art) {
+                        trackSlide = 0
+                        trackFade = 1
+                    }
+                }
+            }
         }
     }
 
@@ -305,6 +321,8 @@ struct LiquidGlassDock: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .clipped()
                 }
+                .offset(x: trackSlide)
+                .opacity(trackFade)
                 .contentShape(Rectangle())
             }
             .buttonStyle(SpringPressStyle())
@@ -366,6 +384,8 @@ struct LiquidGlassDock: View {
                         .matchedGeometryEffect(id: "miniTitle", in: ns)
                     Spacer(minLength: 0)
                 }
+                .offset(x: trackSlide)
+                .opacity(trackFade)
                 .contentShape(Rectangle())
             }
             .buttonStyle(SpringPressStyle())
