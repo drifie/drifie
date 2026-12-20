@@ -80,32 +80,32 @@ export default function JamLobby() {
   }
 
   return (
-    <div className="pt-6 max-w-2xl">
-      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-2">Jam together</h2>
-      <p className="text-ink-secondary mb-8">
+    <div className="max-w-2xl">
+      <h2 className="large-title">Jam together</h2>
+      <p className="text-[14px] leading-[19px] text-ink-secondary -mt-2 mb-6">
         One host plays, everyone listens in sync. Anyone in the room can add songs to the shared queue.
       </p>
 
-      <div className="glass rounded-[12px] p-5 mb-4">
-        <label className="text-[13px] font-medium text-ink-secondary">Your name</label>
+      <div className="bg-surface rounded-[22px] p-4 mb-3">
+        <label className="block text-[13px] leading-[18px] font-medium text-ink-secondary">Your name</label>
         <input
-          className="w-full bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] rounded-[10px] focus:ring-2 focus:ring-brand/60 outline-none px-4 py-3 text-xl font-semibold text-ink-primary mt-2"
+          className="field-fill mt-2 !h-12 !text-[17px] !font-medium"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. Avery"
         />
       </div>
 
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid sm:grid-cols-2 gap-3">
         <button
-          className="glass rounded-[12px] p-5 text-left transition-opacity group active:opacity-60 disabled:opacity-60"
+          className="bg-surface rounded-[22px] p-5 text-left press-opacity disabled:opacity-50"
           onClick={onCreate}
           disabled={busyAction != null}
         >
-          <GroupIcon className="text-[28px] text-brand mb-3" />
-          <div className="text-xl font-semibold mb-1">Create a room</div>
-          <p className="text-sm text-ink-secondary mb-4">You'll be the host — your player drives everyone.</p>
-          <div className="text-brand text-[15px] font-semibold flex items-center gap-2 group-hover:gap-2 transition-all">
+          <GroupIcon className="text-[28px] text-accent mb-3" />
+          <div className="text-[20px] leading-[25px] font-bold tracking-[-0.3px] text-ink-primary mb-1">Create a room</div>
+          <p className="text-[14px] leading-[19px] text-ink-secondary mb-4">You'll be the host — your player drives everyone.</p>
+          <div className="text-accent-text text-[15px] leading-[20px] font-semibold flex items-center gap-1.5">
             {busyAction === "create" ? (
               <>
                 <span className="inline-block w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
@@ -119,19 +119,19 @@ export default function JamLobby() {
           </div>
         </button>
 
-        <div className="glass rounded-[12px] p-5 text-left">
-          <SearchIcon className="text-[28px] text-brand mb-3" />
-          <div className="text-xl font-semibold mb-1">Join with code</div>
-          <p className="text-sm text-ink-secondary mb-4">Got a room code? Punch it in.</p>
+        <div className="bg-surface rounded-[22px] p-5 text-left">
+          <SearchIcon className="text-[28px] text-accent mb-3" />
+          <div className="text-[20px] leading-[25px] font-bold tracking-[-0.3px] text-ink-primary mb-1">Join with code</div>
+          <p className="text-[14px] leading-[19px] text-ink-secondary mb-4">Got a room code? Punch it in.</p>
           <input
-            className="w-full bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] focus:ring-2 focus:ring-brand/60 rounded-[10px] px-4 py-3 text-center text-2xl tracking-[0.4em] uppercase font-semibold text-ink-primary outline-none"
+            className="field-fill !h-12 text-center !text-[22px] tracking-[0.4em] uppercase !font-semibold"
             value={joinCode}
             onChange={(e) => setJoinCode(e.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase())}
             placeholder="ROOM CODE"
             maxLength={6}
           />
           <button
-            className="btn-pill-white mt-3 w-full h-10 text-sm disabled:opacity-60"
+            className="btn-pill btn-pill-brand mt-3 w-full h-11"
             onClick={onJoin}
             disabled={busyAction != null || joinCode.length < 4}
           >
@@ -147,7 +147,11 @@ export default function JamLobby() {
         </div>
       </div>
 
-      {err && <p className="mt-4 text-brand text-sm">{err}</p>}
+      {err && (
+        <p className="mt-4 text-[13px] leading-[18px] font-medium" style={{ color: "rgb(var(--red-text))" }}>
+          {err}
+        </p>
+      )}
     </div>
   );
 }

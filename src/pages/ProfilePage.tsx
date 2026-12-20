@@ -70,13 +70,13 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="pt-2">
+    <div>
       <button
-        className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-ink-primary mb-4"
+        className="btn-circle lg w-11 h-11 text-ink-primary mb-3"
         onClick={() => nav(-1)}
         aria-label="Go back"
       >
-        <ChevronLeftIcon className="text-base" />
+        <ChevronLeftIcon className="text-[19px]" />
       </button>
 
       <div className="flex flex-col items-center text-center anim-rise-in">
@@ -85,7 +85,7 @@ export default function ProfilePage() {
           onClick={() => fileRef.current?.click()}
           aria-label="Change profile photo"
           title="Change profile photo"
-          className="relative w-24 h-24 rounded-full bg-[#8e8e93] dark:bg-[#636366] flex items-center justify-center text-white text-4xl font-semibold overflow-hidden cursor-pointer active:opacity-60 transition"
+          className="relative w-24 h-24 rounded-full bg-fill flex items-center justify-center text-ink-primary text-[36px] leading-none font-semibold overflow-hidden cursor-pointer press-opacity ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
         >
           {avatar ? (
             <img src={avatar} alt="" className="absolute inset-0 h-full w-full object-cover" />
@@ -114,21 +114,21 @@ export default function ProfilePage() {
           }}
           aria-label="Upload profile photo"
         />
-        <h1 className="text-[26px] font-bold tracking-tight text-ink-primary mt-4">{displayName}</h1>
-        <p className="text-sm text-ink-secondary mt-1">
+        <h1 className="text-[26px] leading-[32px] font-bold tracking-[-0.3px] text-ink-primary mt-4">{displayName}</h1>
+        <p className="text-[14px] leading-[19px] text-ink-secondary mt-1">
           {room ? `In Jam Room ${room.id}` : myId ? `Listener • ID ${myId.slice(0, 8)}` : "Guest listener"}
         </p>
         <div className="flex items-center gap-2 mt-3">
           <button
             onClick={() => fileRef.current?.click()}
-            className="lg lg-btn h-9 px-4 rounded-full text-[13px] font-semibold text-ink-primary active:opacity-60 transition"
+            className="chip"
           >
             {avatar ? "Change photo" : "Add photo"}
           </button>
           {avatar && (
             <button
               onClick={() => saveAvatar(null)}
-              className="h-9 px-3 rounded-full text-[13px] font-semibold text-brand active:opacity-60 transition"
+              className="chip chip-on"
             >
               Remove
             </button>
@@ -145,13 +145,13 @@ export default function ProfilePage() {
           }}
           placeholder="Your name"
           maxLength={32}
-          className="search-pill flex-1 h-11"
+          className="field-fill !h-11 flex-1 min-w-0"
           aria-label="Your name"
         />
         <button
           onClick={() => void saveName()}
           disabled={!draftName.trim() || draftName.trim() === myName}
-          className="btn-pill-brand px-5 h-11 text-sm disabled:opacity-50 shrink-0"
+          className="btn-pill btn-pill-brand h-11 px-5 shrink-0"
         >
           Save
         </button>
@@ -166,30 +166,30 @@ export default function ProfilePage() {
         ].map((s) => (
           <div
             key={s.label}
-            className="glass rounded-[14px] p-4 text-center anim-rise-in"
+            className="bg-surface rounded-[16px] p-4 text-center anim-rise-in"
           >
-            <div className="text-[22px] font-bold text-ink-primary tabular-nums">{s.value}</div>
-            <div className="text-xs text-ink-secondary mt-0.5">{s.label}</div>
+            <div className="text-[22px] leading-[28px] font-bold tracking-[-0.3px] text-ink-primary tabular-nums">{s.value}</div>
+            <div className="text-[12px] leading-[16px] text-ink-secondary mt-0.5">{s.label}</div>
           </div>
         ))}
       </div>
 
-      <section className="mt-8 max-w-2xl mx-auto w-full">
-        <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-3">Liquid Glass</h3>
-        <div className="glass rounded-[12px] p-4">
+      <section className="mt-7 max-w-2xl mx-auto w-full">
+        <h3 className="title-22 mb-3">Liquid Glass</h3>
+        <div className="bg-surface rounded-[22px] p-4">
           {/* Live preview: a glass capsule over artwork, like the tab bar. */}
-          <div className="relative h-28 rounded-[10px] overflow-hidden mb-4">
+          <div className="relative h-28 rounded-[14px] overflow-hidden mb-4 bg-fill">
             {glassPreviewArt && (
               <img src={glassPreviewArt} alt="" className="absolute inset-0 h-full w-full object-cover scale-110" />
             )}
-            <div className="absolute inset-x-4 bottom-3 lg rounded-full h-12 flex items-center justify-around text-ink-primary text-[11px] font-medium">
-              <span className="text-brand">Home</span>
+            <div className="absolute inset-x-4 bottom-3 lg rounded-full h-12 flex items-center justify-around text-ink-primary text-[11px] font-semibold">
+              <span className="text-accent-strong">Home</span>
               <span>Search</span>
               <span>Jam</span>
               <span>Library</span>
             </div>
           </div>
-          <div className="flex items-center justify-between text-[13px] font-medium text-ink-secondary mb-2">
+          <div className="flex items-center justify-between text-[13px] leading-[18px] font-medium text-ink-secondary mb-2">
             <span>Clear</span>
             <span className="tabular-nums text-ink-tertiary">{glassTint}%</span>
             <span>Tinted</span>
@@ -202,34 +202,34 @@ export default function ProfilePage() {
             value={glassTint}
             aria-label="Liquid Glass tint"
             className="spotify w-full"
-            style={{ "--track": `linear-gradient(to right, #fa2d48 ${glassTint}%, rgba(120,120,128,0.35) ${glassTint}%)` } as React.CSSProperties}
+            style={{ "--track": `linear-gradient(to right, #0066FF ${glassTint}%, rgba(120,120,128,0.3) ${glassTint}%)` } as React.CSSProperties}
             onChange={(e) => {
               const v = Number(e.target.value);
               setGlassTint(v);
               saveGlassTint(v);
             }}
           />
-          <p className="text-xs text-ink-secondary mt-2">
+          <p className="text-[13px] leading-[18px] text-ink-secondary mt-2">
             Clear lets the music artwork show through the bars. Tinted makes them more frosted and easier to read.
           </p>
         </div>
       </section>
 
       {downloads.length > 0 && (
-        <section className="mt-8 max-w-2xl mx-auto w-full">
-          <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-3">
-            Downloaded
-            <span className="text-sm font-medium text-ink-secondary ml-2">
+        <section className="mt-7 max-w-2xl mx-auto w-full">
+          <div className="flex items-baseline gap-2 mb-2">
+            <h3 className="title-22">Downloaded</h3>
+            <span className="text-[13px] text-ink-tertiary">
               {downloads.length} songs offline
             </span>
-          </h3>
+          </div>
           <div>
             {downloads.map((meta) => (
               <div
                 key={meta.id}
-                className="flex items-center gap-3 px-2 py-2.5 border-b border-black/[0.08] dark:border-white/10"
+                className="relative flex items-center gap-3 min-h-[64px] py-[13px]"
               >
-                <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
+                <span className="thumb-36">
                   <img
                     src={meta.thumbnail}
                     alt=""
@@ -237,28 +237,29 @@ export default function ProfilePage() {
                   />
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="truncate text-[15px] font-medium text-ink-primary" title={meta.title}>
+                  <div className="row-title truncate" title={meta.title}>
                     {meta.title}
                   </div>
-                  <div className="truncate text-sm text-ink-secondary">
+                  <div className="row-sub truncate">
                     {meta.artist} • {(meta.size / 1048576).toFixed(1)} MB • offline
                   </div>
                 </div>
                 <button
-                  className="btn-circle-md shrink-0"
+                  className="btn-circle btn-circle-md w-9 h-9 shrink-0"
                   aria-label={`Play ${meta.title} offline`}
                   onClick={() => personalAdd(downloadedTrack(meta), true)}
                 >
                   <PlayIcon className="text-base ml-0.5" />
                 </button>
                 <button
-                  className="btn-icon !p-2 !text-brand shrink-0"
+                  className="btn-icon !p-2 text-ink-tertiary hover:text-[color:rgb(var(--red-text))] shrink-0"
                   aria-label={`Delete download of ${meta.title}`}
                   title="Delete download"
                   onClick={() => void removeDownload(meta.id)}
                 >
                   <TrashIcon className="text-lg" />
                 </button>
+                <span className="list-sep" aria-hidden="true" />
               </div>
             ))}
           </div>
@@ -266,8 +267,8 @@ export default function ProfilePage() {
       )}
 
       {topSongs.length > 0 && (
-        <section className="mt-8 max-w-2xl mx-auto w-full">
-          <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-3">Your top songs</h3>
+        <section className="mt-7 max-w-2xl mx-auto w-full">
+          <h3 className="title-22 mb-2">Your top songs</h3>
           <div>
             {topSongs.map((h, i) => (
               <SongRow
@@ -283,8 +284,8 @@ export default function ProfilePage() {
       )}
 
       {recent.length > 0 && (
-        <section className="mt-8 max-w-2xl mx-auto w-full">
-          <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-3">Recently played</h3>
+        <section className="mt-7 max-w-2xl mx-auto w-full">
+          <h3 className="title-22 mb-2">Recently played</h3>
           <div>
             {recent.map((h, i) => (
               <SongRow
@@ -299,12 +300,12 @@ export default function ProfilePage() {
         </section>
       )}
 
-      <section className="mt-8 max-w-2xl mx-auto w-full">
-        <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-3 flex items-center gap-2">
+      <section className="mt-7 max-w-2xl mx-auto w-full">
+        <h3 className="title-22 mb-2 flex items-center gap-2">
           Liked songs
         </h3>
         {liked.length === 0 ? (
-          <p className="text-sm text-ink-secondary py-4">
+          <p className="text-[14px] leading-[19px] text-ink-secondary py-4">
             No liked songs yet — tap the heart on any song to save it here.
           </p>
         ) : (

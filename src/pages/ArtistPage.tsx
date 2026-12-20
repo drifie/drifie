@@ -138,67 +138,66 @@ export default function ArtistPage() {
   };
 
   return (
-    <div className="pt-2">
+    <div>
       <button
-        className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-ink-primary mb-4"
+        className="btn-circle lg w-11 h-11 text-ink-primary mb-3"
         onClick={() => nav(-1)}
         aria-label="Go back"
       >
-        <ChevronLeftIcon className="text-base" />
+        <ChevronLeftIcon className="text-[19px]" />
       </button>
 
       {loading && !artist ? (
-        <p className="py-16 text-center text-ink-secondary text-sm">Loading artist…</p>
+        <p className="py-16 text-center text-ink-secondary text-[15px]">Loading artist&hellip;</p>
       ) : !artist ? (
-        <p className="py-16 text-center text-ink-secondary text-sm">
-          Artist not found. Search again from the Search tab.
-        </p>
+        <div className="empty-wrap">
+          <p className="empty-title">Artist not found</p>
+          <p className="empty-msg">Search again from the Search tab.</p>
+        </div>
       ) : (
         <>
           <div className="flex flex-col items-center text-center anim-rise-in">
             <img
               src={artist.thumbnail}
               alt=""
-              className="w-40 h-40 rounded-full object-cover shadow-[0_10px_30px_rgba(0,0,0,0.15)] ring-[0.5px] ring-black/10 dark:ring-white/15"
+              className="w-40 h-40 rounded-full object-cover bg-fill shadow-[0_12px_30px_rgba(40,36,30,0.18)] ring-1 ring-black/[0.05] dark:ring-white/[0.08]"
             />
-            <h1 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mt-4">
+            <h1 className="text-[28px] sm:text-[34px] leading-[1.15] font-bold tracking-[-0.4px] text-ink-primary mt-4">
               {artist.name}
             </h1>
-            <p className="text-sm text-ink-secondary mt-1">
+            <p className="text-[14px] leading-[19px] text-ink-secondary mt-1">
               {artist.verified ? "Verified Artist" : "Artist"}
               {artist.followers ? ` • ${artist.followers}` : ""}
             </p>
             {artist.bio && (
-              <p className="text-sm text-ink-secondary mt-2 max-w-md line-clamp-3">{artist.bio}</p>
+              <p className="text-[14px] leading-[19px] text-ink-secondary mt-2 max-w-md line-clamp-3">{artist.bio}</p>
             )}
-            <div className="flex items-center gap-2.5 mt-5">
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
               <button
                 onClick={() => playAll(false)}
                 disabled={songs.length === 0}
-                className="btn-pill-brand px-6 h-11 text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="btn-pill btn-pill-brand h-11 px-6"
               >
-                <PlayIcon className="text-base ml-0.5" /> Play All
+                <PlayIcon className="text-[19px] ml-0.5" /> Play All
               </button>
               <button
                 onClick={() => playAll(true)}
                 disabled={songs.length === 0}
-                className={`lg lg-btn h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:opacity-60 transition disabled:opacity-50 ${
-                  shuffle ? "!text-brand" : "text-ink-primary"
-                }`}
+                className={`btn-pill btn-pill-secondary h-11 px-5 ${shuffle ? "!text-accent-strong" : ""}`}
               >
-                <ShuffleIcon className="text-base" /> Shuffle
+                <ShuffleIcon className="text-[19px]" /> Shuffle
               </button>
               {albums.length > 0 && (
                 <button
                   onClick={() =>
                     albumsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
                   }
-                  className="lg lg-btn h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:opacity-60 transition text-ink-primary"
+                  className="btn-pill btn-pill-secondary h-11 px-5"
                 >
                   Albums
                   {overallPlays > 0 && (
-                    <span className="text-xs font-medium text-ink-secondary">
-                      • {overallPlays} plays
+                    <span className="text-[13px] font-normal text-ink-secondary">
+                      {overallPlays} plays
                     </span>
                   )}
                 </button>
@@ -206,15 +205,15 @@ export default function ArtistPage() {
             </div>
           </div>
 
-          <section className="mt-8">
-            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">
-              Top Songs
+          <section className="mt-7">
+            <div className="flex items-baseline gap-2 mb-2">
+              <h3 className="title-22">Top Songs</h3>
               {songs.length > 0 && (
-                <span className="text-sm font-medium text-ink-secondary ml-2">{songs.length} songs</span>
+                <span className="text-[13px] text-ink-tertiary">{songs.length} songs</span>
               )}
-            </h3>
+            </div>
             {songs.length === 0 ? (
-              <p className="text-sm text-ink-secondary py-6">No songs found for this artist right now.</p>
+              <p className="text-[14px] text-ink-secondary py-6">No songs found for this artist right now.</p>
             ) : (
               <>
                 <div>
@@ -233,7 +232,7 @@ export default function ArtistPage() {
                     <button
                       onClick={loadMore}
                       disabled={loadingMore}
-                      className="lg lg-btn h-10 px-6 rounded-full text-sm font-semibold text-ink-primary active:opacity-60 transition disabled:opacity-50"
+                      className="btn-pill btn-pill-secondary h-10 px-6 text-[15px]"
                     >
                       {loadingMore ? "Loading…" : "Load more songs"}
                     </button>
@@ -244,31 +243,29 @@ export default function ArtistPage() {
           </section>
 
           {albums.length > 0 && (
-            <section ref={albumsRef} className="mt-8 scroll-mt-4">
-              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">
-                Albums
+            <section ref={albumsRef} className="mt-7 scroll-mt-4">
+              <div className="flex items-baseline gap-2 mb-3">
+                <h3 className="title-22">Albums</h3>
                 {overallPlays > 0 && (
-                  <span className="text-sm font-medium text-ink-secondary ml-2">
-                    {overallPlays} plays overall
-                  </span>
+                  <span className="text-[13px] text-ink-tertiary">{overallPlays} plays overall</span>
                 )}
-              </h3>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-5">
                 {albums.map((a, i) => (
                   <button
                     key={a.id}
                     style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
-                    className="text-left active:opacity-60 transition anim-rise-in"
+                    className="text-left press-opacity anim-rise-in"
                     onClick={() => nav(`/album/${a.id}`, { state: { album: a } })}
                   >
                     <img
                       src={a.thumbnail}
                       alt=""
-                      className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
+                      className="w-full aspect-square object-cover rounded-[10px] bg-fill ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
                       loading="lazy"
                     />
-                    <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{a.name}</span>
-                    <span className="block text-[13px] text-ink-secondary truncate">
+                    <span className="block mt-2 text-[14px] leading-[19px] font-semibold tracking-[-0.1px] text-ink-primary truncate">{a.name}</span>
+                    <span className="block text-[13px] leading-[18px] text-ink-secondary truncate">
                       {[
                         a.year,
                         a.songCount ? `${a.songCount} songs` : null,

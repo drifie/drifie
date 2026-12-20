@@ -68,17 +68,17 @@ export default function AlbumPage() {
   };
 
   return (
-    <div className="pt-2">
+    <div>
       <button
-        className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-ink-primary mb-4"
+        className="btn-circle lg w-11 h-11 text-ink-primary mb-3"
         onClick={() => nav(-1)}
         aria-label="Go back"
       >
-        <ChevronLeftIcon className="text-base" />
+        <ChevronLeftIcon className="text-[19px]" />
       </button>
 
       {loading && songs.length === 0 ? (
-        <p className="py-16 text-center text-ink-secondary text-sm">Loading album…</p>
+        <p className="py-16 text-center text-ink-secondary text-[15px]">Loading album&hellip;</p>
       ) : (
         <>
           <div className="flex flex-col items-center text-center anim-rise-in">
@@ -86,13 +86,13 @@ export default function AlbumPage() {
               <img
                 src={album?.thumbnail || songs[0]?.thumbnail}
                 alt=""
-                className="w-44 h-44 rounded-[10px] object-cover shadow-[0_10px_30px_rgba(0,0,0,0.15)] ring-[0.5px] ring-black/10 dark:ring-white/15"
+                className="w-44 h-44 rounded-[14px] object-cover bg-fill shadow-[0_12px_30px_rgba(40,36,30,0.18)]"
               />
             )}
-            <h1 className="text-[28px] sm:text-4xl font-bold tracking-tight text-ink-primary mt-4">
+            <h1 className="text-[28px] leading-[34px] font-bold tracking-[-0.4px] text-ink-primary mt-4">
               {album?.name ?? "Album"}
             </h1>
-            <p className="text-sm text-ink-secondary mt-1">
+            <p className="text-[14px] leading-[19px] text-ink-secondary mt-1">
               {[
                 album?.year,
                 songs.length > 0 ? `${songs.length} songs` : null,
@@ -105,27 +105,26 @@ export default function AlbumPage() {
               <button
                 onClick={() => playAll(false)}
                 disabled={songs.length === 0}
-                className="btn-pill-brand px-6 h-11 text-sm inline-flex items-center gap-1.5 disabled:opacity-50"
+                className="btn-pill btn-pill-brand h-11 px-6"
               >
-                <PlayIcon className="text-base ml-0.5" /> Play All
+                <PlayIcon className="text-[19px] ml-0.5" /> Play All
               </button>
               <button
                 onClick={() => playAll(true)}
                 disabled={songs.length === 0}
-                className={`lg lg-btn h-11 px-5 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 active:opacity-60 transition disabled:opacity-50 ${
-                  shuffle ? "!text-brand" : "text-ink-primary"
-                }`}
+                className={`btn-pill btn-pill-secondary h-11 px-5 ${shuffle ? "!text-accent-strong" : ""}`}
               >
-                <ShuffleIcon className="text-base" /> Shuffle
+                <ShuffleIcon className="text-[19px]" /> Shuffle
               </button>
             </div>
           </div>
 
-          <section className="mt-8">
+          <section className="mt-6">
             {songs.length === 0 ? (
-              <p className="text-sm text-ink-secondary py-6">
-                No songs found in this album right now.
-              </p>
+              <div className="empty-wrap">
+                <p className="empty-title">No songs</p>
+                <p className="empty-msg">No songs found in this album right now.</p>
+              </div>
             ) : (
               <div>
                 {songs.map((t, i) => (

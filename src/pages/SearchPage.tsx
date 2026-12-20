@@ -38,7 +38,7 @@ const MicIcon = (p: React.SVGProps<SVGSVGElement>) => (
   </svg>
 );
 const SmileIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" {...p}>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
     <circle cx="12" cy="12" r="9" />
     <path d="M9 10h.01M15 10h.01M8 14s1.5 2 4 2 4-2 4-2" />
   </svg>
@@ -62,23 +62,23 @@ function TrackCards({
 }) {
   if (tracks.length === 0) return null;
   return (
-    <section className="mb-6 sm:mb-8">
-      <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">{title}</h3>
-      <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+    <section className="mb-6">
+      <h3 className="title-22 mb-3">{title}</h3>
+      <div className="flex gap-4 overflow-x-auto pb-2 -mx-5 px-5 no-scrollbar">
         {tracks.map((t) => (
           <button
             key={t.id}
             onClick={() => onPlay(t)}
-            className="w-32 sm:w-36 shrink-0 text-left active:opacity-60 transition"
+            className="w-32 sm:w-36 shrink-0 text-left press-opacity"
           >
             <img
               src={t.thumbnail}
               alt=""
-              className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
+              className="w-full aspect-square object-cover rounded-[10px] bg-fill ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
               loading="lazy"
             />
-            <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{t.title}</span>
-            <span className="block text-[13px] text-ink-secondary truncate">{t.artist}</span>
+            <span className="block mt-2 text-[14px] leading-[19px] font-semibold tracking-[-0.1px] text-ink-primary truncate">{t.title}</span>
+            <span className="block text-[13px] leading-[18px] text-ink-secondary truncate">{t.artist}</span>
           </button>
         ))}
       </div>
@@ -87,7 +87,7 @@ function TrackCards({
 }
 
 // Song row with swipe-right to add to queue (no tap "+" button).
-// Dragging right reveals a red "+ Add to queue" underlay; releasing
+// Dragging right reveals a cobalt "+ Add to queue" underlay; releasing
 // past the threshold adds the track and springs the row back.
 // A plain tap on the row still plays the song.
 export function SongRow({
@@ -156,20 +156,19 @@ export function SongRow({
 
   return (
     <div
-      className="relative overflow-hidden border-b border-black/[0.08] dark:border-white/10 anim-rise-in"
+      className="relative overflow-hidden anim-rise-in"
       style={{ animationDelay: `${Math.min(index, 10) * 35}ms` }}
     >
-      <div className="absolute inset-0 bg-brand text-white flex items-center pl-4 gap-1.5">
+      <div className="absolute inset-0 bg-accent text-white flex items-center pl-1.5 gap-1.5">
         <span className="text-xl leading-none font-bold">+</span>
         <span className="text-[13px] font-semibold">Add to queue</span>
       </div>
       <article
         style={{
           transform: `translateX(${offset}px)`,
-          backgroundColor: "rgb(var(--spotify-bg))",
           touchAction: "pan-y",
         }}
-        className={`relative grid grid-cols-[1fr_auto] gap-3 items-center px-2 py-2.5 cursor-pointer active:bg-black/[0.04] dark:active:bg-white/5 ${
+        className={`relative group bg-canvas flex items-center gap-3 min-h-[64px] py-[13px] press cursor-pointer ${
           dragging ? "" : "transition-transform duration-200"
         }`}
         onPointerDown={onPointerDown}
@@ -185,27 +184,25 @@ export function SongRow({
           onPlay(meta ? downloadedTrack(meta) : t);
         }}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
-            <img
-              src={t.thumbnail}
-              alt=""
-              className="absolute inset-0 block h-full w-full object-cover"
-              loading="lazy"
-            />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>
-              {t.title}
-            </div>
-            <div className="truncate text-sm text-ink-secondary" title={t.artist}>
-              {t.artist}
-            </div>
+        <span className="thumb-36">
+          <img
+            src={t.thumbnail}
+            alt=""
+            className="absolute inset-0 block h-full w-full object-cover"
+            loading="lazy"
+          />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="row-title truncate" title={t.title}>
+            {t.title}
+          </div>
+          <div className="row-sub truncate" title={t.artist}>
+            {t.artist}
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 shrink-0">
           <button
-            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/60 dark:hover:bg-white/10 active:opacity-60 transition shrink-0"
+            className="btn-icon !p-1.5 w-8 h-8 shrink-0"
             aria-label={
               dlPct != null
                 ? `Downloading ${dlPct}%`
@@ -230,17 +227,18 @@ export function SongRow({
             }}
           >
             {dlPct != null ? (
-              <span className="text-[9px] font-bold text-brand tabular-nums">{dlPct}%</span>
+              <span className="text-[10px] font-semibold text-accent-text tabular-nums">{dlPct}%</span>
             ) : isDl ? (
-              <CheckIcon className="text-brand text-base" />
+              <CheckIcon className="text-accent-text text-base" />
             ) : (
-              <DownloadIcon className="text-ink-secondary text-lg" />
+              <DownloadIcon className="text-ink-tertiary text-[18px]" />
             )}
           </button>
-          <span className="text-xs text-ink-secondary tabular-nums">
+          <span className="row-meta w-8 text-right">
             {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
           </span>
         </div>
+        <span className="list-sep" aria-hidden="true" />
       </article>
     </div>
   );
@@ -367,23 +365,23 @@ export default function SearchPage() {
     <section>
       {searchArtists.length > 0 && (
         <div className="mb-6">
-          <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Artists</h3>
-          <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+          <h3 className="title-22 mb-3">Artists</h3>
+          <div className="flex gap-4 overflow-x-auto pb-2 -mx-5 px-5 no-scrollbar">
             {searchArtists.map((a, i) => (
               <button
                 key={a.id}
                 onClick={() => nav(`/artist/${a.id}`)}
                 style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
-                className="w-28 shrink-0 flex flex-col items-center text-center active:opacity-60 transition anim-rise-in"
+                className="w-28 shrink-0 flex flex-col items-center text-center press-opacity anim-rise-in"
               >
                 <img
                   src={a.thumbnail}
                   alt=""
-                  className="w-24 h-24 rounded-full object-cover ring-1 ring-black/[0.06] dark:ring-white/10"
+                  className="w-24 h-24 rounded-full object-cover bg-fill ring-1 ring-black/[0.05] dark:ring-white/[0.08]"
                   loading="lazy"
                 />
-                <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate w-full">{a.name}</span>
-                <span className="block text-xs text-ink-secondary">Artist</span>
+                <span className="block mt-2 text-[14px] leading-[19px] font-semibold tracking-[-0.1px] text-ink-primary truncate w-full">{a.name}</span>
+                <span className="block text-[12px] leading-[16px] text-ink-tertiary">Artist</span>
               </button>
             ))}
           </div>
@@ -391,12 +389,12 @@ export default function SearchPage() {
       )}
       {searchPlaylists.length > 0 && (
         <div className="mb-6">
-          <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Playlists</h3>
-          <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+          <h3 className="title-22 mb-3">Playlists</h3>
+          <div className="flex gap-4 overflow-x-auto pb-2 -mx-5 px-5 no-scrollbar">
             {searchPlaylists.map((p) => (
               <button
                 key={p.id}
-                className="w-36 shrink-0 text-left active:opacity-60 transition"
+                className="w-36 shrink-0 text-left press-opacity"
                 onClick={async () => {
                   const tracks = await getJioSaavnPlaylistSongs(p.id);
                   if (tracks.length > 0) personalPlayList(tracks);
@@ -405,12 +403,12 @@ export default function SearchPage() {
                 <img
                   src={p.thumbnail}
                   alt=""
-                  className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/10 dark:ring-white/10"
+                  className="w-full aspect-square object-cover rounded-[10px] bg-fill ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
                   loading="lazy"
                 />
-                <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{p.title}</span>
+                <span className="block mt-2 text-[14px] leading-[19px] font-semibold tracking-[-0.1px] text-ink-primary truncate">{p.title}</span>
                 {p.songCount && (
-                  <span className="block text-[13px] text-ink-secondary">{p.songCount} songs</span>
+                  <span className="block text-[13px] leading-[18px] text-ink-secondary">{p.songCount} songs</span>
                 )}
               </button>
             ))}
@@ -418,21 +416,27 @@ export default function SearchPage() {
         </div>
       )}
       <div className="flex items-baseline gap-2 mb-1">
-        <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
+        <h3 className="title-22 truncate">
           Results for &ldquo;{q.trim()}&rdquo;
         </h3>
         {!loading && searchResults.length > 0 && (
-          <span className="text-sm text-ink-secondary shrink-0">{searchResults.length} songs</span>
+          <span className="text-[13px] leading-[18px] text-ink-tertiary shrink-0">{searchResults.length} songs</span>
         )}
       </div>
-      <p className="text-xs text-ink-secondary mb-3">Swipe a song right to add it to queue. Tap to play.</p>
+      <p className="text-[13px] leading-[18px] text-ink-secondary mb-2">
+        Swipe a song right to add it to queue. Tap to play.
+      </p>
 
       {loading && searchResults.length === 0 ? (
-        <p className="py-10 text-center text-ink-secondary text-sm">Searching&hellip;</p>
+        <p className="py-10 text-center text-ink-secondary text-[15px]">Searching&hellip;</p>
       ) : searchResults.length === 0 ? (
-        <p className="py-10 text-center text-ink-secondary text-sm">
-          No songs found. Try different keywords.
-        </p>
+        <div className="empty-wrap">
+          <div className="empty-icon">
+            <SearchIcon className="text-[26px]" />
+          </div>
+          <p className="empty-title">No songs found</p>
+          <p className="empty-msg">Try different keywords.</p>
+        </div>
       ) : (
         <div>
           {searchResults.map((t, i) => (
@@ -450,8 +454,8 @@ export default function SearchPage() {
   );
 
   return (
-    <div className="pt-2">
-      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-4">
+    <div>
+      <h2 className="large-title">
         {searching ? "Search" : "Browse"}
       </h2>
 
@@ -460,13 +464,13 @@ export default function SearchPage() {
       <form
         ref={formRef}
         onSubmit={onSubmit}
-        className={`lg search-pill rounded-full ${
+        className={`search-pill ${
           focused
-            ? "fixed z-50 left-4 right-[68px] top-[calc(env(safe-area-inset-top)+10px)] h-11 !max-w-none !w-auto"
+            ? "fixed z-50 left-4 right-[68px] top-[calc(env(safe-area-inset-top)+10px)] !h-11 !max-w-none !w-auto !bg-surface shadow-[0_6px_11px_rgba(40,36,30,0.08)]"
             : "mb-5"
         }`}
       >
-        <SearchIcon className="text-ink-secondary text-base shrink-0" />
+        <SearchIcon className="text-ink-tertiary text-base shrink-0" />
         <input
           ref={inputRef}
           placeholder="Songs, artists, playlists"
@@ -518,8 +522,8 @@ export default function SearchPage() {
           <TrackCards title="Most Listened" tracks={mostListened} onPlay={(t) => personalAdd(t, true)} />
           <TrackCards title="Custom Song" tracks={LOCAL_TRACKS} onPlay={(t) => personalAdd(t, true)} />
 
-          <section className="mb-6 sm:mb-8">
-            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Browse all</h3>
+          <section className="mb-6">
+            <h3 className="title-22 mb-3">Browse all</h3>
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
               {[
                 { title: "Podcasts", desc: "Listen to your favorite podcasts", bg: "#8e3fd6", icon: PodcastIcon, q: "punjabi podcast" },
@@ -535,11 +539,11 @@ export default function SearchPage() {
                     key={c.title}
                     onClick={() => setQ(c.q)}
                     style={{ animationDelay: `${i * 40}ms`, backgroundColor: c.bg }}
-                    className="relative overflow-hidden rounded-[10px] p-3 h-24 sm:h-28 text-left flex flex-col items-start justify-between transition-opacity active:opacity-70 anim-rise-in"
+                    className="relative overflow-hidden rounded-[16px] p-3.5 h-24 sm:h-28 text-left flex flex-col items-start justify-between press-opacity anim-rise-in"
                     aria-label={`${c.title}: ${c.desc}`}
                   >
                     <Icon className="text-[20px] text-white/90" />
-                    <span className="block text-white text-[17px] font-semibold tracking-[-0.01em]">{c.title}</span>
+                    <span className="block text-white text-[17px] leading-[22px] font-semibold tracking-[-0.2px]">{c.title}</span>
                   </button>
                 );
               })}
@@ -548,17 +552,18 @@ export default function SearchPage() {
 
           {searchedTerms.length > 0 && (
             <section className="mb-6">
-              <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-1">Frequently Searched</h3>
+              <h3 className="title-22 mb-1">Frequently Searched</h3>
               <div>
                 {searchedTerms.slice(0, 8).map((s) => (
                   <button
                     key={s.query}
                     onClick={() => setQ(s.query)}
-                    className="w-full flex items-center gap-3 py-3 border-b border-black/[0.08] dark:border-white/10 text-left active:opacity-60 transition"
+                    className="relative w-full flex items-center gap-3 min-h-[56px] py-3 press text-left"
                   >
-                    <SearchIcon className="text-ink-secondary text-base shrink-0" />
-                    <span className="text-[17px] text-ink-primary truncate">{s.query}</span>
-                    <span className="ml-auto text-sm text-ink-secondary shrink-0">{s.count}x</span>
+                    <SearchIcon className="text-ink-tertiary text-[18px] shrink-0" />
+                    <span className="text-[16px] leading-[21px] tracking-[-0.2px] text-ink-primary truncate">{s.query}</span>
+                    <span className="row-meta ml-auto shrink-0">{s.count}x</span>
+                    <span className="list-sep list-sep-flush" aria-hidden="true" />
                   </button>
                 ))}
               </div>
@@ -566,9 +571,13 @@ export default function SearchPage() {
           )}
 
           {recentlyPlayed.length === 0 && mostListened.length === 0 && (
-            <p className="text-sm text-ink-secondary">
-              Play a few songs and your recently played songs will show up here.
-            </p>
+            <div className="empty-wrap">
+              <div className="empty-icon">
+                <SearchIcon className="text-[26px]" />
+              </div>
+              <p className="empty-title">Nothing played yet</p>
+              <p className="empty-msg">Play a few songs and your recently played songs will show up here.</p>
+            </div>
           )}
         </>
       ) : (
@@ -611,29 +620,21 @@ function SearchOverlay({
   return (
     <>
       <div
-        className="md:hidden fixed inset-0 z-40 bg-[#f2f2f7] dark:bg-black overflow-y-auto no-scrollbar anim-fade-in"
+        className="md:hidden fixed inset-0 z-40 bg-canvas overflow-y-auto no-scrollbar anim-fade-in"
         style={{ paddingTop: "calc(env(safe-area-inset-top) + 64px)", paddingBottom: "calc(env(safe-area-inset-bottom) + 110px)" }}
       >
-        {/* drifie | Library switch with a sliding glass pill */}
+        {/* drifie | Library switch (PCRemote SegmentedPill) */}
         <div className="px-4 anim-search-in">
-          <div className="lg relative flex p-1 rounded-full">
-            <span
-              aria-hidden="true"
-              className="absolute top-1 bottom-1 left-1 rounded-full lg-pill"
-              style={{
-                width: "calc(50% - 4px)",
-                transform: scope === "library" ? "translateX(100%)" : "none",
-                transition: "transform 0.38s cubic-bezier(0.34, 1.2, 0.64, 1)",
-              }}
-            />
+          <div className="seg-pill lg flex w-full" role="tablist" aria-label="Search scope">
             {(["drifie", "library"] as const).map((sc) => (
               <button
                 key={sc}
                 type="button"
+                role="tab"
+                aria-selected={scope === sc}
+                data-on={scope === sc}
                 onClick={() => setScope(sc)}
-                className={`relative z-[1] flex-1 h-9 rounded-full text-[15px] font-semibold transition-colors ${
-                  scope === sc ? "text-ink-primary" : "text-ink-secondary"
-                }`}
+                className="seg-item flex-1"
               >
                 {sc === "drifie" ? "drifie" : "Library"}
               </button>
@@ -641,38 +642,41 @@ function SearchOverlay({
           </div>
         </div>
 
-        <div className="px-4 mt-4 anim-search-in" style={{ animationDelay: "60ms" }}>
+        <div className="px-5 mt-4 anim-search-in" style={{ animationDelay: "60ms" }}>
           {!typing ? (
             recent.length === 0 ? (
-              <div className="flex flex-col items-center text-center pt-[18vh]">
-                <SearchIcon className="text-[52px] text-ink-tertiary" />
-                <p className="mt-4 text-[20px] font-bold text-ink-primary">No Recent Searches</p>
-                <p className="mt-1 text-[15px] text-ink-secondary max-w-[220px]">Your recent searches will appear here</p>
+              <div className="empty-wrap" style={{ paddingTop: "16vh" }}>
+                <div className="empty-icon">
+                  <SearchIcon className="text-[26px]" />
+                </div>
+                <p className="empty-title">No Recent Searches</p>
+                <p className="empty-msg">Your recent searches will appear here</p>
               </div>
             ) : (
               <>
-                <h3 className="text-[20px] font-bold tracking-tight text-ink-primary mb-1">Recently Searched</h3>
+                <h3 className="section-caption !pt-0">Recently Searched</h3>
                 {recent.map((r) => (
                   <div
                     key={r.query}
-                    className="flex items-center border-b border-black/[0.08] dark:border-white/10 anim-fade-in"
+                    className="relative flex items-center anim-fade-in"
                   >
                     <button
                       type="button"
                       onClick={() => setQ(r.query)}
-                      className="flex-1 min-w-0 flex items-center gap-3 py-3 text-left active:opacity-60 transition"
+                      className="flex-1 min-w-0 flex items-center gap-3 min-h-[56px] py-3 pr-2 press text-left"
                     >
-                      <SearchIcon className="text-ink-secondary text-base shrink-0" />
-                      <span className="text-[17px] text-ink-primary truncate">{r.query}</span>
+                      <SearchIcon className="text-ink-tertiary text-[18px] shrink-0" />
+                      <span className="row-title truncate">{r.query}</span>
                     </button>
                     <button
                       type="button"
                       aria-label={`Remove "${r.query}" from recent searches`}
                       onClick={() => onRemove(r.query)}
-                      className="w-10 h-10 -mr-2 shrink-0 rounded-full flex items-center justify-center text-ink-tertiary active:opacity-60 transition"
+                      className="btn-icon w-9 h-9 shrink-0 text-ink-tertiary"
                     >
                       <XIcon className="text-[15px]" />
                     </button>
+                    <span className="list-sep" aria-hidden="true" />
                   </div>
                 ))}
               </>
@@ -680,7 +684,13 @@ function SearchOverlay({
           ) : scope === "drifie" ? (
             results
           ) : libraryMatches.length === 0 ? (
-            <p className="py-16 text-center text-ink-secondary text-sm">No songs in your Library match &ldquo;{q.trim()}&rdquo;.</p>
+            <div className="empty-wrap">
+              <div className="empty-icon">
+                <SearchIcon className="text-[26px]" />
+              </div>
+              <p className="empty-title">No matches in Library</p>
+              <p className="empty-msg">No songs in your Library match &ldquo;{q.trim()}&rdquo;.</p>
+            </div>
           ) : (
             <div>
               {libraryMatches.map((t, i) => (
@@ -695,7 +705,7 @@ function SearchOverlay({
         type="button"
         aria-label="Close search"
         onClick={onClose}
-        className="md:hidden lg lg-btn fixed z-50 right-4 top-[calc(env(safe-area-inset-top)+10px)] w-11 h-11 rounded-full flex items-center justify-center text-ink-primary anim-search-x"
+        className="md:hidden btn-circle lg w-11 h-11 fixed z-50 right-4 top-[calc(env(safe-area-inset-top)+10px)] text-ink-primary anim-search-x"
       >
         <XIcon className="text-[18px]" />
       </button>

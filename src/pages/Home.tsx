@@ -4,29 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 import type { Track } from "../lib/types";
-import { PlayIcon, PauseIcon, SearchIcon, XIcon, GroupIcon, HeartIcon, ChevronRightIcon } from "../components/icons";
+import { PlayIcon, SearchIcon, XIcon, GroupIcon, ChevronRightIcon } from "../components/icons";
 
-const HistoryIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-    <path d="M3 3v5h5" />
-    <path d="M12 7v5l3 2" />
-  </svg>
-);
-
-const WindIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
-    <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2" />
-    <path d="M9.6 4.6A2 2 0 1 1 11 8H2" />
-    <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
-  </svg>
-);
-
-const ZapIcon = (p: React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" {...p}>
-    <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
-  </svg>
-);
+const fmtDur = (sec: number) => `${Math.floor((sec || 0) / 60)}:${((sec || 0) % 60).toString().padStart(2, "0")}`;
 
 // Home list row: tap plays, slide right adds to queue.
 function HomeListRow({
@@ -87,17 +67,16 @@ function HomeListRow({
       className="relative overflow-hidden anim-rise-in"
       style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
     >
-      <div className="absolute inset-0 bg-brand text-white flex items-center pl-4 gap-1.5">
+      <div className="absolute inset-0 bg-accent text-white flex items-center pl-1 gap-1.5">
         <span className="text-lg leading-none font-bold">+</span>
         <span className="text-[13px] font-semibold">Add to queue</span>
       </div>
       <article
         style={{
           transform: `translateX(${offset}px)`,
-          backgroundColor: "rgb(var(--spotify-bg))",
           touchAction: "pan-y",
         }}
-        className={`relative grid grid-cols-[1fr_auto_auto] gap-3 items-center px-2 py-2.5 border-b border-black/[0.08] dark:border-white/10 hover:bg-black/[0.03] group cursor-pointer ${
+        className={`relative group bg-canvas flex items-center gap-3 min-h-[64px] py-[13px] press cursor-pointer ${
           dragging ? "" : "transition-transform duration-200"
         }`}
         onPointerDown={handleDown}
@@ -112,31 +91,27 @@ function HomeListRow({
           onPlay(t);
         }}
       >
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="relative block w-12 h-12 rounded-[10px] overflow-hidden ring-1 ring-black/10 dark:ring-white/10 shrink-0 bg-black/5 dark:bg-white/10">
-            <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-[15px] font-medium text-ink-primary" title={t.title}>{t.title}</div>
-            <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
-          </div>
-        </div>
-        <span className="text-xs text-ink-secondary tabular-nums">
-          {Math.floor((t.durationSec || 0) / 60)}:{((t.durationSec || 0) % 60).toString().padStart(2, "0")}
+        <span className="thumb-36">
+          <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" />
         </span>
-        <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <div className="row-title truncate" title={t.title}>{t.title}</div>
+          <div className="row-sub truncate" title={t.artist}>{t.artist}</div>
+        </div>
+        <span className="row-meta shrink-0">{fmtDur(t.durationSec)}</span>
+        <div className="hidden sm:flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
-            className="btn-circle-md opacity-0 group-hover:opacity-100"
+            className="btn-circle btn-circle-md w-8 h-8"
             onClick={(e) => {
               e.stopPropagation();
               onPlay(t);
             }}
             aria-label="Play"
           >
-            <PlayIcon className="text-base" />
+            <PlayIcon className="text-[15px]" />
           </button>
           <button
-            className="btn-icon text-ink-secondary hover:text-brand !p-1.5 opacity-0 group-hover:opacity-100"
+            className="btn-icon !p-1.5 text-ink-secondary hover:text-accent-text"
             onClick={(e) => {
               e.stopPropagation();
               onAdd(t);
@@ -147,6 +122,7 @@ function HomeListRow({
             +
           </button>
         </div>
+        <span className="list-sep" aria-hidden="true" />
       </article>
     </div>
   );
@@ -164,33 +140,33 @@ function HistoryRow({
   onPlay: (t: Track) => void;
 }) {
   return (
-    <section className="mb-6 sm:mb-8">
-      <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">{title}</h3>
-      <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
+    <section className="mb-6">
+      <h3 className="title-22 mb-3">{title}</h3>
+      <div className="flex gap-4 overflow-x-auto pb-2 -mx-5 px-5 no-scrollbar">
         {entries.map((e, i) => (
           <button
             key={e.track.id}
             onClick={() => onPlay(e.track)}
             style={{ animationDelay: `${Math.min(i, 10) * 40}ms` }}
-            className="w-32 sm:w-36 shrink-0 text-left active:opacity-60 transition anim-rise-in"
+            className="w-32 sm:w-36 shrink-0 text-left press-opacity anim-rise-in"
           >
             <span className="relative block">
               <img
                 src={e.track.thumbnail}
                 alt=""
-                className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/5 dark:ring-white/10"
+                className="w-full aspect-square object-cover rounded-[10px] bg-fill ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
                 loading="lazy"
               />
               {showPlays && (
-                <span className="lg absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-bold text-ink-primary">
+                <span className="lg absolute bottom-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-semibold text-ink-primary">
                   #{i + 1}
                 </span>
               )}
             </span>
-            <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{e.track.title}</span>
-            <span className="block text-[13px] text-ink-secondary truncate">{e.track.artist}</span>
+            <span className="block mt-2 text-[14px] leading-[19px] font-semibold tracking-[-0.1px] text-ink-primary truncate">{e.track.title}</span>
+            <span className="block text-[13px] leading-[18px] text-ink-secondary truncate">{e.track.artist}</span>
             {showPlays && (
-              <span className="block text-[11px] text-ink-secondary">
+              <span className="block text-[12px] leading-[16px] text-ink-tertiary">
                 {e.plays} {e.plays === 1 ? "play" : "plays"}
               </span>
             )}
@@ -203,7 +179,7 @@ function HistoryRow({
 
 export default function Home() {
   const nav = useNavigate();
-  const { search, searchResults, personalAdd, history, liked, searchedTerms } = useJamStore();
+  const { search, searchResults, personalAdd, history, searchedTerms } = useJamStore();
   const customTrack = LOCAL_TRACKS[0];
   const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
@@ -267,28 +243,33 @@ export default function Home() {
     .slice(0, 8);
 
   return (
-    <div className="pt-2">
-      <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-ink-primary mb-4 sm:mb-6">Listen Now</h2>
+    <div>
+      <div className="pb-4">
+        <h2 className="large-title !pb-0">Listen Now</h2>
+      </div>
 
       {/* Mobile-only entry point: on big screens the sidebar + topbar
           already expose the Jam lobby, but on phones both are hidden. */}
       <button
         onClick={() => nav("/jam")}
-        className="md:hidden mb-4 w-full flex items-center gap-3 glass rounded-[12px] px-4 h-12 transition-opacity active:opacity-60"
+        className="md:hidden mb-4 w-full flex items-center gap-3 bg-surface rounded-[16px] px-4 h-[52px] press"
       >
-        <GroupIcon className="text-xl shrink-0 text-brand" />
-        <span className="flex-1 text-left text-[16px] text-ink-primary">Start or join a jam</span>
-        <ChevronRightIcon className="text-sm text-ink-tertiary" />
+        <span className="inline-flex items-center justify-center shrink-0 text-accent">
+          <GroupIcon className="text-[20px]" />
+        </span>
+        <span className="flex-1 text-left text-[16px] leading-[22px] font-semibold tracking-[-0.2px] text-ink-primary">
+          Start or join a jam
+        </span>
+        <ChevronRightIcon className="text-[14px] text-ink-tertiary" />
       </button>
 
-      <form onSubmit={onSubmit} className="lg search-pill rounded-full mb-2">
-        <SearchIcon className="text-ink-secondary text-base shrink-0" />
+      <form onSubmit={onSubmit} className="search-pill mb-2.5">
+        <SearchIcon className="text-ink-tertiary text-base shrink-0" />
         <input
           ref={inputRef}
           placeholder="What do you want to play?"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          className="min-w-0"
         />
         {q && (
           <button
@@ -309,20 +290,16 @@ export default function Home() {
             aria-label="Loading"
           />
         ) : (
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-black/[0.06] dark:bg-white/10 text-[10px] text-ink-secondary font-mono shrink-0">
+          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-black/[0.05] dark:bg-white/10 text-[10px] text-ink-secondary font-mono shrink-0">
             ⌘K
           </kbd>
         )}
       </form>
 
       {showInitial && searchedTerms.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-4 sm:mb-6">
+        <div className="flex flex-wrap gap-2 mb-5">
           {searchedTerms.slice(0, 6).map((s) => (
-            <button
-              key={s.query}
-              className="lg lg-btn px-3.5 py-1.5 rounded-full text-sm text-ink-primary transition-opacity active:opacity-60"
-              onClick={() => setQ(s.query)}
-            >
+            <button key={s.query} className="chip" onClick={() => setQ(s.query)}>
               {s.query}
             </button>
           ))}
@@ -330,93 +307,103 @@ export default function Home() {
       )}
 
       {showInitial && recentlyPlayed.length > 0 && (
-        <HistoryRow
-          title="Recently Played"
-          entries={recentlyPlayed}
-          onPlay={(t) => personalAdd(t, true)}
-        />
+        <div className="mt-4">
+          <HistoryRow
+            title="Recently Played"
+            entries={recentlyPlayed}
+            onPlay={(t) => personalAdd(t, true)}
+          />
+        </div>
       )}
       {showInitial && mostListened.length > 0 && (
-        <HistoryRow
-          title="Most Listened"
-          entries={mostListened}
-          showPlays
-          onPlay={(t) => personalAdd(t, true)}
-        />
+        <div className="mt-2">
+          <HistoryRow
+            title="Most Listened"
+            entries={mostListened}
+            showPlays
+            onPlay={(t) => personalAdd(t, true)}
+          />
+        </div>
       )}
 
       {showInitial && customTrack && (
         <button
           onClick={() => personalAdd(customTrack, true)}
-          className="w-full flex items-center gap-3 glass rounded-[12px] p-2.5 mb-6 sm:mb-8 text-left transition-opacity active:opacity-60 anim-rise-in"
+          className="w-full flex items-center gap-3 bg-surface rounded-[16px] p-2.5 mb-6 text-left press-opacity anim-rise-in"
         >
           <img
             src={customTrack.thumbnail}
             alt=""
-            className="w-14 h-14 rounded-[12px] object-cover ring-1 ring-black/10 dark:ring-white/10 shrink-0"
+            className="w-14 h-14 rounded-[10px] object-cover bg-fill shrink-0"
           />
           <span className="min-w-0 flex-1">
-            <span className="block text-[12px] font-semibold text-brand">Custom song</span>
-            <span className="block text-[16px] font-bold text-ink-primary truncate">{customTrack.title}</span>
-            <span className="block text-sm text-ink-secondary truncate">{customTrack.artist} • in-app MP3</span>
+            <span className="block text-[12px] leading-[16px] font-semibold text-accent-text">Custom song</span>
+            <span className="block text-[16px] leading-[21px] font-semibold tracking-[-0.2px] text-ink-primary truncate">{customTrack.title}</span>
+            <span className="block text-[13px] leading-[18px] text-ink-secondary truncate">{customTrack.artist} · in-app MP3</span>
           </span>
-          <span className="btn-circle-lg w-11 h-11 shrink-0">
+          <span className="btn-circle btn-circle-lg w-11 h-11 shrink-0">
             <PlayIcon className="text-lg ml-0.5" />
           </span>
         </button>
       )}
 
       {showInitial && (
-        <>
-          <section className="mb-6 sm:mb-8">
-            <h3 className="text-[22px] font-bold tracking-tight text-ink-primary mb-3">Made For You</h3>
-            <div className="flex gap-4 overflow-x-auto pb-2 -mx-1 px-1">
-              {[
-                { title: "Daily Mix 1", bg: "#d63a4f", q: "top punjabi songs 2026" },
-                { title: "Discover Weekly", bg: "#3d5a80", q: "new punjabi songs 2026" },
-                { title: "Release Radar", bg: "#2f6f62", q: "latest hindi songs 2026" },
-                { title: "Chill Mix", bg: "#8a5a2b", q: "chill lofi songs" },
-              ].map((c, i) => (
-                <button
-                  key={c.title}
-                  style={{ animationDelay: `${i * 45}ms` }}
-                  onClick={() => setQ(c.q)}
-                  className="w-36 sm:w-40 shrink-0 text-left group anim-rise-in transition-opacity active:opacity-70"
-                >
-                  <span className="relative block">
-                    <span
-                      className="flex flex-col justify-between w-full aspect-square rounded-[8px] p-3 text-white"
-                      style={{ backgroundColor: c.bg }}
-                    >
-                      <span className="text-[11px] font-semibold opacity-80">drifie</span>
-                      <span className="text-[19px] font-bold leading-[1.1] tracking-[-0.01em]">{c.title}</span>
-                    </span>
-                    <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-white/90 text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
-                      <PlayIcon className="text-sm ml-0.5" />
-                    </span>
+        <section className="mb-6">
+          <h3 className="title-22 mb-3">Made For You</h3>
+          <div className="flex gap-4 overflow-x-auto pb-2 -mx-5 px-5 no-scrollbar">
+            {[
+              { title: "Daily Mix 1", bg: "#d63a4f", q: "top punjabi songs 2026" },
+              { title: "Discover Weekly", bg: "#3d5a80", q: "new punjabi songs 2026" },
+              { title: "Release Radar", bg: "#2f6f62", q: "latest hindi songs 2026" },
+              { title: "Chill Mix", bg: "#8a5a2b", q: "chill lofi songs" },
+            ].map((c, i) => (
+              <button
+                key={c.title}
+                style={{ animationDelay: `${i * 45}ms` }}
+                onClick={() => setQ(c.q)}
+                className="w-36 sm:w-40 shrink-0 text-left group anim-rise-in press-opacity"
+              >
+                <span className="relative block">
+                  <span
+                    className="flex flex-col justify-between w-full aspect-square rounded-[10px] p-3 text-white"
+                    style={{ backgroundColor: c.bg }}
+                  >
+                    <span className="text-[11px] font-semibold opacity-80">drifie</span>
+                    <span className="text-[19px] font-bold leading-[1.1] tracking-[-0.01em]">{c.title}</span>
                   </span>
-                  <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{c.title}</span>
-                  <span className="block text-[13px] text-ink-secondary">By drifie</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        </>
+                  <span className="absolute bottom-2 right-2 w-9 h-9 rounded-full bg-white text-accent flex items-center justify-center shadow-md opacity-0 group-hover:opacity-100 transition">
+                    <PlayIcon className="text-sm ml-0.5" />
+                  </span>
+                </span>
+                <span className="block mt-2 text-[14px] leading-[19px] font-semibold tracking-[-0.1px] text-ink-primary truncate">{c.title}</span>
+                <span className="block text-[13px] leading-[18px] text-ink-secondary">By drifie</span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
-      <div className="flex items-baseline justify-between mb-3 sm:mb-4 gap-2">
-        <h3 className="text-[22px] font-bold tracking-tight text-ink-primary truncate">
+      <div className="flex items-center justify-between mb-2 gap-2 mt-5">
+        <h3 className="title-22 truncate">
           {showInitial ? "Trending" : `Results for "${q.trim()}"`}
         </h3>
-        <div className="lg flex items-center gap-0.5 p-1 rounded-full shrink-0">
+        <div className="seg-pill shrink-0" role="tablist" aria-label="Layout">
           <button
-            className={`px-3.5 py-1 rounded-full text-[13px] font-semibold transition ${view === "grid" ? "bg-white dark:bg-[#636366] text-ink-primary shadow-[0_3px_8px_rgba(0,0,0,0.12)]" : "text-ink-secondary hover:text-ink-primary"}`}
+            type="button"
+            role="tab"
+            aria-selected={view === "grid"}
+            data-on={view === "grid"}
+            className="seg-item"
             onClick={() => setView("grid")}
           >
             Grid
           </button>
           <button
-            className={`px-3.5 py-1 rounded-full text-[13px] font-semibold transition ${view === "list" ? "bg-white dark:bg-[#636366] text-ink-primary shadow-[0_3px_8px_rgba(0,0,0,0.12)]" : "text-ink-secondary hover:text-ink-primary"}`}
+            type="button"
+            role="tab"
+            aria-selected={view === "list"}
+            data-on={view === "list"}
+            className="seg-item"
             onClick={() => setView("list")}
           >
             List
@@ -425,28 +412,31 @@ export default function Home() {
       </div>
 
       {showEmpty ? (
-        <div className="py-16 text-center text-ink-secondary">
-          <p className="text-ink-primary font-semibold mb-1">No matches</p>
-          <p className="text-sm">Try different keywords or one of the trending searches.</p>
+        <div className="empty-wrap">
+          <div className="empty-icon">
+            <SearchIcon className="text-[26px]" />
+          </div>
+          <p className="empty-title">No matches</p>
+          <p className="empty-msg">Try different keywords or one of the trending searches.</p>
         </div>
       ) : view === "grid" ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-5 mt-3">
           {searchResults.map((t, i) => (
             <article
               key={t.id}
               style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
-              className="tile group cursor-pointer anim-rise-in"
+              className="tile group cursor-pointer anim-rise-in press-opacity"
               onClick={() => personalAdd(t, true)}
             >
               <div className="relative">
                 <img
                   src={t.thumbnail}
                   alt=""
-                  className="w-full aspect-square object-cover rounded-[8px] ring-1 ring-black/5"
+                  className="w-full aspect-square object-cover rounded-[10px] bg-fill ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
                   loading="lazy"
                 />
                 <button
-                  className="btn-circle-lg absolute bottom-2 right-2 w-11 h-11 shadow-xl opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition"
+                  className="btn-circle btn-circle-lg absolute bottom-2 right-2 w-10 h-10 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition"
                   onClick={(e) => {
                     e.stopPropagation();
                     personalAdd(t, true);
@@ -456,9 +446,9 @@ export default function Home() {
                   <PlayIcon className="text-lg ml-0.5" />
                 </button>
               </div>
-              <div className="mt-2.5">
-<div className="text-[15px] font-semibold text-ink-primary truncate" title={t.title}>{t.title}</div>
-              <div className="text-sm text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
+              <div className="mt-2">
+                <div className="text-[15px] leading-[20px] font-semibold tracking-[-0.2px] text-ink-primary truncate" title={t.title}>{t.title}</div>
+                <div className="text-[13px] leading-[18px] text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
               </div>
             </article>
           ))}

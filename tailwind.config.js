@@ -1,21 +1,22 @@
 /** @type {import('tailwindcss').Config} */
-// Apple Music-inspired light design tokens (reference:
-// github.com/aidinahmadian/AppleMusicUI — iOS Music app look:
-// white surfaces, #f5f5f7 sidebar fills, #fa2d48 brand red,
-// #1d1d1f primary text, #6e6e73 secondary text, system font).
-// Token names from the original Spotify palette are kept so existing
-// classes (bg-spotify-surface, text-brand, text-ink-secondary, ...)
-// restyle everywhere without touching component logic.
+// PCRemote design tokens: warm paper canvas (#F6F5F1), white raised surfaces,
+// secondary fill (#ECEBE6), ink text (#111214 / #5C6270 / #6A707C / glyph #B4B9C4),
+// hairline rgba(40,36,30,0.10), single cobalt accent (#0066FF), system SF font.
+// Legacy token names (spotify-*, brand, ink-*) are kept and remapped in
+// src/index.css so existing classes restyle everywhere without logic changes.
 export default {
-  // Class-based dark mode: `dark` class on <html> (toggled in TopBar,
-  // persisted in localStorage, defaults to the system preference).
-  // Colors below are CSS-variable driven so one token swap themes the
-  // whole app; variable values live in src/index.css (:root vs .dark).
   darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
+        canvas: "rgb(var(--canvas) / <alpha-value>)",
+        surface: "rgb(var(--surface) / <alpha-value>)",
+        fill: "rgb(var(--fill) / <alpha-value>)",
+        hairline: "rgb(var(--hairline-rgb) / var(--hairline-a))",
+        accent: "rgb(var(--accent) / <alpha-value>)",
+        "accent-text": "rgb(var(--accent-text) / <alpha-value>)",
+        "accent-strong": "rgb(var(--accent-strong) / <alpha-value>)",
         spotify: {
           bg: "rgb(var(--spotify-bg) / <alpha-value>)",
           "bg-elevated": "rgb(var(--spotify-bg-elevated) / <alpha-value>)",
@@ -39,6 +40,7 @@ export default {
           secondary: "rgb(var(--ink-secondary) / <alpha-value>)",
           muted: "rgb(var(--ink-muted) / <alpha-value>)",
           tertiary: "rgb(var(--ink-tertiary) / <alpha-value>)",
+          glyph: "rgb(var(--glyph) / <alpha-value>)",
         },
       },
       fontFamily: {

@@ -2,7 +2,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
-import { ChevronLeftIcon, ChevronRightIcon, GroupIcon } from "./icons";
+import { GroupIcon } from "./icons";
 import { loadAvatar } from "../lib/avatar";
 
 // Half-filled contrast circle: one clean glyph for light/dark.
@@ -13,11 +13,29 @@ const ContrastIcon = (p: React.SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
-export default function TopBar({ title }: { title: string }) {
+type TetherTone = "green" | "amber" | "grey";
+const DOT_COLOR: Record<TetherTone, string> = {
+  green: "rgb(var(--green))",
+  amber: "rgb(var(--amber))",
+  grey: "#9CA1AB",
+};
+
+// PCRemote top bar: Live Tether pill on the left (aligned to the 20pt
+// content margin), circular glass buttons on the right (NAV_INSET 16),
+// a scroll-edge hairline that fades in as content passes underneath and
+// a compact centred nav title (17/600) on wide screens.
+export default function TopBar({
+  title,
+  scrollRef,
+}: {
+  title: string;
+  scrollRef?: React.RefObject<HTMLDivElement | null>;
+}) {
   const nav = useNavigate();
   const room = useJamStore((s) => s.room);
   const myId = useJamStore((s) => s.myId);
   const myName = useJamStore((s) => s.myName);
+  const hostDisconnected = useJamStore((s) => s.hostDisconnected);
   const [theme, setTheme] = React.useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("drifie:theme");
@@ -41,6 +59,31 @@ export default function TopBar({ title }: { title: string }) {
       /* ignore */
     }
   }, [theme]);
+
+  // Scroll-linked chrome: hairline + compact title fade in over y 24..46
+  // (listener on the shell scroller so the page tree never re-renders).
+  const [scrollOpacity, setScrollOpacity] = React.useState(0);
+  React.useEffect(() => {
+    const el = scrollRef?.current;
+    if (!el) return;
+    let raf = 0;
+    const read = () => {
+      raf = 0;
+      const y = el.scrollTop;
+      const o = Math.min(1, Math.max(0, (y - 24) / 22));
+      const rounded = Math.round(o * 100) / 100;
+      setScrollOpacity((prev) => (prev === rounded ? prev : rounded));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(read);
+    };
+    read();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [scrollRef]);
 
   // Theme switch with a circular reveal: the new theme grows out of the
   // toggle button and covers the screen (View Transitions API, iOS 18+
@@ -77,78 +120,101 @@ export default function TopBar({ title }: { title: string }) {
       .catch(() => {});
   };
 
-  return (
-    // Floats over the scrolling page (iOS 26): a scroll-edge fade behind,
-    // Liquid Glass capsules for the controls. Safe-area padding sits on
-    // the <header>; the row has its own fixed height so buttons stay
-    // vertically centred (they used to sit on the bottom hairline).
-    <header className="absolute top-0 inset-x-0 z-10 pt-[env(safe-area-inset-top)] pointer-events-none">
-     <div aria-hidden="true" className="lg-edge-top absolute inset-x-0 top-0 -bottom-5" />
-     <div className="relative h-[52px] sm:h-14 px-4 sm:px-6 flex items-center justify-between gap-2 [&_button]:pointer-events-auto">
-      <div className="flex flex-1 items-center gap-1 sm:gap-2 min-w-0">
-        <button
-          className="lg lg-btn w-9 h-9 rounded-full text-ink-primary hidden sm:inline-flex items-center justify-center"
-          onClick={() => nav(-1)}
-          aria-label="Go back"
-        >
-          <ChevronLeftIcon className="text-base" />
-        </button>
-        <button
-          className="lg lg-btn w-9 h-9 rounded-full text-ink-primary hidden sm:inline-flex items-center justify-center"
-          onClick={() => nav(1)}
-          aria-label="Go forward"
-        >
-          <ChevronRightIcon className="text-base" />
-        </button>
-        <h1 className="ml-0 sm:ml-3 text-[22px] sm:text-2xl font-bold tracking-[-0.02em] text-ink-primary truncate">{title}</h1>
-      </div>
+  // Live Tether: Jam room presence (green playing, amber host reconnecting,
+  // grey paused) or a quiet grey "Not in a Jam" pill that opens the lobby.
+  const tether: { name: string; detail: string | null; tone: TetherTone; to: string } = room
+    ? {
+        name: `JAM ${room.id}`,
+        detail: hostDisconnected
+          ? "Reconnecting."
+          : room.isPlaying
+            ? `${room.members.length} listening`
+            : "Paused",
+        tone: hostDisconnected ? "amber" : room.isPlaying ? "green" : "grey",
+        to: `/jam/${room.id}`,
+      }
+    : { name: "Not in a Jam", detail: null, tone: "grey", to: "/jam" };
 
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {room ? (
-          <button
-            onClick={() => nav(`/jam/${room.id}`)}
-            className="lg lg-btn flex items-center gap-1.5 h-9 px-3.5 rounded-full text-brand"
-            title="Open jam room"
+  const initial = ((room && myId ? room.members.find((m) => m.id === myId)?.name ?? myName : myName) || "G")
+    .trim()
+    .slice(0, 1)
+    .toUpperCase() || "G";
+
+  return (
+    <header className="absolute top-0 inset-x-0 z-20 pt-[env(safe-area-inset-top)] pointer-events-none">
+      <div className="relative h-[52px] px-4 flex items-center justify-between gap-3 [&_button]:pointer-events-auto">
+        <span
+          aria-hidden="true"
+          className="absolute left-0 right-0 bottom-0 h-[0.5px] pointer-events-none"
+          style={{ backgroundColor: "rgb(var(--hairline-rgb) / var(--hairline-a))", opacity: scrollOpacity }}
+        />
+        {title ? (
+          <span
+            aria-hidden="true"
+            className="hidden md:block absolute left-[110px] right-[110px] text-center text-[17px] leading-[22px] font-semibold tracking-[-0.2px] text-ink-primary truncate pointer-events-none"
+            style={{ opacity: scrollOpacity }}
           >
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-brand" />
-            <span className="text-[13px] font-semibold truncate max-w-[84px] sm:max-w-none">
-              {room.id}
+            {title}
+          </span>
+        ) : null}
+
+        <div className="flex items-center pl-1 min-w-0 shrink">
+          <button
+            type="button"
+            onClick={() => nav(tether.to)}
+            className="tether-pill lg lg-btn min-w-0"
+            title={room ? "Open jam room" : "Start or join a Jam"}
+            aria-label={
+              room
+                ? `Jam room ${room.id}${tether.detail ? `, ${tether.detail}` : ""}`
+                : "Not in a Jam, open the Jam lobby"
+            }
+          >
+            <span
+              className={`tether-dot ${tether.tone === "amber" ? "anim-tether-pulse" : ""}`}
+              style={{ backgroundColor: DOT_COLOR[tether.tone] }}
+            />
+            <span className="tether-name">
+              {tether.name}
+              {tether.detail ? <span className="tether-detail">{`, ${tether.detail}`}</span> : null}
             </span>
           </button>
-        ) : (
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
           <button
-            className="lg lg-btn h-9 px-3.5 rounded-full text-brand text-[13px] sm:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0"
-            onClick={() => nav("/jam")}
+            type="button"
+            className="btn-circle lg w-11 h-11 text-ink-primary"
+            onClick={() => nav(room ? `/jam/${room.id}` : "/jam")}
+            aria-label={room ? "Open jam room" : "Start or join a Jam"}
+            title={room ? "Open jam room" : "Start or join a Jam"}
           >
-            <GroupIcon className="text-[15px]" />
-            <span className="hidden sm:inline">Start a Jam</span>
-            <span className="sm:hidden">Jam</span>
+            <GroupIcon className="text-[19px]" />
           </button>
-        )}
-        <button
-          className="lg lg-btn w-9 h-9 rounded-full flex items-center justify-center text-brand shrink-0"
-          onClick={toggleTheme}
-          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-          title={theme === "dark" ? "Light mode" : "Dark mode"}
-        >
-          <ContrastIcon className="text-[20px]" />
-        </button>
-        <button
-          className="lg-btn w-9 h-9 rounded-full bg-[#8e8e93] dark:bg-[#636366] text-white flex items-center justify-center font-semibold text-[13px] shrink-0 cursor-pointer overflow-hidden ring-[1.5px] ring-white/70 dark:ring-white/25"
-          title={myName || "guest"}
-          aria-label="Open your profile"
-          onClick={() => nav("/profile")}
-        >
-          {avatar ? (
-            <img src={avatar} alt="" className="h-full w-full object-cover" />
-          ) : (
-            (room && myId ? (room.members.find((m) => m.id === myId)?.name ?? myName) : myName ?? "G")
-              .slice(0, 1)
-              .toUpperCase()
-          )}
-        </button>
+          <button
+            type="button"
+            className="btn-circle lg w-11 h-11 text-ink-primary"
+            onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={theme === "dark" ? "Light mode" : "Dark mode"}
+          >
+            <ContrastIcon className="w-[19px] h-[19px]" />
+          </button>
+          <button
+            type="button"
+            className="btn-circle w-11 h-11 bg-fill text-ink-primary text-[15px] font-semibold shrink-0 overflow-hidden"
+            title={myName || "guest"}
+            aria-label="Open your profile"
+            onClick={() => nav("/profile")}
+          >
+            {avatar ? (
+              <img src={avatar} alt="" className="h-full w-full object-cover" />
+            ) : (
+              initial
+            )}
+          </button>
+        </div>
       </div>
-     </div>
     </header>
   );
 }
