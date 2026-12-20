@@ -69,6 +69,15 @@
 
   --scroll-thumb: rgba(40, 36, 30, 0.22);
   --scroll-thumb-hover: rgba(40, 36, 30, 0.36);
+
+  /* Liquid Glass dock (Apple Music style tab bar + mini player) */
+  --tab-on: rgb(17 18 20);
+  --tab-off: rgb(106 112 124);
+  --tab-hl-bg: rgba(255, 255, 255, 0.92);
+  --tab-hl-shadow: 0 2px 10px rgba(40, 36, 30, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+  --dock-glass-bg: rgba(255, 255, 255, 0.66);
+  --dock-glass-edge: rgba(255, 255, 255, 0.7);
+  --dock-glass-shadow: 0 12px 32px rgba(40, 36, 30, 0.14), 0 2px 8px rgba(40, 36, 30, 0.06);
 }
 
 :root.dark {
@@ -117,6 +126,15 @@
 
   --scroll-thumb: rgba(255, 255, 255, 0.24);
   --scroll-thumb-hover: rgba(255, 255, 255, 0.4);
+
+  /* Liquid Glass dock (dark): selected white, unselected gray, thin white edge 0.15 */
+  --tab-on: #ffffff;
+  --tab-off: rgba(235, 235, 245, 0.55);
+  --tab-hl-bg: rgba(255, 255, 255, 0.16);
+  --tab-hl-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), 0 2px 10px rgba(0, 0, 0, 0.25);
+  --dock-glass-bg: rgba(30, 30, 34, 0.58);
+  --dock-glass-edge: rgba(255, 255, 255, 0.15);
+  --dock-glass-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 html, body, #root {
@@ -761,18 +779,66 @@ html.dark .lg {
 .field-fill:focus { box-shadow: 0 0 0 2px rgba(0, 102, 255, 0.35); }
 html.dark .field-fill { background-color: rgb(var(--fill)); }
 
-/* Floating tab pill (PCRemote GlassTabBar.tsx): 62 height, padX 5, gap 2, items 70x52 radius 26 */
+/* ---------- Liquid Glass dock (Apple Music style tab bar + mini player) ----------
+   Phones (< 768px): floating glass capsules with a sliding lighter-glass
+   highlight, a mini-player pill above the tab bar and a scroll-collapsed
+   row (Home circle + compact mini player + Search circle). The FLIP morph
+   between the two shapes lives in src/lib/dockMorph.ts. md+ keeps the
+   desktop footer + sidebar untouched. */
+.dock-glass {
+  background-color: var(--dock-glass-bg);
+  border: 0.5px solid var(--dock-glass-edge);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--dock-glass-shadow);
+}
+
+/* Press feedback: 0.92 while held, springs back to 1.0 on release. */
+.sp {
+  transform: scale(1);
+  transition: transform var(--spring-press-ms, 600ms) var(--spring-press, cubic-bezier(0.34, 1.56, 0.64, 1));
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+}
+.sp[data-pressed="true"] {
+  transform: scale(0.92);
+  transition: transform 140ms cubic-bezier(0.2, 0, 0.2, 1);
+}
+
 .tabbar {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
+  gap: 0;
   height: 62px;
   padding: 0 5px;
   border-radius: 31px;
   pointer-events: auto;
 }
+.tab-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+.tab-highlight {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  width: 70px;
+  height: 52px;
+  border-radius: 26px;
+  pointer-events: none;
+  background: var(--tab-hl-bg);
+  box-shadow: var(--tab-hl-shadow);
+  transition: transform var(--spring-morph-ms, 700ms) var(--spring-morph, cubic-bezier(0.32, 0.72, 0, 1)), opacity 0.2s ease;
+  will-change: transform;
+}
 .tab-item {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -781,14 +847,18 @@ html.dark .field-fill { background-color: rgb(var(--fill)); }
   width: 70px;
   height: 52px;
   border-radius: 26px;
-  color: rgb(var(--text-2));
-  transition: background-color 0.15s ease, color 0.15s ease;
+  color: var(--tab-off);
   -webkit-tap-highlight-color: transparent;
+  text-decoration: none;
+  transition: color 0.2s ease;
 }
-.tab-item:active { background-color: rgba(17, 18, 20, 0.04); }
-.tab-item-on {
-  background-color: rgba(17, 18, 20, 0.06);
-  color: rgb(var(--accent-icon));
+.tab-item-on { color: var(--tab-on); }
+.tab-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  will-change: transform;
 }
 .tab-label {
   font-size: 10.5px;
@@ -797,8 +867,214 @@ html.dark .field-fill { background-color: rgb(var(--fill)); }
   letter-spacing: 0.1px;
   white-space: nowrap;
 }
-html.dark .tab-item:active { background-color: rgba(255, 255, 255, 0.06); }
-html.dark .tab-item-on { background-color: rgba(255, 255, 255, 0.1); }
+.tab-bounce { animation: tab-bounce 560ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+@keyframes tab-bounce {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+/* Collapsed without a track: the pill shrinks to icons only. */
+.tabbar-compact { height: 52px; padding: 0 4px; border-radius: 26px; }
+.tabbar-compact .tab-item { width: 58px; height: 44px; border-radius: 22px; }
+.tabbar-compact .tab-label { display: none; }
+.tabbar-compact .tab-highlight { left: 4px; top: 4px; width: 58px; height: 44px; border-radius: 22px; }
+.tabbar-hidden { display: none; }
+
+.dock-circles {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.dock-circles-on { display: flex; }
+.dock-circle {
+  position: relative;
+  isolation: isolate;
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--text));
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  text-decoration: none;
+}
+.circle-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+.circle-ico { display: inline-flex; will-change: transform; }
+
+/* Mini player pill (phone only) */
+.mini-player {
+  display: none;
+  position: relative;
+  isolation: isolate;
+  align-items: center;
+  gap: 2px;
+  height: 56px;
+  padding: 8px;
+  border-radius: 28px;
+  pointer-events: auto;
+  user-select: none;
+  color: rgb(var(--text));
+}
+.mp-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+.mp-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 100%;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mp-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: rgb(var(--fill));
+  transform: scale(1);
+  transition: transform var(--spring-art-ms, 600ms) var(--spring-art, cubic-bezier(0.34, 1.4, 0.64, 1));
+  will-change: transform;
+}
+.mini-player[data-playing="0"] .mp-art { transform: scale(0.92); }
+.mp-info {
+  min-width: 0;
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.mp-title {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 700;
+  letter-spacing: -0.1px;
+  color: rgb(var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-artist {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--text-2));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-play {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--text));
+  -webkit-tap-highlight-color: transparent;
+}
+.pp-ico {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 250ms ease, transform 250ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+.pp-ico[data-on="0"] { opacity: 0; transform: scale(0.6); }
+.pp-ico[data-on="1"] { opacity: 1; transform: scale(1); }
+.mp-next {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--text));
+  border-radius: 9999px;
+  -webkit-tap-highlight-color: transparent;
+}
+.mp-next-ico {
+  display: inline-flex;
+  will-change: transform;
+  transition: transform var(--spring-press-ms, 600ms) var(--spring-press, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+.mp-next[data-pressed="true"] .mp-next-ico {
+  transform: translateX(4px);
+  transition: transform 140ms cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+@media (max-width: 767px) {
+  .dock-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 16px calc(env(safe-area-inset-bottom) + 8px);
+  }
+  .dock-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+  }
+  .mini-player { display: flex; }
+  .dock-wrap[data-min="1"][data-track="1"] { gap: 0; }
+  .dock-wrap[data-min="1"][data-track="1"] .dock-nav { height: 0; }
+  .dock-wrap[data-min="1"][data-track="1"] .mini-player { margin-left: 64px; margin-right: 64px; }
+  .dock-wrap[data-min="1"][data-track="1"] .mp-next { display: none; }
+  .dock-wrap[data-min="1"][data-track="1"] .mp-artist { display: none; }
+  .dock-wrap[data-min="1"][data-track="1"] .mp-in { gap: 8px; }
+}
+
+/* Full-screen player sheet (phone): spring drag-dismiss + blurred artwork gradient */
+.sheet-panel {
+  transition: transform var(--spring-morph-ms, 700ms) var(--spring-morph, cubic-bezier(0.32, 0.72, 0, 1));
+  will-change: transform;
+}
+.sheet-drag-zone { touch-action: none; }
+.sheet-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sheet-bg-blur {
+  position: absolute;
+  inset: -25%;
+  filter: blur(56px) saturate(1.55);
+  transform: scale(1.2);
+  transition: background-image 0.4s ease;
+}
+.sheet-bg-tint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.88) 100%);
+}
+html.dark .sheet-bg-tint {
+  background: linear-gradient(180deg, rgba(14, 15, 18, 0.72) 0%, rgba(14, 15, 18, 0.9) 100%);
+}
 
 /* Motion */
 @keyframes page-in {
@@ -941,7 +1217,7 @@ html { scrollbar-gutter: stable; }
 .eq span:nth-child(3) { animation-delay: 0.36s; }
 
 @media (prefers-reduced-transparency: reduce) {
-  .lg, .btn-pill-glass {
+  .lg, .btn-pill-glass, .dock-glass {
     background-color: rgb(var(--surface) / 0.96);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

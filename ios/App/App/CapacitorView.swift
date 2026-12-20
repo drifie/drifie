@@ -9,8 +9,19 @@ import Foundation
 // as the phone tilts. CoreMotion is used instead of the web
 // DeviceOrientationEvent because WKWebView does not hand motion events
 // to the page reliably on iOS.
-final class TiltBridgeViewController: CAPBridgeViewController {
+// Weak proxy so the WKUserContentController does not retain the view
+// controller (it is owned by the web view's configuration).
+private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private let motion = CMMotionManager()
+    private let hapticLight = UIImpactFeedbackGenerator(style: .light)
     private var lastX = 99.0
     private var lastY = 99.0
     private var lastSentAt = 0.0
@@ -29,7 +40,30 @@ final class TiltBridgeViewController: CAPBridgeViewController {
             name: UIApplication.willEnterForegroundNotification,
             object: nil
         )
+        // Light impact haptics for the dock buttons: the web layer posts to
+        // window.webkit.messageHandlers.drifieHaptic ("light" / "soft" /
+        // "medium" / "selection").
+        if let controller = webView?.configuration.userContentController {
+            controller.add(WeakScriptHandler(self), name: "drifieHaptic")
+        }
+        hapticLight.prepare()
         startTilt()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "drifieHaptic" else { return }
+        let style = (message.body as? String) ?? "light"
+        switch style {
+        case "medium":
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case "soft":
+            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        case "selection":
+            UISelectionFeedbackGenerator().selectionChanged()
+        default:
+            hapticLight.impactOccurred(intensity: 0.7)
+            hapticLight.prepare()
+        }
     }
 
     @objc private func appDidEnterBackground() {
@@ -62,6 +96,7 @@ final class TiltBridgeViewController: CAPBridgeViewController {
 
     deinit {
         motion.stopDeviceMotionUpdates()
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "drifieHaptic")
         NotificationCenter.default.removeObserver(self)
     }
 }

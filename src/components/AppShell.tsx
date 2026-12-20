@@ -9,6 +9,8 @@ import MobileTabBar from "./MobileTabBar";
 import { useJamStore } from "../lib/store";
 import { passwordMatches } from "../lib/passwordHash";
 import { useDock } from "../lib/dock";
+import { installSpringVars } from "../lib/motion";
+import { morphDock, snapshotDock, type DockSnap } from "../lib/dockMorph";
 import { startServerKeepAlive } from "../lib/socket";
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -67,9 +69,49 @@ function BrandDisc({ size, spinning = true }: { size: number; spinning?: boolean
 // pill stays and the dock lifts above the search layer (z 45 > 40).
 function DockWrap({ children }: { children: React.ReactNode }) {
   const searchOpen = useDock((s) => s.hidden);
+  const min = useDock((s) => s.min);
+  const hasTrack = useDock((s) => s.hasTrack);
+  const wrapRef = React.useRef<HTMLDivElement | null>(null);
+  // FLIP between dock shapes (pill <-> circles, expand <-> collapse): the
+  // "before" snapshot is taken synchronously in the store subscription
+  // (old DOM still committed), the "after" one in the layout effect once
+  // React has flipped data-min / data-track.
+  const beforeRef = React.useRef<{
+    snap: DockSnap;
+    state: { min: boolean; hasTrack: boolean };
+  } | null>(null);
+  React.useLayoutEffect(() => {
+    return useDock.subscribe((st, prev) => {
+      if (st.min === prev.min && st.hasTrack === prev.hasTrack) return;
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      beforeRef.current = {
+        snap: snapshotDock(wrap),
+        state: { min: prev.min, hasTrack: prev.hasTrack },
+      };
+    });
+  }, []);
+  React.useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    const b = beforeRef.current;
+    if (!wrap || !b) return;
+    beforeRef.current = null;
+    const next = { min, hasTrack };
+    if (next.min === b.state.min && next.hasTrack === b.state.hasTrack) return;
+    morphDock(wrap, b.snap, snapshotDock(wrap), b.state, next);
+  }, [min, hasTrack]);
+  // Opening the full-screen search hides the tab bar: never leave the dock
+  // stuck in its collapsed (circles) shape underneath.
+  React.useEffect(() => {
+    if (searchOpen) useDock.getState().setMin(false);
+  }, [searchOpen]);
   return (
     <div
-      className="absolute bottom-0 inset-x-0 md:left-[240px] flex flex-col pointer-events-none"
+      ref={wrapRef}
+      className="dock-wrap absolute bottom-0 inset-x-0 md:left-[240px] flex flex-col pointer-events-none"
+      data-min={min ? "1" : "0"}
+      data-track={hasTrack ? "1" : "0"}
+      data-search={searchOpen ? "1" : "0"}
       style={{ zIndex: searchOpen ? 45 : 20 }}
     >
       {children}
@@ -87,6 +129,52 @@ export default function AppShell() {
   React.useEffect(() => {
     useDock.getState().setMin(false);
   }, [pathname]);
+
+  // Publish the SwiftUI-style spring curves as CSS custom properties and
+  // observe the page scroller for the mobile dock morph: scrolling down
+  // collapses the dock (labels hidden, mini-player merges into the tab
+  // row), scrolling up or reaching the top expands it again. A 12pt
+  // threshold keeps small jitter from flickering the bar.
+  React.useEffect(() => {
+    installSpringVars();
+    const el = scrollRef.current;
+    if (!el) return;
+    let anchor = el.scrollTop;
+    let raf = 0;
+    const mobile = () => window.matchMedia("(max-width: 767px)").matches;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const st = useDock.getState();
+        const y = el.scrollTop;
+        if (!mobile() || st.hidden) {
+          anchor = y;
+          if (st.min) st.setMin(false);
+          return;
+        }
+        const max = el.scrollHeight - el.clientHeight;
+        if (y <= 4 || max <= 0) {
+          anchor = y;
+          st.setMin(false);
+          return;
+        }
+        const dy = y - anchor;
+        if (dy > 12) {
+          anchor = y;
+          st.setMin(true);
+        } else if (dy < -12) {
+          anchor = y;
+          st.setMin(false);
+        }
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   // The single audio element lives here, always mounted. Routes that
   // change underneath us don't unmount it — playback survives.

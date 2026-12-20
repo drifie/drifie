@@ -10,6 +10,9 @@ interface DockState {
   // Whole dock slides away (e.g. while the full-screen search is open).
   hidden: boolean;
   setHidden: (v: boolean) => void;
+  // A track is loaded, so the mini-player pill is part of the dock.
+  hasTrack: boolean;
+  setHasTrack: (v: boolean) => void;
 }
 export const useDock = create<DockState>((set, get) => ({
   min: false,
@@ -19,6 +22,10 @@ export const useDock = create<DockState>((set, get) => ({
   hidden: false,
   setHidden: (v) => {
     if (get().hidden !== v) set({ hidden: v });
+  },
+  hasTrack: false,
+  setHasTrack: (v) => {
+    if (get().hasTrack !== v) set({ hasTrack: v });
   },
 }));
 

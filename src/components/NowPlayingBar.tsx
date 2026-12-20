@@ -6,6 +6,8 @@ import { apiOrigin } from "../lib/config";
 import { getJioSaavnArtist, searchJioSaavnArtists } from "../lib/jiosaavn";
 import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
 import { useDock, flipFrom, slideFrom } from "../lib/dock";
+import { ART_SPRING_MS, artEasing, pressProps } from "../lib/motion";
+import { extractArtworkGradient, fallbackGradient } from "../lib/artColors";
 import { qualityOf } from "../lib/quality";
 import { downloadTrack, getDownload } from "../lib/downloads";
 import { Share } from "@capacitor/share";
@@ -384,7 +386,6 @@ function audioDurSec(a: HTMLAudioElement | null | undefined): number {
 // Shared-element "flight" for the artwork (Apple Music open/close):
 // a fixed clone sits at the destination rect and is animated from the
 // source rect with a transform, so it stays on the compositor.
-const ART_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 function prefersReducedMotion(): boolean {
   try {
     return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -432,7 +433,7 @@ function flyArtwork(
       { transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(${sx}, ${sy})` },
       { transform: "none" },
     ],
-    { duration, easing: ART_EASE, fill: "both" },
+    { duration, easing: artEasing(), fill: "both" },
   );
   let done = false;
   const finish = () => {
@@ -445,6 +446,55 @@ function flyArtwork(
   anim.onfinish = finish;
   anim.oncancel = finish;
   window.setTimeout(finish, duration + 250);
+}
+
+// Mini-player track change: the new art / title slide in from the left
+// with a fade while the old content ghosts out to the right.
+function slideInFromLeft(el: HTMLElement | null, delay = 0): void {
+  if (!el || prefersReducedMotion()) return;
+  try {
+    el.animate(
+      [
+        { opacity: 0, transform: "translate3d(-16px, 0, 0)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 460, delay, easing: artEasing(), fill: "backwards" },
+    );
+  } catch {
+    /* ignore */
+  }
+}
+function ghostOutRight(node: HTMLElement, rect: DOMRect, ms = 260): void {
+  if (rect.width < 1 || prefersReducedMotion()) return;
+  node.setAttribute("aria-hidden", "true");
+  Object.assign(node.style, {
+    position: "fixed",
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+    margin: "0",
+    zIndex: "59",
+    pointerEvents: "none",
+  } as Partial<CSSStyleDeclaration>);
+  document.body.appendChild(node);
+  let anim: Animation;
+  try {
+    anim = node.animate(
+      [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: "translate3d(16px, 0, 0)" },
+      ],
+      { duration: ms, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "both" },
+    );
+  } catch {
+    node.remove();
+    return;
+  }
+  const kill = () => node.remove();
+  anim.onfinish = kill;
+  anim.oncancel = kill;
+  window.setTimeout(kill, ms + 150);
 }
 
 export default function NowPlayingBar() {
@@ -524,9 +574,110 @@ export default function NowPlayingBar() {
   const [artView, setArtView] = React.useState(0);
   // Artwork flight between mini bar and full player.
   const miniArtRef = React.useRef<HTMLImageElement | null>(null);
+  const miniArtMobileRef = React.useRef<HTMLImageElement | null>(null);
   const bigArtRef = React.useRef<HTMLDivElement | null>(null);
   const flyFromRef = React.useRef<DOMRect | null>(null);
   const [artFlying, setArtFlying] = React.useState(false);
+  // Mobile mini-player content refs (track-change slide + morph FLIP).
+  const mpArtRef = React.useRef<HTMLImageElement | null>(null);
+  const mpInfoRef = React.useRef<HTMLDivElement | null>(null);
+  // The mini-player artwork that is actually on screen (mobile pill vs
+  // desktop footer) is the source of the open/close artwork flight.
+  const getMiniArt = () => {
+    const mob = miniArtMobileRef.current;
+    if (mob && mob.getBoundingClientRect().width > 1) return mob;
+    const desk = miniArtRef.current;
+    if (desk && desk.getBoundingClientRect().width > 1) return desk;
+    return mob ?? desk;
+  };
+  // Full-screen player sheet: finger-following drag-down dismiss and
+  // blurred gradient sampled from the artwork colours.
+  const sheetPanelRef = React.useRef<HTMLDivElement | null>(null);
+  const sheetScrollRef = React.useRef<HTMLDivElement | null>(null);
+  const sheetBackdropRef = React.useRef<HTMLDivElement | null>(null);
+  const sheetDragRef = React.useRef<{
+    id: number;
+    x0: number;
+    y0: number;
+    dy: number;
+    dragging: boolean;
+  } | null>(null);
+  const sheetDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const scroller = sheetScrollRef.current;
+    if (scroller && scroller.scrollTop > 0) return;
+    sheetDragRef.current = {
+      id: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      dy: 0,
+      dragging: false,
+    };
+  };
+  const sheetMove = (e: React.PointerEvent) => {
+    const d = sheetDragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dy = e.clientY - d.y0;
+    const dx = e.clientX - d.x0;
+    if (!d.dragging) {
+      if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+        sheetDragRef.current = null;
+        return;
+      }
+      if (dy < -10) {
+        sheetDragRef.current = null;
+        return;
+      }
+      if (dy <= 8) return;
+      d.dragging = true;
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      if (sheetPanelRef.current) sheetPanelRef.current.style.transition = "none";
+      if (sheetBackdropRef.current) sheetBackdropRef.current.style.transition = "none";
+    }
+    d.dy = Math.max(0, dy);
+    if (sheetPanelRef.current) {
+      sheetPanelRef.current.style.transform = `translate3d(0, ${d.dy}px, 0)`;
+    }
+    if (sheetBackdropRef.current) {
+      sheetBackdropRef.current.style.opacity = String(
+        Math.max(0.2, 1 - d.dy / (window.innerHeight || 1)),
+      );
+    }
+  };
+  const sheetUp = (e: React.PointerEvent) => {
+    const d = sheetDragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    sheetDragRef.current = null;
+    if (!d.dragging) return;
+    const panel = sheetPanelRef.current;
+    const bd = sheetBackdropRef.current;
+    const H = window.innerHeight || 1;
+    if (d.dy > H * 0.5) {
+      if (panel) {
+        panel.style.transition = "transform 240ms cubic-bezier(0.4, 0, 1, 1)";
+        panel.style.transform = `translate3d(0, ${H}px, 0)`;
+      }
+      if (bd) {
+        bd.style.transition = "opacity 200ms ease-in";
+        bd.style.opacity = "0";
+      }
+      closeSheet();
+      return;
+    }
+    // Less than half way: spring back to the top.
+    if (panel) {
+      panel.style.transition = "";
+      panel.style.transform = "";
+    }
+    if (bd) {
+      bd.style.transition = "";
+      bd.style.opacity = "";
+    }
+  };
   // Direction of the last cover/disc change (for the morph animation).
   // Which view we came from, captured at the moment artView changes
   // (not in an effect, so later re-renders can't restart the slide).
@@ -550,29 +701,18 @@ export default function NowPlayingBar() {
   const artDown = (e: React.PointerEvent) => {
     artStartRef.current = { x: e.clientX, y: e.clientY, disabled: false, maxDx: 0, minDx: 0 };
     artSwipedRef.current = false;
-    try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
+  };
+  const artCancel = () => {
+    artStartRef.current = null;
   };
   const artMove = (e: React.PointerEvent) => {
     const s = artStartRef.current;
     if (!s || s.disabled) return;
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
-    if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
-      // Slide down on the artwork: first hides the lyrics/about
-      // sections (just artwork + controls, like before); sliding
-      // down again closes the player to the mini bar.
-      if (dy > 80 && !artSwipedRef.current) {
-        artSwipedRef.current = true;
-        if (!sectionsHidden) setSectionsHidden(true);
-        else closeSheet();
-      }
-      s.disabled = true;
-      return;
-    }
+    // Horizontal swipes switch artwork / disc / disc+clamp views. Vertical
+    // drags are handled by the sheet itself (finger-following dismiss).
+    if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
     s.maxDx = Math.max(s.maxDx, dx);
     s.minDx = Math.min(s.minDx, dx);
   };
@@ -601,7 +741,7 @@ export default function NowPlayingBar() {
   const openSheet = () => {
     sheetClosingRef.current = false;
     setSheetClosing(false);
-    const mini = miniArtRef.current;
+    const mini = getMiniArt();
     if (mini && !prefersReducedMotion()) {
       flyFromRef.current = mini.getBoundingClientRect();
       setArtFlying(true);
@@ -631,14 +771,14 @@ export default function NowPlayingBar() {
     // and only if the big artwork is still on screen).
     let closeDelay = 220;
     const big = bigArtRef.current;
-    const mini = miniArtRef.current;
+    const mini = getMiniArt();
     if (artView === 0 && big && mini && track && !prefersReducedMotion()) {
       const from = big.getBoundingClientRect();
       const to = mini.getBoundingClientRect();
       if (from.bottom > 0 && from.top < window.innerHeight && to.width > 0) {
         setArtFlying(true);
         closeDelay = 380;
-        flyArtwork(track.thumbnail, from, to, 12, 6, 400, () => {});
+        flyArtwork(track.thumbnail, from, to, 16, 8, 420, () => {});
       }
     }
     window.setTimeout(() => {
@@ -668,7 +808,7 @@ export default function NowPlayingBar() {
       return;
     }
     const to = big.getBoundingClientRect();
-    flyArtwork(track.thumbnail, from, to, 6, 12, 520, () => setArtFlying(false));
+    flyArtwork(track.thumbnail, from, to, 8, 16, ART_SPRING_MS, () => setArtFlying(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetOpen]);
   // Other parts of the app (sidebar Now playing card) can open the
@@ -1367,10 +1507,146 @@ export default function NowPlayingBar() {
     });
   }, [hasTrack]);
 
+  // Publish track presence so the tab bar knows whether the collapsed dock
+  // merges into the Home circle + compact mini player + Search circle row.
+  React.useLayoutEffect(() => {
+    useDock.getState().setHasTrack(hasTrack);
+  }, [hasTrack]);
+  React.useEffect(
+    () => () => {
+      useDock.getState().setHasTrack(false);
+    },
+    [],
+  );
+
+  // Track change in the mini player: new art + title slide in from the
+  // left with a fade, the old ones ghost out to the right.
+  const prevMpTrackRef = React.useRef<{
+    id: string;
+    title: string;
+    artist: string;
+    thumbnail: string;
+  } | null>(null);
+  React.useLayoutEffect(() => {
+    const cur = track
+      ? { id: track.id, title: track.title, artist: track.artist, thumbnail: track.thumbnail }
+      : null;
+    const prev = prevMpTrackRef.current;
+    prevMpTrackRef.current = cur;
+    if (!cur || !prev || prev.id === cur.id || prefersReducedMotion()) return;
+    const art = mpArtRef.current;
+    if (art) {
+      const r = art.getBoundingClientRect();
+      if (r.width > 0) {
+        const g = document.createElement("img");
+        g.src = prev.thumbnail;
+        g.alt = "";
+        g.className = "mp-art";
+        ghostOutRight(g, r);
+        slideInFromLeft(art);
+      }
+    }
+    const info = mpInfoRef.current;
+    if (info) {
+      const r = info.getBoundingClientRect();
+      if (r.width > 0) {
+        const g = document.createElement("div");
+        g.className = "mp-info";
+        const t = document.createElement("div");
+        t.className = "mp-title";
+        t.textContent = prev.title;
+        const a = document.createElement("div");
+        a.className = "mp-artist";
+        a.textContent = prev.artist;
+        g.appendChild(t);
+        g.appendChild(a);
+        ghostOutRight(g, r);
+        slideInFromLeft(info, 20);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [track?.id]);
+
+  // Blurred artwork gradient behind the full-screen player (mobile).
+  const [sheetBg, setSheetBg] = React.useState<string | null>(null);
+  const sheetFallback = fallbackGradient(`${track?.id ?? ""}:${track?.title ?? ""}`);
+  React.useEffect(() => {
+    if (!sheetOpen || !track?.thumbnail) return;
+    let alive = true;
+    setSheetBg(null);
+    void extractArtworkGradient(track.thumbnail).then((g) => {
+      if (alive && g) setSheetBg(g);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [sheetOpen, track?.thumbnail]);
+
   if (!track) return null;
 
   return (
-    <footer ref={footerRef} className={`relative isolate min-h-[56px] sm:h-[74px] mx-4 mb-2 md:mb-4 mt-1 rounded-[22px] sm:rounded-[18px] dock-footer pointer-events-auto px-2.5 sm:px-4 py-1.5 sm:py-0 flex items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
+    <>
+    {/* Phone mini player pill: floating glass capsule above the tab bar */}
+    <div className="mini-player" data-playing={actuallyPlaying ? "1" : "0"}>
+      <span className="mp-bg dock-glass" aria-hidden="true" />
+      <div
+        className="mp-in"
+        role="button"
+        tabIndex={0}
+        aria-label="Open Now Playing"
+        title="Open Now Playing"
+        onClick={openSheet}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openSheet();
+          }
+        }}
+      >
+        <img
+          ref={(el) => {
+            miniArtMobileRef.current = el;
+            mpArtRef.current = el;
+          }}
+          src={track.thumbnail}
+          alt=""
+          className="mp-art"
+          style={{ visibility: artFlying ? "hidden" : undefined }}
+        />
+        <div ref={mpInfoRef} className="mp-info">
+          <div className="mp-title" title={track.title}>{track.title}</div>
+          <div className="mp-artist" title={track.artist}>{track.artist}</div>
+        </div>
+      </div>
+      <button
+        type="button"
+        className="mp-play lg sp"
+        aria-label={isPlaying ? "Pause" : "Play"}
+        onClick={actuallyPaused ? doPlay : doPause}
+        {...pressProps()}
+      >
+        <span className="pp-ico pp-play" data-on={actuallyPaused ? "1" : "0"} aria-hidden="true">
+          <PlayIcon className="text-[20px] ml-0.5" />
+        </span>
+        <span className="pp-ico pp-pause" data-on={actuallyPaused ? "0" : "1"} aria-hidden="true">
+          <PauseIcon className="text-[20px]" />
+        </span>
+      </button>
+      <button
+        type="button"
+        className="mp-next sp"
+        aria-label="Next"
+        disabled={inJam ? !hostCanControl : false}
+        onClick={doNext}
+        {...pressProps()}
+      >
+        <span className="mp-next-ico">
+          <SkipNextIcon className="text-[22px]" />
+        </span>
+      </button>
+    </div>
+
+    <footer ref={footerRef} className={`hidden md:flex relative isolate min-h-[56px] sm:h-[74px] mx-4 mb-2 md:mb-4 mt-1 rounded-[22px] sm:rounded-[18px] dock-footer pointer-events-auto px-2.5 sm:px-4 py-1.5 sm:py-0 items-center gap-2 sm:gap-4 shrink-0 z-20 min-w-0 text-ink-primary`}>
       <span ref={footerBgRef} aria-hidden="true" className="lg absolute inset-0 -z-10 rounded-[inherit] pointer-events-none" />
       {track ? (
         <>
@@ -1716,28 +1992,52 @@ export default function NowPlayingBar() {
         track &&
         createPortal(
         <div
-          className="fixed inset-0 z-50 overflow-x-hidden overflow-y-auto no-scrollbar"
+          className="fixed inset-0 z-50 overflow-hidden"
           role="dialog"
           aria-label="Now Playing"
-          onScroll={(e) => {
-            // Sliding up the player page collapses the lyrics
-            // preview to a single line.
-            if (e.currentTarget.scrollTop > 140) setPreviewCollapsed(true);
-          }}
         >
           <div
+            ref={sheetBackdropRef}
             className={`absolute inset-0 sheet-backdrop ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
             style={{ backgroundColor: "var(--scrim)" }}
             onClick={() => closeSheet()}
           />
-          <div className="relative min-h-full flex justify-center px-3 sm:px-6 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)] sm:pt-[calc(env(safe-area-inset-top)+24px)] sm:pb-[calc(env(safe-area-inset-bottom)+24px)]">
+          {/* Phone: full-screen blurred gradient sampled from the artwork */}
+          <div
+            className={`sheet-bg sm:hidden ${sheetClosing ? "anim-fade-out" : "anim-fade-in"}`}
+            aria-hidden="true"
+          >
             <div
-              className={`relative w-full max-w-[600px] rounded-[28px] overflow-hidden bg-surface p-5 sm:p-7 my-auto shadow-[0_24px_60px_rgba(0,0,0,0.28)] text-ink-primary ${
+              className="sheet-bg-blur"
+              style={{ backgroundImage: sheetBg ?? sheetFallback }}
+            />
+            <div className="sheet-bg-tint" />
+          </div>
+          <div
+            ref={sheetPanelRef}
+            className="sheet-panel relative h-full flex justify-center sm:min-h-full sm:h-auto sm:px-6 sm:pt-[calc(env(safe-area-inset-top)+24px)] sm:pb-[calc(env(safe-area-inset-bottom)+24px)] sm:overflow-y-auto sm:no-scrollbar"
+          >
+            <div
+              ref={sheetScrollRef}
+              onScroll={(e) => {
+                // Sliding up the player page collapses the lyrics
+                // preview to a single line.
+                if (e.currentTarget.scrollTop > 140) setPreviewCollapsed(true);
+              }}
+              className={`relative w-full h-full sm:h-auto sm:max-w-[600px] sm:my-auto overflow-y-auto overflow-x-hidden no-scrollbar sm:rounded-[28px] sm:bg-surface sm:p-7 sm:shadow-[0_24px_60px_rgba(0,0,0,0.28)] text-ink-primary px-4 pt-[calc(env(safe-area-inset-top)+12px)] pb-[calc(env(safe-area-inset-bottom)+12px)] ${
                 sheetClosing ? "anim-fade-out" : "anim-fade-in"
               }`}
             >
               
               <div className="relative mx-auto w-full max-w-[560px]">
+              <div
+                className="sheet-drag-zone"
+                onPointerDown={sheetDown}
+                onPointerMove={sheetMove}
+                onPointerUp={sheetUp}
+                onPointerCancel={sheetUp}
+                onDragStart={(e) => e.preventDefault()}
+              >
               <div className="relative flex items-center justify-between mb-5">
                 <button
                   className="lg lg-btn w-10 h-10 rounded-full flex items-center justify-center text-ink-primary shrink-0"
@@ -1776,13 +2076,14 @@ export default function NowPlayingBar() {
                 onPointerDown={artDown}
                 onPointerMove={artMove}
                 onPointerUp={artEnd}
-                onPointerCancel={artEnd}
+                onPointerCancel={artCancel}
               >
                 {artView === 0 && (
                   <img
                     key={track.id}
                     src={track.thumbnail}
                     alt=""
+                    draggable={false}
                     className={`w-full aspect-square object-cover rounded-[16px] shadow-[0_16px_36px_rgba(40,36,30,0.22)] dark:shadow-[0_16px_36px_rgba(0,0,0,0.5)] ${coverSlide}`}
                     style={{ visibility: artFlying ? "hidden" : undefined }}
                   />
@@ -1905,6 +2206,7 @@ export default function NowPlayingBar() {
                     }`}
                   />
                 ))}
+              </div>
               </div>
 
               <div className="flex items-start justify-between gap-3 mt-5 max-w-[340px] mx-auto w-full">
@@ -2432,5 +2734,6 @@ export default function NowPlayingBar() {
         document.body,
       )}
     </footer>
+    </>
   );
 }
