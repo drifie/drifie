@@ -1,0 +1,91 @@
+name: Dock simulator shots
+
+# Builds the iOS app for the iPhone simulator, launches it in the native dock
+# demo harness (DRIFIE_DOCK_DEMO=static|collapsed|notrack|sheet|light|paused,
+# see DockDemoView in ios/App/App/LiquidGlassDock.swift) and publishes real
+# simulator screenshots as a public release (tag dock-shots-<run>).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/App/App/**"
+      - "src/**"
+      - ".github/workflows/dock-shots.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - run: npx cap sync ios
+
+      - name: Boot an iPhone simulator
+        id: sim
+        run: |
+          set -e
+          UDID=$(xcrun simctl list devices available --json | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          devs = [dev for rt, ds in d.items() if 'iOS' in rt for dev in ds if dev.get('isAvailable') and 'iPhone' in dev.get('name', '')]
+          pref = ['iPhone 16 Pro', 'iPhone 17 Pro', 'iPhone 15 Pro', 'iPhone 16']
+          devs.sort(key=lambda x: (next((i for i, p in enumerate(pref) if x['name'] == p), len(pref)), x['name']))
+          print(devs[0]['udid'])
+          ")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build for simulator
+        run: |
+          set -o pipefail
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -n 80
+
+      - name: Capture dock screenshots
+        run: |
+          set -e
+          UDID="${{ steps.sim.outputs.udid }}"
+          APP=ios/App/build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+          for mode in static collapsed sheet light notrack paused; do
+            xcrun simctl terminate "$UDID" com.jamify.app 2>/dev/null || true
+            SIMCTL_CHILD_DRIFIE_DOCK_DEMO="$mode" xcrun simctl launch "$UDID" com.jamify.app
+            sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/dock-$mode.png"
+            xcrun simctl terminate "$UDID" com.jamify.app 2>/dev/null || true
+          done
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dock-shots
+          path: shots
+          retention-days: 30
+
+      - name: Publish shots release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dock-shots-${{ github.run_number }}
+          name: Dock simulator shots ${{ github.run_number }}
+          files: shots/*.png
+          fail_on_unmatched_files: true
