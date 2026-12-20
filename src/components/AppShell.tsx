@@ -1,5 +1,5 @@
 import React from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import Sidebar from "./Sidebar";
@@ -11,6 +11,7 @@ import { passwordMatches } from "../lib/passwordHash";
 import { useDock } from "../lib/dock";
 import { installSpringVars } from "../lib/motion";
 import { morphDock, snapshotDock, type DockSnap } from "../lib/dockMorph";
+import { hasNativeDock, onDockCommand, postDock } from "../lib/nativeDock";
 import { startServerKeepAlive } from "../lib/socket";
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -121,8 +122,91 @@ function DockWrap({ children }: { children: React.ReactNode }) {
 
 export default function AppShell() {
   const pathname = useLocation().pathname;
+  const navigate = useNavigate();
   const bindAudio = useJamStore((s) => s.bindAudio);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
+
+  // ---- Native SwiftUI dock bridge (iOS) ----------------------------------
+  const nativeDock = useDock((s) => s.native);
+  const dockMin = useDock((s) => s.min);
+  const dockHidden = useDock((s) => s.hidden);
+  const dockHasTrack = useDock((s) => s.hasTrack);
+  const activeTabIdx =
+    pathname === "/"
+      ? 0
+      : pathname.startsWith("/search")
+        ? 1
+        : pathname.startsWith("/jam")
+          ? 2
+          : pathname.startsWith("/liked") || pathname.startsWith("/library")
+            ? 3
+            : -1;
+  React.useLayoutEffect(() => {
+    const activate = () => {
+      useDock.getState().setNative(true);
+      document.documentElement.classList.add("native-dock");
+    };
+    if (hasNativeDock()) {
+      activate();
+      return;
+    }
+    // The WKScriptMessageHandler can be registered a moment after the first
+    // React render: poll briefly until window.webkit.messageHandlers.drifieDock exists.
+    let tries = 0;
+    const iv = window.setInterval(() => {
+      tries++;
+      if (hasNativeDock()) {
+        window.clearInterval(iv);
+        activate();
+      } else if (tries > 40 || !(window as unknown as { webkit?: unknown }).webkit) {
+        window.clearInterval(iv);
+      }
+    }, 150);
+    return () => window.clearInterval(iv);
+  }, []);
+  // Nav state -> Swift (active tab, collapsed, hidden, theme).
+  React.useEffect(() => {
+    if (!nativeDock) return;
+    const theme = () => (document.documentElement.classList.contains("dark") ? "dark" : "light");
+    postDock({ kind: "nav", activeTab: activeTabIdx, min: dockMin, hidden: dockHidden, hasTrack: dockHasTrack, theme: theme() });
+  }, [nativeDock, activeTabIdx, dockMin, dockHidden, dockHasTrack]);
+  React.useEffect(() => {
+    if (!nativeDock) return;
+    const post = () =>
+      postDock({ kind: "theme", theme: document.documentElement.classList.contains("dark") ? "dark" : "light" });
+    const ob = new MutationObserver(post);
+    ob.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => ob.disconnect();
+  }, [nativeDock]);
+  // Commands from Swift: tab navigation + player controls.
+  React.useEffect(() => {
+    if (!nativeDock) return;
+    return onDockCommand((cmd) => {
+      const type = cmd?.type;
+      if (type === "tab") {
+        const idx = Number(cmd.index);
+        const jam = useJamStore.getState().room;
+        const routes = ["/", "/search", jam ? `/jam/${jam.id}` : "/jam", "/liked"];
+        const target = routes[idx];
+        if (!target) return;
+        useDock.getState().setMin(false);
+        navigate(target);
+        return;
+      }
+      const p = (window as unknown as { __drifieDockPlayer?: Record<string, (arg?: number) => void> }).__drifieDockPlayer;
+      if (!p) return;
+      if (type === "toggle") p.toggle?.();
+      else if (type === "play") p.play?.();
+      else if (type === "pause") p.pause?.();
+      else if (type === "next") p.next?.();
+      else if (type === "prev") p.prev?.();
+      else if (type === "seek") p.seek?.(Number(cmd.ms));
+      else if (type === "shuffle") p.shuffle?.();
+      else if (type === "repeat") p.repeat?.();
+      else if (type === "like") p.like?.();
+      else if (type === "expand") useDock.getState().setMin(false);
+    });
+  }, [nativeDock, navigate]);
 
   // The dock never collapses in the PCRemote layout; reset any stale
   // minimise flag on navigation.

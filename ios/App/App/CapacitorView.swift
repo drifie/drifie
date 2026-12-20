@@ -26,6 +26,9 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     private var lastY = 99.0
     private var lastSentAt = 0.0
 
+    /// Native SwiftUI dock bridge (owns the dock state and sends commands to the page).
+    var dock: DockBridge?
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         NotificationCenter.default.addObserver(
@@ -40,17 +43,23 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             name: UIApplication.willEnterForegroundNotification,
             object: nil
         )
-        // Light impact haptics for the dock buttons: the web layer posts to
-        // window.webkit.messageHandlers.drifieHaptic ("light" / "soft" /
-        // "medium" / "selection").
+        // Script message handlers:
+        //  - drifieHaptic: light impact haptics for the web fallback dock buttons
+        //  - drifieDock:   web state -> native SwiftUI dock (src/lib/nativeDock.ts)
         if let controller = webView?.configuration.userContentController {
             controller.add(WeakScriptHandler(self), name: "drifieHaptic")
+            controller.add(WeakScriptHandler(self), name: "drifieDock")
         }
+        dock?.attach(webView)
         hapticLight.prepare()
         startTilt()
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "drifieDock" {
+            dock?.handleMessage(message.body)
+            return
+        }
         guard message.name == "drifieHaptic" else { return }
         let style = (message.body as? String) ?? "light"
         switch style {
@@ -97,14 +106,42 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     deinit {
         motion.stopDeviceMotionUpdates()
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: "drifieHaptic")
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: "drifieDock")
         NotificationCenter.default.removeObserver(self)
     }
 }
 
-public struct CapacitorView: UIViewControllerRepresentable {
-    public func makeUIViewController(context: Context) -> CAPBridgeViewController {
-        TiltBridgeViewController()
+/// Hosts the Capacitor web view and draws the native SwiftUI Liquid Glass dock on top.
+///
+/// The web layer hides its own dock when it sees `window.webkit.messageHandlers.drifieDock`
+/// and mirrors its player / navigation state here (see src/lib/nativeDock.ts).
+public struct CapacitorView: View {
+    @StateObject private var dock = DockBridge()
+
+    public init() {}
+
+    public var body: some View {
+        if let demo = ProcessInfo.processInfo.environment["DRIFIE_DOCK_DEMO"], !demo.isEmpty {
+            // Simulator screenshot harness: the dock over a mock page, no web view.
+            DockDemoView(mode: demo)
+        } else {
+            ZStack(alignment: .bottom) {
+                WebHost(dock: dock)
+                    .ignoresSafeArea()
+                LiquidGlassDock(bridge: dock)
+            }
+        }
+    }
+}
+
+private struct WebHost: UIViewControllerRepresentable {
+    let dock: DockBridge
+
+    func makeUIViewController(context: Context) -> CAPBridgeViewController {
+        let vc = TiltBridgeViewController()
+        vc.dock = dock
+        return vc
     }
 
-    public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
+    func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }

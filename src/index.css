@@ -1076,6 +1076,9 @@ html.dark .sheet-bg-tint {
   background: linear-gradient(180deg, rgba(14, 15, 18, 0.72) 0%, rgba(14, 15, 18, 0.9) 100%);
 }
 
+/* Native SwiftUI dock (iOS): the web dock is hidden, Swift draws the bar. */
+html.native-dock .dock-wrap { display: none !important; }
+
 /* Motion */
 @keyframes page-in {
   from { opacity: 0; }

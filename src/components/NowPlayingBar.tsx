@@ -7,6 +7,7 @@ import { getJioSaavnArtist, searchJioSaavnArtists } from "../lib/jiosaavn";
 import { registerMediaHandlers, syncMediaNowPlaying } from "../lib/mediaControls";
 import { useDock, flipFrom, slideFrom } from "../lib/dock";
 import { ART_SPRING_MS, artEasing, pressProps } from "../lib/motion";
+import { postDock } from "../lib/nativeDock";
 import { extractArtworkGradient, fallbackGradient } from "../lib/artColors";
 import { qualityOf } from "../lib/quality";
 import { downloadTrack, getDownload } from "../lib/downloads";
@@ -1581,6 +1582,102 @@ export default function NowPlayingBar() {
       alive = false;
     };
   }, [sheetOpen, track?.thumbnail]);
+
+  // ---- Native SwiftUI dock bridge (iOS) ----------------------------------
+  // Mirror the player state into the native bottom bar and expose the
+  // controls the native buttons call back into.
+  const nativeDock = useDock((s) => s.native);
+  const nativePlayerRef = React.useRef<{
+    toggle: () => void;
+    play: () => void;
+    pause: () => void;
+    next: () => void;
+    prev: () => void;
+    seek: (ms: number) => void;
+    shuffle: () => void;
+    repeat: () => void;
+    like: () => void;
+  }>({
+    toggle: () => {},
+    play: () => {},
+    pause: () => {},
+    next: () => {},
+    prev: () => {},
+    seek: () => {},
+    shuffle: () => {},
+    repeat: () => {},
+    like: () => {},
+  });
+  nativePlayerRef.current = {
+    toggle: () => (actuallyPaused ? doPlay() : doPause()),
+    play: () => doPlay(),
+    pause: () => doPause(),
+    next: () => {
+      if (!(inJam && !hostCanControl)) doNext();
+    },
+    prev: () => doPrev(),
+    seek: (ms: number) => {
+      if (hostCanControl && Number.isFinite(ms)) commitSeek(Math.max(0, ms));
+    },
+    shuffle: () => toggleShuffle(),
+    repeat: () => cycleRepeat(),
+    like: () => {
+      if (track) toggleLike(track);
+    },
+  };
+  React.useEffect(() => {
+    if (!nativeDock) return;
+    const api = {
+      toggle: () => nativePlayerRef.current.toggle(),
+      play: () => nativePlayerRef.current.play(),
+      pause: () => nativePlayerRef.current.pause(),
+      next: () => nativePlayerRef.current.next(),
+      prev: () => nativePlayerRef.current.prev(),
+      seek: (ms: number) => nativePlayerRef.current.seek(ms),
+      shuffle: () => nativePlayerRef.current.shuffle(),
+      repeat: () => nativePlayerRef.current.repeat(),
+      like: () => nativePlayerRef.current.like(),
+    };
+    (window as unknown as { __drifieDockPlayer?: typeof api }).__drifieDockPlayer = api;
+    return () => {
+      const w = window as unknown as { __drifieDockPlayer?: typeof api };
+      if (w.__drifieDockPlayer === api) delete w.__drifieDockPlayer;
+    };
+  }, [nativeDock]);
+  const nativeLiked = track ? liked.some((t) => t.id === track.id) : false;
+  React.useEffect(() => {
+    if (!nativeDock) return;
+    postDock({
+      kind: "player",
+      hasTrack: !!track,
+      id: track?.id ?? "",
+      title: track?.title ?? "",
+      artist: track?.artist ?? "",
+      artwork: track?.thumbnail ?? "",
+      playing: actuallyPlaying,
+      canNext: inJam ? hostCanControl : true,
+      progressMs: Math.round(liveMs),
+      durationMs: Math.round(dur),
+      shuffle: shuffle && !inJam,
+      repeat: repeatMode,
+      liked: nativeLiked,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    nativeDock,
+    track?.id,
+    track?.title,
+    track?.artist,
+    track?.thumbnail,
+    actuallyPlaying,
+    inJam,
+    hostCanControl,
+    liveMs,
+    dur,
+    shuffle,
+    repeatMode,
+    nativeLiked,
+  ]);
 
   if (!track) return null;
 

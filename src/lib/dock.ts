@@ -13,6 +13,10 @@ interface DockState {
   // A track is loaded, so the mini-player pill is part of the dock.
   hasTrack: boolean;
   setHasTrack: (v: boolean) => void;
+  // The native SwiftUI dock is active on this WKWebView (iOS phone layout):
+  // hide the web dock and mirror its state to Swift.
+  native: boolean;
+  setNative: (v: boolean) => void;
 }
 export const useDock = create<DockState>((set, get) => ({
   min: false,
@@ -26,6 +30,10 @@ export const useDock = create<DockState>((set, get) => ({
   hasTrack: false,
   setHasTrack: (v) => {
     if (get().hasTrack !== v) set({ hasTrack: v });
+  },
+  native: false,
+  setNative: (v) => {
+    if (get().native !== v) set({ native: v });
   },
 }));
 
