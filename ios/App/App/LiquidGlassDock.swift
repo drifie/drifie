@@ -739,6 +739,7 @@ struct LiquidGlassDock: View {
     }
 
     private func selectTab(_ idx: Int) {
+        NSLog("DOCKLOG selectTab %d (prev %d)", idx, selectedTab)
         // FIRST move the highlight (optimistic local state — this is the source of truth),
         // THEN tell the web layer to navigate. Never wait for the round-trip to move the capsule.
         withAnimation(DockSpring.highlight) { selectedTab = idx }

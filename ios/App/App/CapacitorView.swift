@@ -33,6 +33,7 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     /// always reach window.webkit.messageHandlers.drifieDock from the first load
     /// (registering in capacitorDidLoad was too late/flaky on some launches).
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        NSLog("DOCKLOG register handlers")
         configuration.userContentController.add(WeakScriptHandler(self), name: "drifieHaptic")
         configuration.userContentController.add(WeakScriptHandler(self), name: "drifieDock")
         let created = super.webView(with: frame, configuration: configuration)

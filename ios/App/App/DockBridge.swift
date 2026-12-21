@@ -49,11 +49,15 @@ final class DockBridge: NSObject, ObservableObject {
         guard !demo else { return }
         var dict: [String: Any]?
         if let s = body as? String, let data = s.data(using: .utf8) {
+            NSLog("DOCKLOG recv %.120s", (s as NSString).utf8String ?? "")
             dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         } else if let d = body as? [String: Any] {
             dict = d
         }
-        guard let d = dict else { return }
+        guard let d = dict else {
+            NSLog("DOCKLOG recv UNPARSED body type=%@", String(describing: type(of: body)))
+            return
+        }
         DispatchQueue.main.async { [weak self] in
             self?.apply(d)
         }
@@ -63,6 +67,7 @@ final class DockBridge: NSObject, ObservableObject {
         var s = state
         switch d["kind"] as? String {
         case "nav":
+            NSLog("DOCKLOG apply nav activeTab=%@ min=%@ hidden=%@", String(describing: d["activeTab"]), String(describing: d["min"]), String(describing: d["hidden"]))
             // hasTrack is owned by the "player" messages (NowPlayingBar) so a stale nav
             // update can never hide the mini-player pill.
             if let v = d["activeTab"] as? NSNumber { s.activeTab = v.intValue }
@@ -98,6 +103,7 @@ final class DockBridge: NSObject, ObservableObject {
             let json = String(data: data, encoding: .utf8)
         else { return }
         let js = "window.__drifieDock&&window.__drifieDock(\(json));"
+        NSLog("DOCKLOG send %@ hasWebView=%d", json, webView != nil ? 1 : 0)
         DispatchQueue.main.async { [weak self] in
             self?.webView?.evaluateJavaScript(js, completionHandler: nil)
         }
