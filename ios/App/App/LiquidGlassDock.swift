@@ -363,6 +363,22 @@ struct LiquidGlassDock: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+            .overlay(alignment: .top) {
+                if !tour {
+                    // Temporary on-screen diagnostics for the dock bridge (debug build only).
+                    Text("sel=\(selectedTab) act=\(s.activeTab)\n\(bridge.dbgLastNav)\n\(bridge.dbgLastSend)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.yellow)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .frame(maxWidth: 340)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
+                        .padding(.top, 54)
+                        .allowsHitTesting(false)
+                }
+            }
             .onChange(of: s.activeTab) { newTab in
                 // Web-originated navigation (deep link, back, web tab bar): follow it.
                 if newTab != selectedTab {

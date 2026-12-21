@@ -36,6 +36,11 @@ struct DockState: Equatable {
 
 final class DockBridge: NSObject, ObservableObject {
     @Published var state = DockState()
+    /// Temporary on-screen diagnostics (removed once the dock highlight bug is fixed).
+    @Published var dbgMsgCount = 0
+    @Published var dbgLastNav = "-"
+    @Published var dbgSendCount = 0
+    @Published var dbgLastSend = "-"
     /// Simulator demo mode: no web view, state is set directly.
     var demo = false
     weak var webView: WKWebView?
@@ -65,7 +70,14 @@ final class DockBridge: NSObject, ObservableObject {
 
     private func apply(_ d: [String: Any]) {
         var s = state
-        switch d["kind"] as? String {
+        let kind = (d["kind"] as? String) ?? "?"
+        dbgMsgCount &+= 1
+        if kind == "nav" {
+            dbgLastNav = "#\(dbgMsgCount) tab=\(d["activeTab"] ?? "nil") min=\(d["min"] ?? "nil") hid=\(d["hidden"] ?? "nil")"
+        } else {
+            dbgLastNav = "#\(dbgMsgCount) \(kind)"
+        }
+        switch kind {
         case "nav":
             NSLog("DOCKLOG apply nav activeTab=%@ min=%@ hidden=%@", String(describing: d["activeTab"]), String(describing: d["min"]), String(describing: d["hidden"]))
             // hasTrack is owned by the "player" messages (NowPlayingBar) so a stale nav
@@ -104,6 +116,8 @@ final class DockBridge: NSObject, ObservableObject {
         else { return }
         let js = "window.__drifieDock&&window.__drifieDock(\(json));"
         NSLog("DOCKLOG send %@ hasWebView=%d", json, webView != nil ? 1 : 0)
+        dbgSendCount &+= 1
+        dbgLastSend = "#\(dbgSendCount) \(json) wv=\(webView != nil ? 1 : 0)"
         DispatchQueue.main.async { [weak self] in
             self?.webView?.evaluateJavaScript(js, completionHandler: nil)
         }
