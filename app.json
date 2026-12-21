@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "drifie",
+    "slug": "drifie",
+    "version": "1.0.0",
+    "scheme": "drifie",
+    "ios": {
+      "bundleIdentifier": "com.jamify.app"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e7599bb9-1478-439f-8f94-f9e34d73e91a"
+      }
+    }
+  }
+}

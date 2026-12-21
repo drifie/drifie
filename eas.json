@@ -1,0 +1,10 @@
+{
+  "cli": { "version": ">= 28.0.0", "appVersionSource": "local" },
+  "build": {
+    "ios-unsigned": {
+      "node": "24.0.0",
+      "withoutCredentials": true,
+      "ios": { "simulator": false, "config": "unsigned-ipa.yml", "scheme": "App", "image": "latest" }
+    }
+  }
+}

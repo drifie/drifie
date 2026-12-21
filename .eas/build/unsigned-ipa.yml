@@ -1,0 +1,25 @@
+build:
+  name: Unsigned IPA (Capacitor)
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - run:
+        name: Build web app
+        command: |
+          export VITE_API_URL="${VITE_API_URL:-https://jamify-api.onrender.com}"
+          npm run build
+    - run:
+        name: Sync Capacitor iOS
+        command: npx cap sync ios
+    - run:
+        name: Build unsigned IPA
+        command: |
+          set -o pipefail
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" build | tail -n 100
+          cd ../..
+          mkdir -p Payload ios/build
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry ios/build/drifie.ipa Payload
+          ls -la ios/build/drifie.ipa
+    - eas/find_and_upload_build_artifacts
