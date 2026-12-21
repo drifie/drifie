@@ -67,14 +67,39 @@ jobs:
           APP=ios/App/build/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
-          for mode in static collapsed sheet light notrack paused; do
-            xcrun simctl terminate "$UDID" com.jamify.app 2>/dev/null || true
-            SIMCTL_CHILD_DRIFIE_DOCK_DEMO="$mode" xcrun simctl launch "$UDID" com.jamify.app
-            sleep 6
-            xcrun simctl io "$UDID" screenshot "shots/dock-$mode.png"
+          for mode in static collapsed sheet light notrack paused tab0 tab1 tab2 tab3; do
+            for attempt in 1 2; do
+              xcrun simctl terminate "$UDID" com.jamify.app 2>/dev/null || true
+              sleep 1
+              SIMCTL_CHILD_DRIFIE_DOCK_DEMO="$mode" xcrun simctl launch "$UDID" com.jamify.app
+              sleep 7
+              xcrun simctl io "$UDID" screenshot "shots/dock-$mode.png" || true
+              SIZE=$(stat -f%z "shots/dock-$mode.png" 2>/dev/null || echo 0)
+              if [ "$SIZE" -gt 110000 ]; then break; fi
+            done
             xcrun simctl terminate "$UDID" com.jamify.app 2>/dev/null || true
           done
           ls -la shots
+
+      - name: Record dock tour video
+        continue-on-error: true
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          xcrun simctl terminate "$UDID" com.jamify.app 2>/dev/null || true
+          sleep 1
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force shots/dock-tour.mp4 &
+          REC=$!
+          sleep 1
+          SIMCTL_CHILD_DRIFIE_DOCK_DEMO=tour xcrun simctl launch "$UDID" com.jamify.app || true
+          sleep 30
+          kill -INT $REC 2>/dev/null || true
+          sleep 2
+          kill -TERM $REC 2>/dev/null || true
+          wait $REC 2>/dev/null || true
+          xcrun simctl terminate "$UDID" com.jamify.app 2>/dev/null || true
+          ls -la shots
+          # sanity: keep only a non-empty video
+          if [ ! -s shots/dock-tour.mp4 ]; then rm -f shots/dock-tour.mp4; fi
 
       - uses: actions/upload-artifact@v4
         with:
@@ -87,5 +112,5 @@ jobs:
         with:
           tag_name: dock-shots-${{ github.run_number }}
           name: Dock simulator shots ${{ github.run_number }}
-          files: shots/*.png
+          files: shots/*
           fail_on_unmatched_files: true

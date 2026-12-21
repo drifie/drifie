@@ -63,10 +63,11 @@ final class DockBridge: NSObject, ObservableObject {
         var s = state
         switch d["kind"] as? String {
         case "nav":
+            // hasTrack is owned by the "player" messages (NowPlayingBar) so a stale nav
+            // update can never hide the mini-player pill.
             if let v = d["activeTab"] as? NSNumber { s.activeTab = v.intValue }
             if let v = d["min"] as? Bool { s.min = v }
             if let v = d["hidden"] as? Bool { s.hidden = v }
-            if let v = d["hasTrack"] as? Bool { s.hasTrack = v }
             if let v = d["theme"] as? String { s.theme = v }
         case "theme":
             if let v = d["theme"] as? String { s.theme = v }

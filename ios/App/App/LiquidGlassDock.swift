@@ -3,18 +3,31 @@ import UIKit
 
 // Native SwiftUI Liquid Glass bottom bar (Apple Music style).
 //
-// Expanded: mini-player glass pill above a floating glass tab capsule (4 tabs,
-// icon over label) with a lighter glass highlight capsule that slides between
-// tabs with matchedGeometryEffect.
+// Expanded: mini-player pill above a floating tab pill (4 tabs, icon over
+// label) with a lighter glass highlight capsule that slides between tabs.
 // Collapsed (scrolling down, mini-player present): Home glass circle (left) +
 // compact mini-player (artwork + title + play/pause) + Search glass circle
 // (right). Without a track the tab pill simply shrinks to icons only.
-// Every shape change runs through one spring (response 0.45, damping 0.82).
-// Tapping the mini player morphs the artwork into a full-screen player with a
-// blurred gradient sampled from the artwork and finger-following drag dismiss.
+//
+// iOS 26: real Liquid Glass — .glassEffect(.regular.interactive(), in: Capsule())
+// on the mini-player pill, the tab pill and the circles, all inside one
+// GlassEffectContainer with .glassEffectID morphing. Older iOS falls back to
+// an ultraThinMaterial capsule with a subtle white edge highlight.
+//
+// Mini-player pill: always visible whenever a track is loaded (playing or
+// paused), above the tab bar, on every tab. It only hides while the full
+// Now Playing screen is open. DragGesture(minimumDistance: 0) on the whole
+// pill: drag up pulls Now Playing up 1:1 with the finger, drag down on Now
+// Playing collapses it back, release snaps with spring(0.35, 0.85). Tap opens
+// Now Playing. Play/pause and next stay real buttons (drag ignores touches
+// that start on them).
 
 enum DockSpring {
     static let morph = Animation.spring(response: 0.45, dampingFraction: 0.82)
+    /// Tab highlight slide (matchedGeometryEffect capsule between tabs).
+    static let highlight = Animation.spring(response: 0.4, dampingFraction: 0.8)
+    /// Pill drag release snap + Now Playing open/close spring.
+    static let snap = Animation.spring(response: 0.35, dampingFraction: 0.85)
     static let press = Animation.spring(response: 0.3, dampingFraction: 0.6)
     static let pressDown = Animation.spring(response: 0.22, dampingFraction: 1.0)
     static let art = Animation.spring(response: 0.4, dampingFraction: 0.7)
@@ -52,14 +65,11 @@ enum DockPalette {
     static let accent = Color(red: 0, green: 102 / 255, blue: 1)
     static func primary(_ dark: Bool) -> Color { dark ? .white : ink }
     static func secondary(_ dark: Bool) -> Color { dark ? Color(white: 0.62) : gray }
-    static func glassTint(_ dark: Bool) -> Color {
-        dark ? Color(red: 30 / 255, green: 30 / 255, blue: 34 / 255).opacity(0.40) : Color.white.opacity(0.30)
-    }
     static func glassEdge(_ dark: Bool) -> Color {
-        dark ? Color.white.opacity(0.15) : Color.white.opacity(0.72)
+        dark ? Color.white.opacity(0.18) : Color.white.opacity(0.75)
     }
     static func shadow(_ dark: Bool) -> Color {
-        dark ? Color.black.opacity(0.48) : Color(red: 0.16, green: 0.14, blue: 0.12).opacity(0.16)
+        dark ? Color.black.opacity(0.46) : Color(red: 0.16, green: 0.14, blue: 0.12).opacity(0.16)
     }
     static func highlightFill(_ dark: Bool) -> Color {
         dark ? Color.white.opacity(0.16) : Color.white.opacity(0.92)
@@ -69,7 +79,8 @@ enum DockPalette {
     }
 }
 
-/// Floating glass capsule: thin ultraThinMaterial + tint, 0.5pt white border (0.15 in dark) and a soft shadow.
+/// Fallback (iOS < 26): ultraThinMaterial capsule with a subtle white edge highlight and soft shadow.
+/// No grey tint layer, no gradient border.
 struct DockGlass: View {
     let cornerRadius: CGFloat
     let isDark: Bool
@@ -78,10 +89,87 @@ struct DockGlass: View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         shape
             .fill(.ultraThinMaterial)
-            .overlay(shape.fill(DockPalette.glassTint(isDark)))
             .overlay(shape.strokeBorder(DockPalette.glassEdge(isDark), lineWidth: 0.5))
-            .shadow(color: DockPalette.shadow(isDark), radius: 18, x: 0, y: 10)
-            .shadow(color: Color.black.opacity(isDark ? 0.25 : 0.06), radius: 4, x: 0, y: 2)
+            .overlay(PrismTopEdge(cornerRadius: cornerRadius))
+            .shadow(color: DockPalette.shadow(isDark), radius: 16, x: 0, y: 8)
+            .shadow(color: Color.black.opacity(isDark ? 0.22 : 0.06), radius: 3, x: 0, y: 1.5)
+    }
+}
+
+/// Faint prism/rainbow sheen along the top edge (like real Liquid Glass refraction).
+/// Very subtle: a 1pt gradient stroke masked to fade out below the top edge.
+struct PrismTopEdge: View {
+    let cornerRadius: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .strokeBorder(
+                LinearGradient(
+                    colors: [
+                        Color.cyan.opacity(0.22),
+                        Color.white.opacity(0.38),
+                        Color.pink.opacity(0.16),
+                        Color.yellow.opacity(0.10),
+                        Color.cyan.opacity(0.22),
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                ),
+                lineWidth: 1
+            )
+            .mask(
+                LinearGradient(
+                    colors: [.white, .clear],
+                    startPoint: .top,
+                    endPoint: UnitPoint(x: 0.5, y: 0.42)
+                )
+            )
+            .allowsHitTesting(false)
+    }
+}
+
+/// iOS 26: Liquid Glass (`.glassEffect(.regular.interactive(), in: Capsule())`) + `.glassEffectID`
+/// for morphing inside a `GlassEffectContainer`. Older iOS: the ultraThinMaterial fallback capsule.
+struct DockGlassSurface: ViewModifier {
+    let cornerRadius: CGFloat
+    let isDark: Bool
+    let glassID: String
+    let fallbackGeometryID: String
+    let namespace: Namespace.ID
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.tint(Color.white.opacity(isDark ? 0.05 : 0.03)).interactive(), in: Capsule())
+                .glassEffectID(glassID, in: namespace)
+                .overlay(PrismTopEdge(cornerRadius: cornerRadius))
+        } else {
+            content.background(
+                DockGlass(cornerRadius: cornerRadius, isDark: isDark)
+                    .matchedGeometryEffect(id: fallbackGeometryID, in: namespace)
+            )
+        }
+    }
+}
+
+extension View {
+    func dockGlassSurface(
+        cornerRadius: CGFloat,
+        isDark: Bool,
+        glassID: String,
+        fallbackGeometryID: String? = nil,
+        namespace: Namespace.ID
+    ) -> some View {
+        modifier(
+            DockGlassSurface(
+                cornerRadius: cornerRadius,
+                isDark: isDark,
+                glassID: glassID,
+                fallbackGeometryID: fallbackGeometryID ?? glassID,
+                namespace: namespace
+            )
+        )
     }
 }
 
@@ -164,13 +252,12 @@ struct ArtworkView: View {
     }
 }
 
-/// Play <-> Pause crossfade + scale morph (0.25s spring). Optional glass circle behind it.
+/// Play <-> Pause crossfade + scale morph (0.25s spring). Glyph only (no nested material inside the glass pill).
 struct PlayPauseIconButton: View {
     let playing: Bool
     let size: CGFloat
     let iconSize: CGFloat
     let isDark: Bool
-    let glass: Bool
     let action: () -> Void
 
     var body: some View {
@@ -179,12 +266,6 @@ struct PlayPauseIconButton: View {
             action()
         } label: {
             ZStack {
-                if glass {
-                    Circle()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Circle().fill(Color.white.opacity(isDark ? 0.06 : 0.35)))
-                        .overlay(Circle().strokeBorder(DockPalette.glassEdge(isDark), lineWidth: 0.5))
-                }
                 Image(systemName: "play.fill")
                     .font(.system(size: iconSize, weight: .bold))
                     .offset(x: iconSize * 0.06)
@@ -198,7 +279,7 @@ struct PlayPauseIconButton: View {
             .frame(width: size, height: size)
             .foregroundStyle(DockPalette.primary(isDark))
             .animation(DockSpring.toggle, value: playing)
-            .contentShape(Circle())
+            .contentShape(Rectangle())
         }
         .buttonStyle(SpringPressStyle())
     }
@@ -209,48 +290,90 @@ struct PlayPauseIconButton: View {
 struct LiquidGlassDock: View {
     @ObservedObject var bridge: DockBridge
     private let demoMin: Bool?
+    private let tour: Bool
 
     @Namespace private var ns
+    /// Single source of truth for the selected tab (highlight position).
+    /// Set first on tap, then the web layer is told to navigate; web-originated
+    /// navigation (deep links, back) syncs back in via onChange(of: s.activeTab).
+    @State private var selectedTab: Int
     @State private var playerOpen: Bool
+    /// 0 = Now Playing offscreen (closed), 1 = fully open. Driven 1:1 by the pill drag / player drag.
+    @State private var sheetProgress: CGFloat = 0
     @State private var bounceTab: Int?
     @State private var bounceScale: CGFloat = 1
     @State private var trackSlide: CGFloat = 0
     @State private var trackFade: Double = 1
+    /// Touch started on the play/next control: the pill drag ignores that touch so the button works.
+    @State private var pillDragIgnored = false
+    /// Tour-only override for the scroll-collapsed shape (shows the Liquid Glass morph).
+    @State private var demoMinOverride: Bool?
 
-    init(bridge: DockBridge, demoMin: Bool? = nil, demoPlayerOpen: Bool = false) {
+    init(bridge: DockBridge, demoMin: Bool? = nil, demoPlayerOpen: Bool = false, tour: Bool = false) {
         self.bridge = bridge
         self.demoMin = demoMin
+        self.tour = tour
+        _selectedTab = State(initialValue: bridge.state.activeTab)
         _playerOpen = State(initialValue: demoPlayerOpen)
+        _sheetProgress = State(initialValue: demoPlayerOpen ? 1 : 0)
     }
 
     private var s: DockState { bridge.state }
     private var dark: Bool { s.isDark }
+    private var screenHeight: CGFloat {
+        UIScreen.main.bounds.height > 0 ? UIScreen.main.bounds.height : 874
+    }
+    /// The mini-player pill hides ONLY while the full Now Playing screen is open.
+    private var pillShown: Bool {
+        s.hasTrack && !(playerOpen && sheetProgress > 0.97)
+    }
 
     var body: some View {
         GeometryReader { geo in
             let wide = geo.size.width >= 768
-            let min = demoMin ?? s.min
+            let dockWidth = max(0, geo.size.width - 32)
+            let min = demoMinOverride ?? demoMin ?? s.min
             let collapsed = min && s.hasTrack
             let compact = min && !s.hasTrack
             ZStack(alignment: .bottom) {
-                if !wide && !s.hidden {
-                    dock(collapsed: collapsed, compact: compact)
+                if !wide {
+                    dock(collapsed: collapsed, compact: compact, dockWidth: dockWidth)
                         .padding(.horizontal, 16)
                         // 8pt gap above the home indicator: safe-area bottom + 8.
                         .padding(.bottom, DockSafeArea.insets.bottom + 8)
                         .frame(maxWidth: .infinity, alignment: .bottom)
                         .transition(.opacity)
                 }
-                if playerOpen && s.hasTrack && !wide {
-                    FullScreenPlayer(bridge: bridge, ns: ns, onClose: { closePlayer() })
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .transition(.opacity)
-                        .zIndex(10)
+                if s.hasTrack && !wide && (playerOpen || sheetProgress > 0.0005) {
+                    GeometryReader { pgeo in
+                        let h = max(pgeo.size.height, 1)
+                        FullScreenPlayer(
+                            bridge: bridge,
+                            ns: ns,
+                            progress: $sheetProgress,
+                            onDragEnded: { translation, predicted in
+                                playerDragEnded(translation: translation, predicted: predicted, screenH: h)
+                            },
+                            onClose: { dismissPlayer() }
+                        )
+                        .frame(width: pgeo.size.width, height: pgeo.size.height)
+                        .offset(y: (1 - sheetProgress) * h)
+                    }
+                    .zIndex(10)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+            .onChange(of: s.activeTab) { newTab in
+                // Web-originated navigation (deep link, back, web tab bar): follow it.
+                if newTab != selectedTab {
+                    withAnimation(DockSpring.highlight) { selectedTab = newTab }
+                }
+            }
             .onChange(of: s.hasTrack) { has in
-                if !has && playerOpen { closePlayer() }
+                if !has && (playerOpen || sheetProgress > 0) {
+                    playerOpen = false
+                    sheetProgress = 0
+                }
             }
             .onChange(of: s.trackKey) { _ in
                 // Track change: the new art + title slide in from the left with a fade.
@@ -268,25 +391,54 @@ struct LiquidGlassDock: View {
                     }
                 }
             }
+            .onAppear {
+                if tour { startTour() }
+            }
         }
     }
 
     // MARK: Dock shapes
 
     @ViewBuilder
-    private func dock(collapsed: Bool, compact: Bool) -> some View {
+    private func dock(collapsed: Bool, compact: Bool, dockWidth: CGFloat) -> some View {
+        if #available(iOS 26.0, *) {
+            // One Liquid Glass container for the mini-player pill, the tab pill and the circles:
+            // the system blends / refracts their edges when they move close and morphs shapes with
+            // the same glassEffectID. Container spacing (4) stays below the layout gap (8) so the
+            // pills remain separate at rest and merge only while morphing.
+            GlassEffectContainer(spacing: 4) {
+                dockBody(collapsed: collapsed, compact: compact, dockWidth: dockWidth)
+                    .frame(maxWidth: .infinity)
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            dockBody(collapsed: collapsed, compact: compact, dockWidth: dockWidth)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func dockBody(collapsed: Bool, compact: Bool, dockWidth: CGFloat) -> some View {
         Group {
             if collapsed {
-                collapsedRow
+                if s.hidden {
+                    // Full-screen search overlay: the tab bar hides, the music pill stays.
+                    compactMiniPill(pillWidth: dockWidth - 128)
+                        .padding(.horizontal, 64)
+                } else {
+                    collapsedRow(dockWidth: dockWidth)
+                }
             } else {
                 VStack(spacing: 8) {
                     if s.hasTrack {
-                        expandedMini
+                        expandedMini(pillWidth: dockWidth)
                     }
-                    if compact {
-                        tabPill(compact: true)
-                    } else {
-                        tabPill(compact: false)
+                    if !s.hidden {
+                        if compact {
+                            tabPill(compact: true)
+                        } else {
+                            tabPill(compact: false)
+                        }
                     }
                 }
             }
@@ -294,15 +446,32 @@ struct LiquidGlassDock: View {
         .animation(DockSpring.morph, value: collapsed)
         .animation(DockSpring.morph, value: compact)
         .animation(DockSpring.morph, value: s.hasTrack)
+        .animation(DockSpring.morph, value: s.hidden)
     }
 
-    // Expanded: floating mini-player pill above the tab capsule.
-    private var expandedMini: some View {
-        HStack(spacing: 0) {
-            Button {
-                dockHaptic(.light)
-                openPlayer()
-            } label: {
+    // MARK: Mini-player pill
+
+    /// Wraps the pill content with the Liquid Glass capsule surface, the whole-pill DragGesture
+    /// and the hide-while-Now-Playing-open opacity.
+    private func miniPillChrome<Content: View>(
+        pillWidth: CGFloat,
+        controlsAtRight: CGFloat,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        content()
+            .frame(height: 56)
+            .frame(maxWidth: .infinity)
+            .contentShape(Capsule())
+            .simultaneousGesture(pillDragGesture(pillWidth: pillWidth, controlsAtRight: controlsAtRight))
+            .dockGlassSurface(cornerRadius: 28, isDark: dark, glassID: "miniPlayer", fallbackGeometryID: "miniBg", namespace: ns)
+            .opacity(pillShown ? 1 : 0)
+            .animation(DockSpring.snap, value: pillShown)
+    }
+
+    /// Expanded: floating mini-player pill above the tab capsule.
+    private func expandedMini(pillWidth: CGFloat) -> some View {
+        miniPillChrome(pillWidth: pillWidth, controlsAtRight: 92) {
+            HStack(spacing: 0) {
                 HStack(spacing: 10) {
                     miniArtwork
                     VStack(alignment: .leading, spacing: 0) {
@@ -321,37 +490,70 @@ struct LiquidGlassDock: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .clipped()
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .offset(x: trackSlide)
                 .opacity(trackFade)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(SpringPressStyle())
 
-            PlayPauseIconButton(playing: s.playing, size: 40, iconSize: 18, isDark: dark, glass: true) {
-                bridge.togglePlay()
-            }
-            .matchedGeometryEffect(id: "miniPlay", in: ns)
+                PlayPauseIconButton(playing: s.playing, size: 44, iconSize: 19, isDark: dark) {
+                    togglePlay()
+                }
+                .matchedGeometryEffect(id: "miniPlay", in: ns)
 
-            Button {
-                dockHaptic(.light)
-                bridge.next()
-            } label: {
-                Image(systemName: "forward.end.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(DockPalette.primary(dark))
-                    .frame(width: 40, height: 40)
-                    .contentShape(Circle())
+                Button {
+                    dockHaptic(.light)
+                    nextTrack()
+                } label: {
+                    Image(systemName: "forward.end.fill")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(DockPalette.primary(dark))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(NextGlyphStyle())
+                .disabled(!s.canNext)
+                .opacity(s.canNext ? 1 : 0.4)
             }
-            .buttonStyle(NextGlyphStyle())
-            .disabled(!s.canNext)
-            .opacity(s.canNext ? 1 : 0.4)
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
         }
-        .padding(8)
+    }
+
+    /// Collapsed: Home circle + compact mini-player (art + title + play/pause) + Search circle.
+    private func collapsedRow(dockWidth: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            circleButton(icon: "house.fill", glassID: "homeCircle") { selectTab(0) }
+            compactMiniPill(pillWidth: dockWidth - 128)
+            circleButton(icon: "magnifyingglass", glassID: "searchCircle") { selectTab(1) }
+        }
         .frame(height: 56)
-        .background(
-            DockGlass(cornerRadius: 28, isDark: dark)
-                .matchedGeometryEffect(id: "miniBg", in: ns)
-        )
+    }
+
+    /// Compact mini-player capsule (collapsed row center, or centered alone while full-screen search is open).
+    private func compactMiniPill(pillWidth: CGFloat) -> some View {
+        miniPillChrome(pillWidth: pillWidth, controlsAtRight: 52) {
+            HStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    miniArtwork
+                    Text(s.title)
+                        .font(.system(size: 14, weight: .bold))
+                        .tracking(-0.1)
+                        .foregroundStyle(DockPalette.primary(dark))
+                        .lineLimit(1)
+                        .matchedGeometryEffect(id: "miniTitle", in: ns)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .offset(x: trackSlide)
+                .opacity(trackFade)
+                .padding(.leading, 8)
+
+                PlayPauseIconButton(playing: s.playing, size: 44, iconSize: 19, isDark: dark) {
+                    togglePlay()
+                }
+                .matchedGeometryEffect(id: "miniPlay", in: ns)
+            }
+            .padding(.trailing, 4)
+        }
     }
 
     @ViewBuilder
@@ -366,48 +568,7 @@ struct LiquidGlassDock: View {
         }
     }
 
-    // Collapsed: Home circle + compact mini-player (art + title + play/pause) + Search circle.
-    private var collapsedRow: some View {
-        HStack(spacing: 8) {
-            circleButton(icon: "house.fill", anchorId: "homeCircle") { selectTab(0) }
-            Button {
-                dockHaptic(.light)
-                openPlayer()
-            } label: {
-                HStack(spacing: 8) {
-                    miniArtwork
-                    Text(s.title)
-                        .font(.system(size: 14, weight: .bold))
-                        .tracking(-0.1)
-                        .foregroundStyle(DockPalette.primary(dark))
-                        .lineLimit(1)
-                        .matchedGeometryEffect(id: "miniTitle", in: ns)
-                    Spacer(minLength: 0)
-                }
-                .offset(x: trackSlide)
-                .opacity(trackFade)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(SpringPressStyle())
-            .frame(maxWidth: .infinity)
-            .padding(.leading, 8)
-
-            PlayPauseIconButton(playing: s.playing, size: 40, iconSize: 18, isDark: dark, glass: true) {
-                bridge.togglePlay()
-            }
-            .matchedGeometryEffect(id: "miniPlay", in: ns)
-
-            circleButton(icon: "magnifyingglass", anchorId: "searchCircle") { selectTab(1) }
-        }
-        .frame(height: 56)
-        .background(
-            DockGlass(cornerRadius: 28, isDark: dark)
-                .matchedGeometryEffect(id: "miniBg", in: ns)
-                .padding(.horizontal, 64)
-        )
-    }
-
-    private func circleButton(icon: String, anchorId: String, action: @escaping () -> Void) -> some View {
+    private func circleButton(icon: String, glassID: String, action: @escaping () -> Void) -> some View {
         Button {
             dockHaptic(.light)
             action()
@@ -416,18 +577,17 @@ struct LiquidGlassDock: View {
                 .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(DockPalette.primary(dark))
                 .frame(width: 56, height: 56)
-                .background(DockGlass(cornerRadius: 28, isDark: dark))
                 .contentShape(Circle())
-                .matchedGeometryEffect(id: anchorId, in: ns)
         }
         .buttonStyle(SpringPressStyle())
+        .dockGlassSurface(cornerRadius: 28, isDark: dark, glassID: glassID, fallbackGeometryID: glassID, namespace: ns)
     }
 
     // Tab pill: 4 tabs, icon over label; highlight capsule slides with matchedGeometryEffect.
     private func tabPill(compact: Bool) -> some View {
         HStack(spacing: 0) {
             ForEach(dockTabs) { tab in
-                let selected = s.activeTab == tab.id
+                let selected = selectedTab == tab.id
                 Button {
                     dockHaptic(.light)
                     bounce(tab.id)
@@ -435,12 +595,12 @@ struct LiquidGlassDock: View {
                 } label: {
                     VStack(spacing: 2) {
                         Image(systemName: tab.icon)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 20, weight: selected ? .bold : .semibold))
                             .frame(height: 24)
                             .scaleEffect(bounceTab == tab.id ? bounceScale : 1.0)
                         if !compact {
                             Text(tab.label)
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.system(size: 10.5, weight: selected ? .bold : .semibold))
                                 .tracking(0.1)
                                 .lineLimit(1)
                                 .transition(.opacity.combined(with: .scale(scale: 0.7)))
@@ -450,22 +610,27 @@ struct LiquidGlassDock: View {
                     .foregroundStyle(selected ? DockPalette.primary(dark) : DockPalette.secondary(dark))
                     .background {
                         if selected {
+                            // Glass highlight (not solid grey): thin material + a touch more white
+                            // than the bar, so the selected tab reads clearly but content still shows through.
                             Capsule(style: .continuous)
-                                .fill(DockPalette.highlightFill(dark))
+                                .fill(.ultraThinMaterial)
+                                .overlay(Capsule(style: .continuous).fill(Color.white.opacity(dark ? 0.20 : 0.45)))
                                 .overlay(
                                     Capsule(style: .continuous)
                                         .strokeBorder(DockPalette.highlightEdge(dark), lineWidth: 0.5)
                                 )
-                                .shadow(color: Color.black.opacity(dark ? 0.25 : 0.10), radius: 6, x: 0, y: 2)
+                                .shadow(color: Color.black.opacity(dark ? 0.22 : 0.08), radius: 6, x: 0, y: 2)
                                 .matchedGeometryEffect(id: "tabHighlight", in: ns)
                         }
                     }
                     .background(alignment: .center) {
-                        // Morph anchors: the collapsed Home / Search circles grow out of these tab slots.
-                        if !compact && (tab.id == 0 || tab.id == 1) {
-                            Color.clear
-                                .frame(width: 56, height: 52)
-                                .matchedGeometryEffect(id: tab.id == 0 ? "homeCircle" : "searchCircle", in: ns)
+                        // Fallback (iOS < 26): the collapsed Home / Search circles grow out of these tab slots.
+                        if #unavailable(iOS 26.0) {
+                            if !compact && (tab.id == 0 || tab.id == 1) {
+                                Color.clear
+                                    .frame(width: 56, height: 52)
+                                    .matchedGeometryEffect(id: tab.id == 0 ? "homeCircle" : "searchCircle", in: ns)
+                            }
                         }
                     }
                     .contentShape(Rectangle())
@@ -475,31 +640,107 @@ struct LiquidGlassDock: View {
         }
         .padding(.horizontal, compact ? 4 : 5)
         .frame(height: compact ? 52 : 62)
-        .background(
-            DockGlass(cornerRadius: compact ? 26 : 31, isDark: dark)
-                .matchedGeometryEffect(id: "tabPillBg", in: ns)
+        .dockGlassSurface(
+            cornerRadius: compact ? 26 : 31,
+            isDark: dark,
+            glassID: "tabPill",
+            fallbackGeometryID: "tabPillBg",
+            namespace: ns
         )
-        .animation(DockSpring.morph, value: s.activeTab)
+        .animation(DockSpring.highlight, value: selectedTab)
         .animation(DockSpring.morph, value: compact)
+    }
+
+    // MARK: Pill drag (DragGesture(minimumDistance: 0) on the entire pill)
+
+    private func pillDragGesture(pillWidth: CGFloat, controlsAtRight: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                if pillDragIgnored {
+                    // A real drag that started on a control: let the pill take over once it clearly moves.
+                    if abs(value.translation.height) > 12 || abs(value.translation.width) > 12 {
+                        pillDragIgnored = false
+                    } else {
+                        return
+                    }
+                }
+                if value.startLocation.x >= pillWidth - controlsAtRight {
+                    // Touch began on play/pause or next: the button handles it, no drag.
+                    pillDragIgnored = true
+                    return
+                }
+                guard !playerOpen, s.hasTrack else { return }
+                let up = max(0, -value.translation.height)
+                sheetProgress = min(1, max(0, up / screenHeight))
+            }
+            .onEnded { value in
+                let ignored = pillDragIgnored
+                pillDragIgnored = false
+                guard !ignored, !playerOpen, s.hasTrack else { return }
+                let t = value.translation
+                if abs(t.height) < 6 && abs(t.width) < 6 {
+                    // Tap on the pill opens Now Playing.
+                    openPlayer()
+                    return
+                }
+                let up = -t.height
+                let predictedUp = -value.predictedEndTranslation.height
+                // Spring snap based on drag distance + velocity (predicted end translation).
+                if up > screenHeight * 0.28 || predictedUp > screenHeight * 0.5 {
+                    openPlayer()
+                } else {
+                    withAnimation(DockSpring.snap) { sheetProgress = 0 }
+                }
+            }
+    }
+
+    // MARK: Now Playing open / close
+
+    private func openPlayer() {
+        guard s.hasTrack else { return }
+        if playerOpen && sheetProgress >= 0.98 { return }
+        playerOpen = true
+        withAnimation(DockSpring.snap) { sheetProgress = 1 }
+    }
+
+    private func dismissPlayer() {
+        guard playerOpen || sheetProgress > 0 else { return }
+        withAnimation(DockSpring.snap) { sheetProgress = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            if sheetProgress < 0.02 { playerOpen = false }
+        }
+    }
+
+    private func playerDragEnded(translation: CGFloat, predicted: CGFloat, screenH: CGFloat) {
+        if translation > screenH * 0.35 || predicted > screenH * 0.55 {
+            dismissPlayer()
+        } else {
+            withAnimation(DockSpring.snap) { sheetProgress = 1 }
+        }
     }
 
     // MARK: Actions
 
-    private func selectTab(_ idx: Int) {
-        if demoMin != nil { return }
-        bridge.selectTab(idx)
-    }
-
-    private func openPlayer() {
-        guard !playerOpen else { return }
-        withAnimation(DockSpring.art) {
-            playerOpen = true
+    private func togglePlay() {
+        if bridge.demo {
+            withAnimation(DockSpring.toggle) { bridge.state.playing.toggle() }
+        } else {
+            bridge.togglePlay()
         }
     }
 
-    private func closePlayer() {
-        withAnimation(DockSpring.art) {
-            playerOpen = false
+    private func nextTrack() {
+        if !bridge.demo { bridge.next() }
+    }
+
+    private func selectTab(_ idx: Int) {
+        // FIRST move the highlight (optimistic local state — this is the source of truth),
+        // THEN tell the web layer to navigate. Never wait for the round-trip to move the capsule.
+        withAnimation(DockSpring.highlight) { selectedTab = idx }
+        if bridge.demo {
+            bridge.state.activeTab = idx
+        } else {
+            bridge.selectTab(idx)
         }
     }
 
@@ -515,6 +756,48 @@ struct LiquidGlassDock: View {
             if bounceTab == idx { bounceTab = nil }
         }
     }
+
+    // MARK: Scripted demo tour (simulator recording: DRIFIE_DOCK_DEMO=tour)
+
+    private func startTour() {
+        let t0 = 1.2
+        func at(_ t: Double, _ block: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t0 + t, execute: block)
+        }
+        // (1) pill visible on every tab while the song plays
+        at(2.2) { bounce(1); selectTab(1) }
+        at(3.4) { bounce(2); selectTab(2) }
+        at(4.6) { bounce(3); selectTab(3) }
+        at(5.8) { bounce(0); selectTab(0) }
+        // (4) play / pause inside the pill (glyph morph + artwork scale)
+        at(7.0) { togglePlay() }
+        at(8.2) { togglePlay() }
+        // (2) drag the pill up: Now Playing follows the finger 1:1 (finger-like steps), hold
+        at(9.4) { demoDragProgress(from: 0, to: 0.55, steps: 20, stepDuration: 0.03) }
+        // (3) release: spring snap opens Now Playing fully
+        at(10.7) { openPlayer() }
+        // drag down 1:1 on Now Playing, hold, release: spring snap collapses back to the pill
+        at(13.4) { demoDragProgress(from: 1, to: 0.45, steps: 20, stepDuration: 0.03) }
+        at(15.0) { dismissPlayer() }
+        // tap pill -> opens, tap Done -> collapses
+        at(16.9) { openPlayer() }
+        at(18.8) { dismissPlayer() }
+        // Liquid Glass morph: pill merges into the compact capsule between Home / Search circles and back
+        at(20.5) { withAnimation(DockSpring.morph) { demoMinOverride = true } }
+        at(22.4) { withAnimation(DockSpring.morph) { demoMinOverride = false } }
+    }
+
+    private func demoDragProgress(from: CGFloat, to: CGFloat, steps: Int, stepDuration: Double) {
+        for i in 1...steps {
+            let frac = CGFloat(i) / CGFloat(steps)
+            let value = from + (to - from) * frac
+            DispatchQueue.main.asyncAfter(deadline: .now() + stepDuration * Double(i)) {
+                var tx = Transaction()
+                tx.animation = nil
+                withTransaction(tx) { sheetProgress = value }
+            }
+        }
+    }
 }
 
 // MARK: - Full-screen player
@@ -522,9 +805,11 @@ struct LiquidGlassDock: View {
 struct FullScreenPlayer: View {
     @ObservedObject var bridge: DockBridge
     let ns: Namespace.ID
+    @Binding var progress: CGFloat
+    /// Called when a downward drag ends: (translation height, predicted end translation height).
+    let onDragEnded: (_ translation: CGFloat, _ predicted: CGFloat) -> Void
     let onClose: () -> Void
 
-    @State private var dragY: CGFloat = 0
     @State private var colors: [Color] = ArtworkColorStore.fallback(for: "drifie")
     @State private var scrubbing = false
     @State private var scrubMs: Double = 0
@@ -533,6 +818,9 @@ struct FullScreenPlayer: View {
     private var dark: Bool { s.isDark }
     private var fg: Color { dark ? .white : DockPalette.ink }
     private var fg2: Color { dark ? Color.white.opacity(0.62) : DockPalette.gray }
+    private var screenHeight: CGFloat {
+        UIScreen.main.bounds.height > 0 ? UIScreen.main.bounds.height : 874
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -549,7 +837,7 @@ struct FullScreenPlayer: View {
                         pageDots
                     }
                     .contentShape(Rectangle())
-                    .gesture(dragGesture(screenHeight: screenHeight))
+                    .simultaneousGesture(playerDragGesture)
 
                     Spacer(minLength: 10)
 
@@ -563,21 +851,28 @@ struct FullScreenPlayer: View {
                 .padding(.horizontal, 24)
                 .padding(.top, DockSafeArea.insets.top + 8)
                 .padding(.bottom, DockSafeArea.insets.bottom + 14)
-                .offset(y: max(0, dragY))
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .background(
                 sheetBackground
                     .ignoresSafeArea()
-                    .opacity(max(0.15, 1 - Double(max(0, dragY)) / 600.0))
+                    .opacity(0.2 + 0.8 * Double(min(1, max(0, progress))))
             )
         }
         .onAppear { loadColors(s.artwork) }
         .onChange(of: s.artwork) { url in loadColors(url) }
     }
 
-    private var screenHeight: CGFloat {
-        UIScreen.main.bounds.height > 0 ? UIScreen.main.bounds.height : 852
+    /// Drag down: the sheet follows the finger 1:1 (progress = 1 - drag / screen height).
+    private var playerDragGesture: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { v in
+                let down = max(0, v.translation.height)
+                progress = max(0, min(1, 1 - down / screenHeight))
+            }
+            .onEnded { v in
+                onDragEnded(v.translation.height, v.predictedEndTranslation.height)
+            }
     }
 
     private var sheetBackground: some View {
@@ -798,28 +1093,6 @@ struct FullScreenPlayer: View {
         }
     }
 
-    /// Finger-following swipe down: past half the screen dismisses, otherwise springs back.
-    private func dragGesture(screenHeight H: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 5)
-            .onChanged { v in
-                if v.translation.height > 0 {
-                    dragY = v.translation.height
-                }
-            }
-            .onEnded { v in
-                let dy = v.translation.height
-                if dy > H * 0.5 || (dy > H * 0.3 && v.predictedEndTranslation.height > H * 0.75) {
-                    withAnimation(DockSpring.morph) { dragY = H }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                        dragY = 0
-                        onClose()
-                    }
-                } else {
-                    withAnimation(DockSpring.morph) { dragY = 0 }
-                }
-            }
-    }
-
     private func loadColors(_ url: String) {
         ArtworkColorStore.shared.colors(for: url) { cols in
             if cols.count >= 3 { colors = cols }
@@ -834,31 +1107,27 @@ struct FullScreenPlayer: View {
 
 // MARK: - Simulator demo / UI-test harness
 
-/// Launched with `DRIFIE_DOCK_DEMO` (static | collapsed | notrack | sheet | light | paused) the app shows the
-/// native dock over a mock page instead of the web view, so a simulator can screenshot each state.
+/// Launched with `DRIFIE_DOCK_DEMO` (static | collapsed | notrack | sheet | light | paused | tour | tab0...tab3)
+/// the app shows the native dock over a mock page instead of the web view, so a simulator can screenshot /
+/// record each state. `tabN` starts with tab N selected (highlight proof per tab). `tour` runs a scripted
+/// walkthrough used for the screen recording (tabs, play/pause, pill drag, Now Playing, drag dismiss, glass morph).
 struct DockDemoView: View {
     let mode: String
-    @StateObject private var bridge = DockBridge()
+    @StateObject private var bridge: DockBridge
 
     private var dark: Bool { mode != "light" }
 
-    var body: some View {
-        ZStack {
-            demoPage
-            LiquidGlassDock(
-                bridge: bridge,
-                demoMin: mode == "collapsed" ? true : (mode == "notrack" ? false : nil),
-                demoPlayerOpen: mode == "sheet"
-            )
-        }
-        .preferredColorScheme(dark ? .dark : .light)
-        .onAppear { configure() }
+    init(mode: String) {
+        self.mode = mode
+        _bridge = StateObject(wrappedValue: DockDemoView.makeBridge(mode: mode))
     }
 
-    private func configure() {
+    private static func makeBridge(mode: String) -> DockBridge {
+        let bridge = DockBridge()
+        bridge.demo = true
         var s = DockState()
-        s.theme = dark ? "dark" : "light"
-        s.activeTab = 0
+        s.theme = mode == "light" ? "light" : "dark"
+        s.activeTab = mode.hasPrefix("tab") ? (Int(mode.dropFirst()) ?? 0) : 0
         if mode != "notrack" {
             s.hasTrack = true
             s.trackId = "demo-rajneeti"
@@ -871,8 +1140,21 @@ struct DockDemoView: View {
             s.min = mode == "collapsed"
             s.canNext = true
         }
-        bridge.demo = true
         bridge.state = s
+        return bridge
+    }
+
+    var body: some View {
+        ZStack {
+            demoPage
+            LiquidGlassDock(
+                bridge: bridge,
+                demoMin: mode == "collapsed" ? true : (mode == "notrack" ? false : nil),
+                demoPlayerOpen: mode == "sheet",
+                tour: mode == "tour"
+            )
+        }
+        .preferredColorScheme(dark ? .dark : .light)
     }
 
     private var demoPage: some View {
