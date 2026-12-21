@@ -583,9 +583,29 @@ struct LiquidGlassDock: View {
         .dockGlassSurface(cornerRadius: 28, isDark: dark, glassID: glassID, fallbackGeometryID: glassID, namespace: ns)
     }
 
-    // Tab pill: 4 tabs, icon over label; highlight capsule slides with matchedGeometryEffect.
+    // Tab pill: 4 tabs, icon over label. The glass highlight capsule is positioned by an
+    // explicit offset from selectedTab (the single source of truth) and springs between
+    // tabs — deterministic on every iOS version, no matched-geometry ambiguity.
     private func tabPill(compact: Bool) -> some View {
-        HStack(spacing: 0) {
+        let tabW: CGFloat = compact ? 58 : 70
+        let tabH: CGFloat = compact ? 44 : 52
+        let pad: CGFloat = compact ? 4 : 5
+        return ZStack(alignment: .leading) {
+            // Sliding glass highlight (not solid grey): thin material + a touch more white
+            // than the bar, so the selected tab reads clearly but content still shows through.
+            Capsule(style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(Capsule(style: .continuous).fill(Color.white.opacity(dark ? 0.20 : 0.45)))
+                .overlay(
+                    Capsule(style: .continuous)
+                        .strokeBorder(DockPalette.highlightEdge(dark), lineWidth: 0.5)
+                )
+                .shadow(color: Color.black.opacity(dark ? 0.22 : 0.08), radius: 6, x: 0, y: 2)
+                .frame(width: tabW, height: tabH)
+                .offset(x: pad + CGFloat(selectedTab) * tabW)
+                .animation(DockSpring.highlight, value: selectedTab)
+                .allowsHitTesting(false)
+            HStack(spacing: 0) {
             ForEach(dockTabs) { tab in
                 let selected = selectedTab == tab.id
                 Button {
@@ -608,21 +628,6 @@ struct LiquidGlassDock: View {
                     }
                     .frame(width: compact ? 58 : 70, height: compact ? 44 : 52)
                     .foregroundStyle(selected ? DockPalette.primary(dark) : DockPalette.secondary(dark))
-                    .background {
-                        if selected {
-                            // Glass highlight (not solid grey): thin material + a touch more white
-                            // than the bar, so the selected tab reads clearly but content still shows through.
-                            Capsule(style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .overlay(Capsule(style: .continuous).fill(Color.white.opacity(dark ? 0.20 : 0.45)))
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(DockPalette.highlightEdge(dark), lineWidth: 0.5)
-                                )
-                                .shadow(color: Color.black.opacity(dark ? 0.22 : 0.08), radius: 6, x: 0, y: 2)
-                                .matchedGeometryEffect(id: "tabHighlight", in: ns)
-                        }
-                    }
                     .background(alignment: .center) {
                         // Fallback (iOS < 26): the collapsed Home / Search circles grow out of these tab slots.
                         if #unavailable(iOS 26.0) {
@@ -637,8 +642,9 @@ struct LiquidGlassDock: View {
                 }
                 .buttonStyle(SpringPressStyle())
             }
+            }
+            .padding(.horizontal, pad)
         }
-        .padding(.horizontal, compact ? 4 : 5)
         .frame(height: compact ? 52 : 62)
         .dockGlassSurface(
             cornerRadius: compact ? 26 : 31,
@@ -647,7 +653,6 @@ struct LiquidGlassDock: View {
             fallbackGeometryID: "tabPillBg",
             namespace: ns
         )
-        .animation(DockSpring.highlight, value: selectedTab)
         .animation(DockSpring.morph, value: compact)
     }
 
@@ -740,6 +745,8 @@ struct LiquidGlassDock: View {
         if bridge.demo {
             bridge.state.activeTab = idx
         } else {
+            // Mirror into bridge state immediately so any view recreation starts from the right tab.
+            bridge.state.activeTab = idx
             bridge.selectTab(idx)
         }
     }

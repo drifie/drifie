@@ -29,6 +29,17 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     /// Native SwiftUI dock bridge (owns the dock state and sends commands to the page).
     var dock: DockBridge?
 
+    /// Register script handlers BEFORE the web view is created, so page JS can
+    /// always reach window.webkit.messageHandlers.drifieDock from the first load
+    /// (registering in capacitorDidLoad was too late/flaky on some launches).
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        configuration.userContentController.add(WeakScriptHandler(self), name: "drifieHaptic")
+        configuration.userContentController.add(WeakScriptHandler(self), name: "drifieDock")
+        let created = super.webView(with: frame, configuration: configuration)
+        dock?.attach(created)
+        return created
+    }
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         NotificationCenter.default.addObserver(
@@ -43,13 +54,8 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             name: UIApplication.willEnterForegroundNotification,
             object: nil
         )
-        // Script message handlers:
-        //  - drifieHaptic: light impact haptics for the web fallback dock buttons
-        //  - drifieDock:   web state -> native SwiftUI dock (src/lib/nativeDock.ts)
-        if let controller = webView?.configuration.userContentController {
-            controller.add(WeakScriptHandler(self), name: "drifieHaptic")
-            controller.add(WeakScriptHandler(self), name: "drifieDock")
-        }
+        // Handlers are registered in webView(with:configuration:) before the page
+        // loads; attach here too in case the web view already exists.
         dock?.attach(webView)
         hapticLight.prepare()
         startTilt()
