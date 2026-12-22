@@ -366,17 +366,18 @@ struct LiquidGlassDock: View {
             .overlay(alignment: .top) {
                 if !tour {
                     // Temporary on-screen diagnostics for the dock bridge (debug build only).
-                    Text("sel=\(selectedTab) act=\(s.activeTab)\n\(bridge.dbgLastNav)\n\(bridge.dbgLastSend)")
+                    Text("sel=\(selectedTab) act=\(s.activeTab) tap=\(bridge.dbgTapCount)\n\(bridge.dbgLastNav)\n\(bridge.dbgLastSend)\n\(bridge.dbgProbe)")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(.yellow)
                         .multilineTextAlignment(.center)
-                        .lineLimit(3)
-                        .frame(maxWidth: 340)
+                        .lineLimit(5)
+                        .frame(maxWidth: 360)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
                         .padding(.top, 54)
-                        .allowsHitTesting(false)
+                        .contentShape(Rectangle())
+                        .onTapGesture { bridge.dbgTapCount += 1 }
                 }
             }
             .onChange(of: s.activeTab) { newTab in
@@ -408,7 +409,11 @@ struct LiquidGlassDock: View {
                 }
             }
             .onAppear {
-                if tour { startTour() }
+                if tour { startTour() } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { bridge.probe() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { bridge.testPost() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { bridge.probe() }
+                }
             }
         }
     }

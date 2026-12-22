@@ -41,6 +41,8 @@ final class DockBridge: NSObject, ObservableObject {
     @Published var dbgLastNav = "-"
     @Published var dbgSendCount = 0
     @Published var dbgLastSend = "-"
+    @Published var dbgProbe = "-"
+    @Published var dbgTapCount = 0
     /// Simulator demo mode: no web view, state is set directly.
     var demo = false
     weak var webView: WKWebView?
@@ -120,6 +122,36 @@ final class DockBridge: NSObject, ObservableObject {
         dbgLastSend = "#\(dbgSendCount) \(json) wv=\(webView != nil ? 1 : 0)"
         DispatchQueue.main.async { [weak self] in
             self?.webView?.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    /// Temporary diagnostics: ask the page what it sees.
+    func probe() {
+        guard let wv = webView else { return }
+        let js = """
+        (function(){try{
+          var mh = window.webkit && window.webkit.messageHandlers;
+          var keys = mh ? Object.keys(mh).join('+') : 'none';
+          var w = document.querySelector('.dock-wrap');
+          return JSON.stringify({k:keys, c:(document.documentElement.className||'').slice(0,30), d:w?getComputedStyle(w).display:'x', n:(typeof window.__drifieDock), p:location.pathname});
+        }catch(e){return 'E:'+e}})()
+        """
+        wv.evaluateJavaScript(js) { [weak self] res, err in
+            DispatchQueue.main.async {
+                if let s = res as? String { self?.dbgProbe = s }
+                else { self?.dbgProbe = "err:" + (err?.localizedDescription ?? "nil") }
+            }
+        }
+    }
+
+    /// Temporary diagnostics: have the page post a test nav message to the native handler.
+    func testPost() {
+        guard let wv = webView else { return }
+        let js = "try{window.webkit.messageHandlers.drifieDock.postMessage(JSON.stringify({kind:'nav',activeTab:3,min:false,hidden:false,hasTrack:false,theme:'dark'}));'ok'}catch(e){'E:'+e}"
+        wv.evaluateJavaScript(js) { [weak self] res, _ in
+            DispatchQueue.main.async {
+                self?.dbgProbe = "post:" + ((res as? String) ?? "nil")
+            }
         }
     }
 
