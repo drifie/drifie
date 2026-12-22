@@ -1414,6 +1414,10 @@ html.has-theme-bg .nav-page {
      reserves the Jam / profile header row), so 6px pins the field right
      under that row; before reaching it, it scrolls with the content. */
   top: 6px;
+  height: 44px;
+  padding: 0 16px;
+  gap: 8px;
+  border-radius: 9999px;
   z-index: 15;
   isolation: isolate;
   --k: 0;
@@ -1447,4 +1451,14 @@ html.has-theme-bg .nav-page {
   mask-composite: exclude;
   opacity: calc(var(--k) * 0.7);
   pointer-events: none;
+}
+
+/* iOS 26: the native Liquid Glass pill (same glass as the tab bar) takes
+   over once pinned; the web field fades out underneath it. */
+.pinned-search[data-native="1"] {
+  opacity: calc(1 - var(--k));
+}
+.pinned-search[data-native="1"]::before,
+.pinned-search[data-native="1"]::after {
+  display: none;
 }

@@ -23,6 +23,10 @@ interface DockState {
   modal: number;
   pushModal: () => void;
   popModal: () => void;
+  // iOS 26 shell draws the pinned search bar natively (same Liquid Glass
+  // as the tab bar); the web field then fades out where it pins.
+  nativeSearch: boolean;
+  setNativeSearch: (v: boolean) => void;
 }
 export const useDock = create<DockState>((set, get) => ({
   min: false,
@@ -44,6 +48,10 @@ export const useDock = create<DockState>((set, get) => ({
   modal: 0,
   pushModal: () => set({ modal: get().modal + 1 }),
   popModal: () => set({ modal: Math.max(0, get().modal - 1) }),
+  nativeSearch: false,
+  setNativeSearch: (v) => {
+    if (get().nativeSearch !== v) set({ nativeSearch: v });
+  },
 }));
 
 /** Hide the whole dock while the calling sheet is mounted. */

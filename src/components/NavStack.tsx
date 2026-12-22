@@ -96,7 +96,11 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
 
   // Run push / pop animations imperatively (Web Animations), then settle.
   React.useLayoutEffect(() => {
-    if (phase.kind === "idle") return;
+    if (phase.kind === "idle") {
+      window.dispatchEvent(new Event("drifie:nav-end"));
+      return;
+    }
+    window.dispatchEvent(new Event("drifie:nav-start"));
     const fromEl = pageRefs.current.get(phase.from);
     const toEl = pageRefs.current.get(phase.to);
     const fromShade = shadeRefs.current.get(phase.from);
@@ -186,6 +190,7 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
         return;
       }
       g.active = true;
+      window.dispatchEvent(new Event("drifie:nav-start"));
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       const u = pageRefs.current.get(under.key);
       if (u) u.style.display = "block";
@@ -240,8 +245,12 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
         opts,
       );
       void (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
-      if (a) a.finished.then(reset, reset);
-      else reset();
+      const after = () => {
+        reset();
+        window.dispatchEvent(new Event("drifie:nav-end"));
+      };
+      if (a) a.finished.then(after, after);
+      else after();
     }
   };
 

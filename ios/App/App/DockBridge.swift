@@ -95,6 +95,15 @@ extension Color {
     }
 }
 
+/// Pinned search field reported by the page (Home / Search): where it is on
+/// screen and how far its glass has ramped in (k 0...1).
+struct SearchBarState: Equatable {
+    var visible = false
+    var frame = CGRect.zero
+    var k: CGFloat = 0
+    var placeholder = ""
+}
+
 struct DockState: Equatable {
     var hasTrack = false
     var trackId = ""
@@ -149,6 +158,8 @@ final class DockBridge: NSObject, ObservableObject {
     @Published var clock = PlaybackClock()
     @Published var lyrics = NativeLyrics()
     @Published var appearance = DockAppearance.load()
+    @Published var searchBar = SearchBarState()
+    private var searchAcked = false
     private var lastNextAt: CFTimeInterval = 0
     private var lastNextTrack = ""
     private var pollTimer: Timer?
@@ -237,6 +248,22 @@ final class DockBridge: NSObject, ObservableObject {
         var s = state
         let kind = (d["kind"] as? String) ?? "?"
         switch kind {
+        case "searchbar":
+            var b = SearchBarState()
+            b.visible = (d["visible"] as? Bool) ?? false
+            if b.visible {
+                let n = { (k: String) -> CGFloat in CGFloat((d[k] as? NSNumber)?.doubleValue ?? 0) }
+                b.frame = CGRect(x: n("x"), y: n("y"), width: n("w"), height: n("h"))
+                b.k = min(1, max(0, n("k")))
+                b.placeholder = (d["placeholder"] as? String) ?? ""
+            }
+            if b != searchBar { searchBar = b }
+            // Tell the page the native pill exists (it then fades its own field).
+            if !searchAcked {
+                searchAcked = true
+                send(["type": "searchbarAck"])
+            }
+            return
         case "appearance":
             var a = appearance
             a.theme = (d["theme"] as? String) ?? "default"

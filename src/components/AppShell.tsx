@@ -196,6 +196,15 @@ export default function AppShell() {
     if (!nativeDock) return;
     return onDockCommand((cmd) => {
       const type = cmd?.type;
+      if (type === "searchbarAck") {
+        useDock.getState().setNativeSearch(true);
+        return;
+      }
+      if (type === "openSearch") {
+        const path = window.location.pathname;
+        if (path === "/" || path === "/search") useSearchSession.getState().openFrom(path === "/" ? "home" : "search");
+        return;
+      }
       if (type === "tab") {
         const idx = Number(cmd.index);
         const jam = useJamStore.getState().room;

@@ -9,6 +9,9 @@
 // search screen.
 import React from "react";
 import { SearchIcon } from "./icons";
+import { useDock } from "../lib/dock";
+import { postDock } from "../lib/nativeDock";
+import { useSearchSession } from "./SearchScreen";
 
 const MicIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
@@ -20,43 +23,92 @@ const MicIcon = (p: React.SVGProps<SVGSVGElement>) => (
 export default function PinnedSearch({ placeholder, onOpen }: { placeholder: string; onOpen: () => void }) {
   const sentinel = React.useRef<HTMLDivElement | null>(null);
   const bar = React.useRef<HTMLButtonElement | null>(null);
+  const native = useDock((s) => s.native);
+  const nativeSearch = useDock((s) => s.nativeSearch);
+  const modal = useDock((s) => s.modal > 0);
+  const searchOpen = useSearchSession((s) => s.open);
+  const navBusy = React.useRef(false);
+  const lastPost = React.useRef("");
 
   React.useEffect(() => {
     const b = bar.current;
     const scroller = b?.closest(".overflow-y-auto") as HTMLElement | null;
     if (!b || !scroller) return;
     let raf = 0;
-    let last = -1;
+    let lastK = -1;
+    const post = (msg: Record<string, unknown>) => {
+      if (!native) return;
+      const key = JSON.stringify(msg);
+      if (key === lastPost.current) return;
+      lastPost.current = key;
+      postDock({ kind: "searchbar", ...msg });
+    };
     const read = () => {
       raf = 0;
       const s = sentinel.current;
-      if (!s || !bar.current) return;
+      const el = bar.current;
+      if (!s || !el) return;
       // Where the field pins (screen y): scroller top + its padding + sticky top.
       const pinnedY =
         scroller.getBoundingClientRect().top +
         (parseFloat(getComputedStyle(scroller).paddingTop) || 0) +
-        (parseFloat(getComputedStyle(bar.current).top) || 0);
+        (parseFloat(getComputedStyle(el).top) || 0);
       // Where it would be if it were not sticky (its place under the title).
       const naturalY = s.getBoundingClientRect().top;
       const k = Math.min(1, Math.max(0, (pinnedY - naturalY) / 40));
       const r = Math.round(k * 100) / 100;
-      if (r === last) return;
-      last = r;
-      bar.current.style.setProperty("--k", String(r));
-      bar.current.dataset.pinned = r > 0 ? "1" : "";
+      if (r !== lastK) {
+        lastK = r;
+        el.style.setProperty("--k", String(r));
+        el.dataset.pinned = r > 0 ? "1" : "";
+      }
+      // iOS: the native Liquid Glass pill takes over exactly where it pins.
+      const page = el.closest(".nav-page");
+      const pageVisible = el.offsetParent !== null && page?.getAttribute("aria-hidden") !== "true";
+      const show = r > 0 && pageVisible && !navBusy.current && !modal && !searchOpen;
+      if (show) {
+        const rect = el.getBoundingClientRect();
+        post({
+          visible: true,
+          x: Math.round(rect.left),
+          y: Math.round(rect.top),
+          w: Math.round(rect.width),
+          h: Math.round(rect.height),
+          k: r,
+          placeholder,
+        });
+      } else {
+        post({ visible: false });
+      }
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(read);
     };
+    const onNavStart = () => {
+      navBusy.current = true;
+      read();
+    };
+    const onNavEnd = () => {
+      navBusy.current = false;
+      onScroll();
+    };
     read();
     scroller.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
+    window.addEventListener("drifie:nav-start", onNavStart);
+    window.addEventListener("drifie:nav-end", onNavEnd);
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      window.removeEventListener("drifie:nav-start", onNavStart);
+      window.removeEventListener("drifie:nav-end", onNavEnd);
       if (raf) cancelAnimationFrame(raf);
+      if (native) {
+        lastPost.current = "";
+        postDock({ kind: "searchbar", visible: false });
+      }
     };
-  }, []);
+  }, [native, modal, searchOpen, placeholder]);
 
   return (
     <>
@@ -65,6 +117,7 @@ export default function PinnedSearch({ placeholder, onOpen }: { placeholder: str
         ref={bar}
         type="button"
         onClick={onOpen}
+        data-native={native && nativeSearch ? "1" : ""}
         className="pinned-search search-pill mb-5 w-full text-left"
         aria-label="Search songs, artists, albums and playlists"
       >

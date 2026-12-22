@@ -55,6 +55,8 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
     private var bag = Set<AnyCancellable>()
     private var pages: [PassthroughTabController] = []
     private var accessoryHost: UIHostingController<AccessoryMiniPlayer>?
+    /// Native Liquid Glass search pill shown where the page's search field pins.
+    private var searchHost: UIHostingController<AnyView>?
     private var applying = false
     /// WebKit backs the page's scrolling <div> with a real UIScrollView; the
     /// tab bar watches it so minimize-on-scroll follows the user's finger.
@@ -90,6 +92,10 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
         tabBarMinimizeBehavior = .onScrollDown
 
         apply(bridge.state, animated: false)
+        bridge.$searchBar
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] b in self?.applySearchBar(b) }
+            .store(in: &bag)
         bridge.$appearance
             .receive(on: DispatchQueue.main)
             .sink { [weak self] a in
@@ -256,6 +262,36 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
             // The morph starts exactly on the pill; hide the real one meanwhile.
             self?.accessoryHost?.view.alpha = 0
         }
+    }
+
+    /// Pinned search field: the same system Liquid Glass as the tab bar, placed
+    /// exactly over the page's field and faded in with it (k).
+    private func applySearchBar(_ b: SearchBarState) {
+        guard b.visible, b.frame.width > 10, b.frame.height > 10 else {
+            searchHost?.view.isHidden = true
+            return
+        }
+        let host: UIHostingController<AnyView>
+        if let h = searchHost {
+            host = h
+        } else {
+            host = UIHostingController(rootView: AnyView(EmptyView()))
+            host.view.backgroundColor = .clear
+            host.safeAreaRegions = []
+            addChild(host)
+            view.addSubview(host.view)
+            host.didMove(toParent: self)
+            searchHost = host
+        }
+        host.rootView = AnyView(
+            NativeSearchPill(placeholder: b.placeholder) { [weak self] in
+                dockHaptic(.light)
+                self?.bridge.send(["type": "openSearch"])
+            }
+        )
+        host.view.frame = b.frame
+        host.view.alpha = b.k
+        host.view.isHidden = false
     }
 
     /// Depth behind the player (Apple Music): the app content and the tab bar
@@ -553,5 +589,37 @@ final class SystemTabDockOverlay {
         w.rootViewController = SystemTabDockController(bridge: bridge)
         w.isHidden = false
         window = w
+    }
+}
+
+
+/// Search field as a native capsule with the system Liquid Glass (the same
+/// `.regular` glass as the tab bar pill). Tap opens the page's search screen.
+@available(iOS 26.0, *)
+struct NativeSearchPill: View {
+    let placeholder: String
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .medium))
+                Text(placeholder)
+                    .font(.system(size: 17))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 16, weight: .medium))
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Capsule())
+        .accessibilityLabel("Search songs, artists, albums and playlists")
+        .accessibilityIdentifier("native-search")
     }
 }
