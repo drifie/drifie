@@ -15,12 +15,15 @@
 //    the tab bar and mini player never move.
 import React from "react";
 import { useLocation, useNavigate, useNavigationType, useOutlet } from "react-router-dom";
+import { expandController, findExpandTarget, springTo, takeExpand, type ExpandOrigin } from "../lib/expand";
 
 const ROOTS = ["/", "/search", "/jam", "/library", "/profile", "/liked"];
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 const DURATION = 380;
 const PARALLAX = 0.3;
 const DIM = 0.22;
+// Card expansion: the page behind dims more so the growing card reads as a card.
+const EXPAND_DIM = 0.4;
 
 function isRoot(path: string): boolean {
   return ROOTS.includes(path) || /^\/jam\/[^/]+$/.test(path);
@@ -31,12 +34,14 @@ interface Entry {
   path: string;
   el: React.ReactNode;
   scroll: number;
+  /** Opened by card expansion from the tile with this data-expand-id. */
+  expand?: string;
 }
 
 type Phase =
   | { kind: "idle" }
-  | { kind: "push"; from: string; to: string }
-  | { kind: "pop"; from: string; to: string; startX?: number };
+  | { kind: "push"; from: string; to: string; origin?: ExpandOrigin }
+  | { kind: "pop"; from: string; to: string; startX?: number; instant?: boolean };
 
 export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTMLDivElement | null> }) {
   const outlet = useOutlet();
@@ -52,6 +57,9 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
   const lastKey = React.useRef(location.key);
   const swipe = React.useRef<{ x: number; y: number; t: number; dx: number; active: boolean } | null>(null);
   const edgePop = React.useRef<number | null>(null);
+  // Edge swipe on an expanded page already shrank it into its tile.
+  const popInstant = React.useRef(false);
+  const swipeExpand = React.useRef<{ apply: (p: number) => void; clear: () => void } | null>(null);
 
   const scroller = () => scrollRef.current;
 
@@ -61,14 +69,16 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
     lastKey.current = location.key;
     const path = location.pathname;
     const sc = scroller()?.scrollTop ?? 0;
+    const origin = navType === "PUSH" ? takeExpand() : null;
     setStack((prev) => {
       const top = prev[prev.length - 1];
       const below = prev[prev.length - 2];
       const saved = prev.map((e, i) => (i === prev.length - 1 ? { ...e, scroll: sc } : e));
       // Back to the page underneath: pop.
       if (navType === "POP" && below && below.key === location.key) {
-        setPhase({ kind: "pop", from: top.key, to: below.key, startX: edgePop.current ?? undefined });
+        setPhase({ kind: "pop", from: top.key, to: below.key, startX: edgePop.current ?? undefined, instant: popInstant.current });
         edgePop.current = null;
+        popInstant.current = false;
         return saved;
       }
       // Tab switch / root / unknown history jump: reset, no animation.
@@ -85,8 +95,8 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
         return [...saved.slice(0, -1), { key: location.key, path, el: outlet, scroll: 0 }];
       }
       // PUSH onto the current stack.
-      setPhase({ kind: "push", from: top.key, to: location.key });
-      return [...saved, { key: location.key, path, el: outlet, scroll: 0 }];
+      setPhase({ kind: "push", from: top.key, to: location.key, origin: origin ?? undefined });
+      return [...saved, { key: location.key, path, el: outlet, scroll: 0, expand: origin?.id }];
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
@@ -112,6 +122,56 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
       finish();
       return;
     }
+    // ---- card expansion (Library albums / playlists)
+    if (phase.kind === "pop" && phase.instant) {
+      // The edge swipe already shrank the page into its tile.
+      s.scrollTop = toEntry.scroll;
+      fromEl.style.visibility = "hidden";
+      toEl.style.display = "";
+      toEl.style.transform = "";
+      finish();
+      return;
+    }
+    if (phase.kind === "push" && phase.origin) {
+      s.scrollTop = 0;
+      fromEl.style.transform = `translate3d(0,${-fromEntry.scroll}px,0)`;
+      const o = phase.origin;
+      const ctl = expandController(toEl, 0, o.card, o.radius, o.cover, fromShade, EXPAND_DIM);
+      if (ctl) {
+        const stop = springTo(0, 1, 0, ctl.apply, () => {
+          ctl.clear();
+          fromEl.style.transform = "";
+          finish();
+        });
+        return () => {
+          stop();
+          ctl.clear();
+          fromEl.style.transform = "";
+        };
+      }
+      fromEl.style.transform = "";
+    }
+    if (phase.kind === "pop" && fromEntry.expand && phase.startX == null) {
+      const leavingScroll = s.scrollTop;
+      s.scrollTop = toEntry.scroll;
+      const dy = s.scrollTop - leavingScroll;
+      const t = findExpandTarget(toEl, fromEntry.expand);
+      const ctl = t && expandController(fromEl, dy, t.card.getBoundingClientRect(), t.radius, t.cover, toShade, EXPAND_DIM);
+      if (ctl) {
+        const stop = springTo(1, 0, 0, ctl.apply, () => {
+          // Hide before clearing so the page never flashes back full screen.
+          fromEl.style.visibility = "hidden";
+          ctl.clear();
+          finish();
+        });
+        return () => {
+          stop();
+          ctl.clear();
+        };
+      }
+      s.scrollTop = leavingScroll;
+    }
+
     const opts = { duration: DURATION, easing: EASE, fill: "forwards" as FillMode };
     const anims: Animation[] = [];
     if (phase.kind === "push") {
@@ -198,10 +258,22 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       const u = pageRefs.current.get(under.key);
       if (u) u.style.display = "block";
+      if (top.expand && u) {
+        const s0 = scroller();
+        u.style.transform = `translate3d(0,${(s0?.scrollTop ?? 0) - under.scroll}px,0)`;
+        const t = findExpandTarget(u, top.expand);
+        const topEl0 = pageRefs.current.get(top.key);
+        swipeExpand.current =
+          (t && topEl0 && expandController(topEl0, 0, t.card.getBoundingClientRect(), t.radius, t.cover, shadeRefs.current.get(under.key), EXPAND_DIM)) || null;
+      }
     }
     g.dx = Math.max(0, dx);
     const w = window.innerWidth;
     const k = Math.min(1, g.dx / w);
+    if (swipeExpand.current) {
+      swipeExpand.current.apply(1 - k);
+      return;
+    }
     const s = scroller();
     const topEl = pageRefs.current.get(top.key);
     const underEl = pageRefs.current.get(under.key);
@@ -220,6 +292,32 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
     const topEl = pageRefs.current.get(top.key);
     const underEl = pageRefs.current.get(under.key);
     const underShade = shadeRefs.current.get(under.key);
+    const ctl = swipeExpand.current;
+    swipeExpand.current = null;
+    if (ctl) {
+      const k = Math.min(1, g.dx / w);
+      const pv = (-v * 1000) / w;
+      void (e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId);
+      if (g.dx > w * 0.35 || (v > 0.5 && g.dx > 30)) {
+        // Shrink the rest of the way into the tile, then pop with no animation.
+        springTo(1 - k, 0, pv, ctl.apply, () => {
+          if (topEl) topEl.style.visibility = "hidden";
+          ctl.clear();
+          popInstant.current = true;
+          navigate(-1);
+        });
+      } else {
+        springTo(1 - k, 1, pv, ctl.apply, () => {
+          ctl.clear();
+          if (underEl) {
+            underEl.style.transform = "";
+            underEl.style.display = "none";
+          }
+          window.dispatchEvent(new Event("drifie:nav-end"));
+        });
+      }
+      return;
+    }
     const reset = () => {
       if (topEl) topEl.style.transform = "";
       if (underEl) {
@@ -227,7 +325,7 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
         // Back to hidden; React shows it again if it becomes the top page.
         underEl.style.display = "none";
       }
-      if (underShade) underShade.style.opacity = "";
+      if (underShade) underShade.style.opacity = "0";
     };
     if (g.dx > w * 0.5 || (v > 0.5 && g.dx > 40)) {
       // Complete: the pop animation continues from the finger position.

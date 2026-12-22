@@ -22,6 +22,7 @@ import { toast } from "../components/SongActions";
 import { hapticLight } from "../lib/motion";
 import { useModalDock } from "../lib/dock";
 import { ChevronLeftIcon, ChevronRightIcon, HeartIcon, PlayIcon, PlusIcon, SearchIcon, ShuffleIcon, CheckIcon, TrashIcon, XIcon } from "../components/icons";
+import { startExpand } from "../lib/expand";
 
 // ---------------------------------------------------------------- icons
 
@@ -143,12 +144,14 @@ function Empty({ icon, msg }: { icon: React.ReactNode; title?: string; msg: stri
   );
 }
 
-function Cover({ songs, color, size = 56, radius = 8 }: { songs: Track[]; color: string; size?: number; radius?: number }) {
+function Cover({ songs, color, size = 56, radius = 8, mark }: { songs: Track[]; color: string; size?: number; radius?: number; mark?: "cover" | "hero" }) {
   const arts = songs.map((t) => t.thumbnail).filter(Boolean).slice(0, 4);
   const style = { width: size, height: size, borderRadius: radius };
+  // Card expansion: the tile artwork flies to the page artwork.
+  const m = mark === "cover" ? { "data-expand-cover": "" } : mark === "hero" ? { "data-expand-hero": "" } : {};
   if (arts.length >= 4) {
     return (
-      <span className="grid grid-cols-2 overflow-hidden shrink-0 bg-fill" style={style}>
+      <span {...m} className="grid grid-cols-2 overflow-hidden shrink-0 bg-fill" style={style}>
         {arts.map((a, i) => (
           <img key={i} src={a} alt="" loading="lazy" draggable={false} className="w-full h-full object-cover" />
         ))}
@@ -156,10 +159,10 @@ function Cover({ songs, color, size = 56, radius = 8 }: { songs: Track[]; color:
     );
   }
   if (arts.length > 0) {
-    return <img src={arts[0]} alt="" loading="lazy" draggable={false} className="object-cover shrink-0 bg-fill" style={style} />;
+    return <img {...m} src={arts[0]} alt="" loading="lazy" draggable={false} className="object-cover shrink-0 bg-fill" style={style} />;
   }
   return (
-    <span className="shrink-0 flex items-center justify-center text-white/90" style={{ ...style, background: `linear-gradient(135deg, ${color}, ${color}99)` }}>
+    <span {...m} className="shrink-0 flex items-center justify-center text-white/90" style={{ ...style, background: `linear-gradient(135deg, ${color}, ${color}99)` }}>
       <SongsIcon width={size * 0.42} height={size * 0.42} />
     </span>
   );
@@ -358,8 +361,16 @@ export function LibraryAlbumsPage() {
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5">
           {albums.map((a) => (
-            <button key={a.key} type="button" onClick={() => nav(`/library/album/${encodeURIComponent(a.key)}`)} className="song-row text-left press-opacity">
-              <img src={a.thumbnail} alt="" loading="lazy" draggable={false} className="w-full aspect-square rounded-[10px] object-cover bg-fill" />
+            <button
+              key={a.key}
+              type="button"
+              onClick={() => {
+                startExpand(`album:${a.key}`);
+                nav(`/library/album/${encodeURIComponent(a.key)}`);
+              }}
+              className="song-row text-left press-opacity"
+            >
+              <img data-expand-id={`album:${a.key}`} data-expand-cover="" src={a.thumbnail} alt="" loading="lazy" draggable={false} className="w-full aspect-square rounded-[10px] object-cover bg-fill" />
               <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{a.name}</span>
               <span className="block text-[13px] text-ink-secondary truncate">{a.artist}</span>
             </button>
@@ -379,7 +390,7 @@ export function LibraryAlbumPage() {
   return (
     <div>
       <PageHeader title={album?.name ?? "Album"} sub={album ? `${album.artist} · ${songs.length} in your Library` : undefined} />
-      {album && <img src={album.thumbnail} alt="" className="w-56 h-56 mx-auto rounded-[14px] object-cover bg-fill shadow-lg" />}
+      {album && <img data-expand-hero="" src={album.thumbnail} alt="" className="w-56 h-56 mx-auto rounded-[14px] object-cover bg-fill shadow-lg" />}
       <PlayShuffle songs={songs} />
       {album?.albumId && (
         <button type="button" onClick={() => nav(`/album/${album.albumId}`)} className="w-full text-center text-[15px] text-accent-text mb-2 press-opacity">
@@ -420,7 +431,15 @@ export function LibraryPlaylistsPage() {
           </ActionPill>
         }
       />
-      <button type="button" onClick={() => nav("/library/playlist/favourites")} className="song-row relative w-full flex items-center gap-3 h-[72px] press text-left">
+      <button
+        type="button"
+        data-expand-id="pl:favourites"
+        onClick={() => {
+          startExpand("pl:favourites");
+          nav("/library/playlist/favourites");
+        }}
+        className="song-row relative w-full flex items-center gap-3 h-[72px] press text-left"
+      >
         <span className="w-14 h-14 rounded-[8px] shrink-0 flex items-center justify-center text-white text-[24px]" style={{ background: "linear-gradient(135deg, #D9546B, #8E5BA6)" }}>
           <HeartIcon />
         </span>
@@ -452,11 +471,13 @@ export function LibraryPlaylistsPage() {
             onContextMenu={(e) => e.preventDefault()}
             onClick={() => {
               if (longPressed.current) return;
+              startExpand(`pl:${p.id}`);
               nav(`/library/playlist/${p.id}`);
             }}
+            data-expand-id={`pl:${p.id}`}
             className="song-row relative w-full flex items-center gap-3 h-[72px] press text-left"
           >
-            <Cover songs={p.songs} color={p.color} />
+            <Cover songs={p.songs} color={p.color} mark="cover" />
             <span className="flex-1 min-w-0">
               <span className="block row-title truncate">{p.name}</span>
               <span className="block row-sub">{p.songs.length} {p.songs.length === 1 ? "song" : "songs"}</span>
@@ -581,7 +602,7 @@ export function LibraryPlaylistPage() {
         }
       />
       <div className="flex justify-center my-2">
-        <Cover songs={songs} color={fav ? "#D9546B" : playlist!.color} size={200} radius={16} />
+        <Cover songs={songs} color={fav ? "#D9546B" : playlist!.color} size={200} radius={16} mark="hero" />
       </div>
       <PlayShuffle songs={songs} />
       {songs.length === 0 ? (
