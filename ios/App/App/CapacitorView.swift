@@ -66,13 +66,8 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             object: nil
         )
         // Handlers are registered in webView(with:configuration:) before the page
-        // loads; also add them to the live web view's controller and attach it here.
-        if let wv = webView {
-            let cc = wv.configuration.userContentController
-            cc.add(WeakScriptHandler(self), name: "drifieHaptic")
-            cc.add(WeakScriptHandler(self), name: "drifieDock")
-            dock?.attach(wv)
-        }
+        // loads; attach here too in case the web view already exists.
+        dock?.attach(webView)
         hapticLight.prepare()
         startTilt()
     }

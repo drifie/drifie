@@ -60,6 +60,9 @@ final class DockBridge: NSObject, ObservableObject {
     func attach(_ webView: WKWebView?) {
         self.webView = webView
         DockDebug.shared.add("at")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in self?.probe() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in self?.testPost() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7.0) { [weak self] in self?.probe() }
     }
 
     /// Receives the JSON string posted by the web layer.
@@ -159,9 +162,9 @@ final class DockBridge: NSObject, ObservableObject {
     func testPost() {
         guard let wv = webView else { return }
         let js = "try{window.webkit.messageHandlers.drifieDock.postMessage(JSON.stringify({kind:'nav',activeTab:3,min:false,hidden:false,hasTrack:false,theme:'dark'}));'ok'}catch(e){'E:'+e}"
-        wv.evaluateJavaScript(js) { [weak self] res, _ in
+        wv.evaluateJavaScript(js) { res, _ in
             DispatchQueue.main.async {
-                self?.dbgProbe = "post:" + ((res as? String) ?? "nil")
+                DockDebug.shared.add("tp:" + ((res as? String) ?? "nil"))
             }
         }
     }
