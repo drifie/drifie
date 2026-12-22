@@ -320,9 +320,15 @@ export default function AppShell() {
   }, []);
 
   // Splash: disc logo scales in, holds briefly, then fades away.
-  // (The old logo splash held every launch for a fixed 1.65 s; the UI now
-  // shows on the first frame and content fills in from cache.)
-  const splashPhase = 2 as 0 | 1 | 2;
+  const [splashPhase, setSplashPhase] = React.useState<0 | 1 | 2>(0);
+  React.useEffect(() => {
+    const t1 = setTimeout(() => setSplashPhase(1), 1150);
+    const t2 = setTimeout(() => setSplashPhase(2), 1650);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, []);
 
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   React.useEffect(() => {
@@ -377,7 +383,8 @@ export default function AppShell() {
           {/* Floating chrome: the top bar and the bottom dock sit over this
               scroller, so content passes underneath the glass. Padding keeps
               the first/last items clear of both. */}
-          <TopBar title={title} scrollRef={scrollRef} />
+          {/* Library home: Apple Music header (title + pill only). */}
+          {pathname !== "/library" && <TopBar title={title} scrollRef={scrollRef} />}
           <div
             ref={scrollRef}
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-[calc(env(safe-area-inset-top)+52px)] pb-[calc(env(safe-area-inset-bottom)+156px)] md:pb-28"

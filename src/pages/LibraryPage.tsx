@@ -26,7 +26,7 @@ import { ChevronLeftIcon, ChevronRightIcon, HeartIcon, PlayIcon, PlusIcon, Searc
 // ---------------------------------------------------------------- icons
 
 const Svg = ({ d, ...p }: { d: string } & React.SVGProps<SVGSVGElement>) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" {...p}>
+  <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" {...p}>
     <path d={d} />
   </svg>
 );
@@ -37,6 +37,9 @@ const SongsIcon = (p: React.SVGProps<SVGSVGElement>) => <Svg d="M9 18V5l10-2v3M9
 const CreateIcon = (p: React.SVGProps<SVGSVGElement>) => <Svg d="M3 6h10M3 11h10M3 16h6M17 13v8M13 17h8" {...p} />;
 const SlidersIcon = (p: React.SVGProps<SVGSVGElement>) => <Svg d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" {...p} />;
 const GripIcon = (p: React.SVGProps<SVGSVGElement>) => <Svg d="M4 9h16M4 15h16" {...p} />;
+const HeartLineIcon = (p: React.SVGProps<SVGSVGElement>) => (
+  <Svg d="M12 20s-7-4.4-9.2-9C1.3 7.6 3.7 4.5 7 4.5c2 0 3.6 1.2 5 3 1.4-1.8 3-3 5-3 3.3 0 5.7 3.1 4.2 6.5C19 15.6 12 20 12 20Z" {...p} />
+);
 
 // ---------------------------------------------------------------- shared bits
 
@@ -144,7 +147,7 @@ function SheetFrame({ title, onClose, children, right }: { title: string; onClos
 
 const CATEGORY_ROWS: { key: LibraryCategory; label: string; to: string; icon: React.ReactNode }[] = [
   { key: "playlists", label: "Playlists", to: "/library/playlists", icon: <PlaylistsIcon /> },
-  { key: "favourites", label: "Favourites", to: "/library/playlist/favourites", icon: <HeartIcon /> },
+  { key: "favourites", label: "Favourites", to: "/library/playlist/favourites", icon: <HeartLineIcon /> },
   { key: "artists", label: "Artists", to: "/library/artists", icon: <ArtistsIcon /> },
   { key: "albums", label: "Albums", to: "/library/albums", icon: <AlbumsIcon /> },
   { key: "songs", label: "Songs", to: "/library/songs", icon: <SongsIcon /> },
@@ -153,64 +156,38 @@ const CATEGORY_ROWS: { key: LibraryCategory; label: string; to: string; icon: Re
 export default function LibraryPage() {
   const nav = useNavigate();
   const prefs = useLibrary((s) => s.prefs);
-  const songs = useLibrarySongs();
   const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
-  const recent = songs.slice(0, 12);
   return (
-    <div>
-      <div className="flex items-center justify-between pt-1">
-        <h2 className="large-title !pb-0">Library</h2>
-        <div className="lg rounded-full flex items-center h-11 px-1">
-          <button type="button" onClick={() => setCreating(true)} className="w-11 h-9 flex items-center justify-center text-ink-primary text-[22px] press-opacity" aria-label="Create playlist">
+    // The header bar is hidden on this page (AppShell): title + pill only,
+    // placed where Apple Music puts them.
+    <div className="-mt-[46px]">
+      <div className="flex items-center justify-between">
+        <h2 className="text-[34px] leading-[41px] font-bold tracking-[-0.4px] text-ink-primary">Library</h2>
+        <div className="lg rounded-full flex items-center w-[96px] h-[44px]">
+          <button type="button" onClick={() => setCreating(true)} className="flex-1 h-full flex items-center justify-center text-ink-primary text-[21px] press-opacity" aria-label="Create playlist">
             <CreateIcon />
           </button>
-          <button type="button" onClick={() => setEditing(true)} className="w-11 h-9 flex items-center justify-center text-ink-primary text-[22px] press-opacity" aria-label="Edit library and sort">
+          <button type="button" onClick={() => setEditing(true)} className="flex-1 h-full flex items-center justify-center text-ink-primary text-[21px] press-opacity" aria-label="Edit library and sort">
             <SlidersIcon />
           </button>
         </div>
       </div>
 
-      <div className="mt-3">
+      <div className="mt-[14px]">
         {CATEGORY_ROWS.filter((r) => prefs.visible[r.key]).map((r) => (
-          <button key={r.key} type="button" onClick={() => nav(r.to)} className="song-row relative w-full flex items-center gap-4 h-[60px] press text-left">
-            <span className="w-7 flex justify-center text-accent text-[24px]">{r.icon}</span>
-            <span className="flex-1 text-[19px] text-ink-primary">{r.label}</span>
-            <ChevronRightIcon className="text-[14px] text-ink-tertiary" />
-            <span className="list-sep" style={{ left: 44 }} aria-hidden="true" />
+          <button key={r.key} type="button" onClick={() => nav(r.to)} className="song-row relative w-full flex items-center h-[52px] press text-left">
+            <span className="w-[30px] flex justify-center text-ink-primary text-[23px] shrink-0">{r.icon}</span>
+            <span className="flex-1 ml-[9px] text-[17px] leading-[22px] font-normal text-ink-primary">{r.label}</span>
+            <ChevronRightIcon className="text-[13px] text-ink-tertiary" />
+            <span className="list-sep" style={{ left: 39 }} aria-hidden="true" />
           </button>
         ))}
       </div>
 
-      {prefs.visible.recent && (
-        <section className="mt-7">
-          <h3 className="title-22 mb-3">Recently Added</h3>
-          {recent.length === 0 ? (
-            <Empty icon={<HeartIcon />} title="Nothing added yet" msg="Tap the heart on a song or add it to a playlist and it shows up here." />
-          ) : (
-            <div className="flex gap-4 overflow-x-auto pb-2 -mx-5 px-5 no-scrollbar">
-              {recent.map((t) => (
-                <RecentCard key={t.id} t={t} />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
       {creating && <CreatePlaylistFlow onClose={() => setCreating(false)} />}
       {editing && <EditLibrarySheet onClose={() => setEditing(false)} />}
     </div>
-  );
-}
-
-function RecentCard({ t }: { t: Track }) {
-  const personalAdd = useJamStore((s) => s.personalAdd);
-  return (
-    <button type="button" onClick={() => personalAdd(t, true)} className="song-row w-36 shrink-0 text-left press-opacity">
-      <img src={t.thumbnail} alt="" loading="lazy" draggable={false} className="w-36 h-36 rounded-[10px] object-cover bg-fill" />
-      <span className="block mt-2 text-[14px] font-semibold text-ink-primary truncate">{t.title}</span>
-      <span className="block text-[13px] text-ink-secondary truncate">{t.artist}</span>
-    </button>
   );
 }
 
@@ -760,7 +737,6 @@ function EditLibrarySheet({ onClose }: { onClose: () => void }) {
     ["artists", "Artists"],
     ["albums", "Albums"],
     ["songs", "Songs"],
-    ["recent", "Recently Added"],
   ];
   return (
     <SheetFrame title="Edit Library" onClose={onClose}>
