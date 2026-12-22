@@ -34,6 +34,7 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     /// (registering in capacitorDidLoad was too late/flaky on some launches).
     override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
         NSLog("DOCKLOG register handlers")
+        DockDebug.shared.add("wb")
         configuration.userContentController.add(WeakScriptHandler(self), name: "drifieHaptic")
         configuration.userContentController.add(WeakScriptHandler(self), name: "drifieDock")
         let created = super.webView(with: frame, configuration: configuration)
@@ -41,8 +42,17 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         return created
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        DockDebug.shared.add("vd")
+        if let d = dock {
+            DockOverlay.shared.install(bridge: d, scene: view.window?.windowScene)
+        }
+    }
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        DockDebug.shared.add("cl")
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(appDidEnterBackground),
@@ -56,8 +66,13 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             object: nil
         )
         // Handlers are registered in webView(with:configuration:) before the page
-        // loads; attach here too in case the web view already exists.
-        dock?.attach(webView)
+        // loads; also add them to the live web view's controller and attach it here.
+        if let wv = webView {
+            let cc = wv.configuration.userContentController
+            cc.add(WeakScriptHandler(self), name: "drifieHaptic")
+            cc.add(WeakScriptHandler(self), name: "drifieDock")
+            dock?.attach(wv)
+        }
         hapticLight.prepare()
         startTilt()
     }
@@ -132,12 +147,34 @@ public struct CapacitorView: View {
             // Simulator screenshot harness: the dock over a mock page, no web view.
             DockDemoView(mode: demo)
         } else {
-            ZStack(alignment: .bottom) {
-                WebHost(dock: dock)
-                    .ignoresSafeArea()
-                LiquidGlassDock(bridge: dock)
-            }
+            WebHost(dock: dock)
+                .ignoresSafeArea()
         }
+    }
+}
+
+/// Hosts the native dock in its own transparent overlay window above the app window,
+/// so it always draws and receives touches above the Capacitor web view.
+final class DockOverlay {
+    static let shared = DockOverlay()
+    private var window: UIWindow?
+
+    func install(bridge: DockBridge, scene: UIWindowScene?) {
+        if let w = window {
+            w.isHidden = false
+            return
+        }
+        guard let scene = scene else { return }
+        let w = UIWindow(windowScene: scene)
+        w.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1)
+        w.backgroundColor = .clear
+        w.isOpaque = false
+        let host = UIHostingController(rootView: LiquidGlassDock(bridge: bridge).ignoresSafeArea())
+        host.view.backgroundColor = .clear
+        w.rootViewController = host
+        w.isHidden = false
+        window = w
+        DockDebug.shared.add("ow")
     }
 }
 

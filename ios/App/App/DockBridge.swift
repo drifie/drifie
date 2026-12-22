@@ -34,6 +34,16 @@ struct DockState: Equatable {
     var trackKey: String { trackId.isEmpty ? "\(title)|\(artwork)" : trackId }
 }
 
+/// Temporary diagnostics shared across the native dock pieces (removed once the bridge works).
+final class DockDebug: ObservableObject {
+    static let shared = DockDebug()
+    @Published var log = "-"
+    func add(_ s: String) {
+        let t = log == "-" ? s : log + " " + s
+        log = String(t.suffix(90))
+    }
+}
+
 final class DockBridge: NSObject, ObservableObject {
     @Published var state = DockState()
     /// Temporary on-screen diagnostics (removed once the dock highlight bug is fixed).
@@ -49,6 +59,7 @@ final class DockBridge: NSObject, ObservableObject {
 
     func attach(_ webView: WKWebView?) {
         self.webView = webView
+        DockDebug.shared.add("at")
     }
 
     /// Receives the JSON string posted by the web layer.

@@ -289,6 +289,7 @@ struct PlayPauseIconButton: View {
 
 struct LiquidGlassDock: View {
     @ObservedObject var bridge: DockBridge
+    @ObservedObject private var dbg = DockDebug.shared
     private let demoMin: Bool?
     private let tour: Bool
 
@@ -366,12 +367,12 @@ struct LiquidGlassDock: View {
             .overlay(alignment: .top) {
                 if !tour {
                     // Temporary on-screen diagnostics for the dock bridge (debug build only).
-                    Text("sel=\(selectedTab) act=\(s.activeTab) tap=\(bridge.dbgTapCount)\n\(bridge.dbgLastNav)\n\(bridge.dbgLastSend)\n\(bridge.dbgProbe)")
+                    Text("sel=\(selectedTab) act=\(s.activeTab) tap=\(bridge.dbgTapCount) L:\(dbg.log)\n\(bridge.dbgLastNav)\n\(bridge.dbgLastSend)\n\(bridge.dbgProbe)")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(.yellow)
                         .multilineTextAlignment(.center)
-                        .lineLimit(5)
-                        .frame(maxWidth: 360)
+                        .lineLimit(6)
+                        .frame(maxWidth: 370)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
