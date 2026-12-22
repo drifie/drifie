@@ -10,6 +10,37 @@ import WebKit
 // The SwiftUI dock sends button commands back with
 // window.__drifieDock({ type: ... }).
 
+struct LyricLine: Equatable, Identifiable {
+    let id: Int
+    /// Start time in ms (-1 = unknown).
+    let t: Double
+    let text: String
+}
+
+struct NativeLyrics: Equatable {
+    var trackId = ""
+    var loading = false
+    var synced = false
+    var lines: [LyricLine] = []
+}
+
+/// Playback position: an anchor (ms at a media time) that the UI advances
+/// locally every frame, so the progress line moves smoothly at 120 Hz
+/// between updates from the page.
+struct PlaybackClock: Equatable {
+    var anchorMs: Double = 0
+    var anchorTime: CFTimeInterval = 0
+    var playing = false
+    var durationMs: Double = 0
+
+    func position(at t: CFTimeInterval = CACurrentMediaTime()) -> Double {
+        var ms = anchorMs
+        if playing { ms += max(0, t - anchorTime) * 1000 }
+        if durationMs > 0 { ms = min(ms, durationMs) }
+        return max(0, ms)
+    }
+}
+
 struct DockState: Equatable {
     var hasTrack = false
     var trackId = ""
@@ -59,8 +90,59 @@ final class DockBridge: NSObject, ObservableObject {
     /// iOS 26 system tab bar: the web page's scrollTop (drives minimize-on-scroll).
     var onScroll: ((CGFloat) -> Void)?
 
+    @Published var clock = PlaybackClock()
+    @Published var lyrics = NativeLyrics()
+    private var pollTimer: Timer?
+    private var lastPoll: CFTimeInterval = 0
+
     func attach(_ webView: WKWebView?) {
         self.webView = webView
+        guard pollTimer == nil, !demo else { return }
+        // Read the real position from the page's <audio> twice a second: the
+        // native progress line then never depends on React re-render timing.
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.pollAudio() }
+        RunLoop.main.add(t, forMode: .common)
+        pollTimer = t
+    }
+
+    private func pollAudio() {
+        guard state.hasTrack, let wv = webView else { return }
+        let js = "(function(){var a=document.querySelector('audio');if(!a)return '';return JSON.stringify([a.currentTime*1000,(isFinite(a.duration)?a.duration*1000:0),!a.paused]);})()"
+        wv.evaluateJavaScript(js) { [weak self] res, _ in
+            guard let self = self, let str = res as? String, let data = str.data(using: .utf8),
+                  let arr = (try? JSONSerialization.jsonObject(with: data)) as? [Any], arr.count == 3,
+                  let ms = (arr[0] as? NSNumber)?.doubleValue,
+                  let dur = (arr[1] as? NSNumber)?.doubleValue,
+                  let playing = arr[2] as? Bool else { return }
+            DispatchQueue.main.async {
+                self.lastPoll = CACurrentMediaTime()
+                self.setClock(ms: ms, playing: playing, durationMs: dur > 0 ? dur : self.state.durationMs)
+            }
+        }
+    }
+
+    /// Re-anchor the clock. Small drift (< 250 ms) while playing is ignored so
+    /// the line never jitters backwards.
+    private func setClock(ms: Double, playing: Bool, durationMs: Double) {
+        let now = CACurrentMediaTime()
+        var c = clock
+        let predicted = c.position(at: now)
+        if playing != c.playing || abs(predicted - ms) > 250 || !playing {
+            c.anchorMs = ms
+            c.anchorTime = now
+        }
+        c.playing = playing
+        c.durationMs = durationMs
+        if c != clock { clock = c }
+    }
+
+    /// Seek locally right away (the page catches up on the next poll).
+    func seekLocal(_ ms: Double) {
+        var c = clock
+        c.anchorMs = ms
+        c.anchorTime = CACurrentMediaTime()
+        clock = c
+        seek(ms)
     }
 
     /// Receives the JSON string posted by the web layer.
@@ -89,15 +171,20 @@ final class DockBridge: NSObject, ObservableObject {
     private func apply(_ d: [String: Any]) {
         var s = state
         let kind = (d["kind"] as? String) ?? "?"
-        dbgMsgCount &+= 1
-        if kind == "nav" {
-            dbgLastNav = "#\(dbgMsgCount) tab=\(d["activeTab"] ?? "nil") min=\(d["min"] ?? "nil") hid=\(d["hidden"] ?? "nil")"
-        } else {
-            dbgLastNav = "#\(dbgMsgCount) \(kind)"
-        }
         switch kind {
+        case "lyrics":
+            var l = NativeLyrics()
+            l.trackId = (d["id"] as? String) ?? ""
+            l.loading = (d["loading"] as? Bool) ?? false
+            l.synced = (d["synced"] as? Bool) ?? false
+            if let arr = d["lines"] as? [[String: Any]] {
+                l.lines = arr.enumerated().map { i, o in
+                    LyricLine(id: i, t: (o["t"] as? NSNumber)?.doubleValue ?? -1, text: (o["text"] as? String) ?? "")
+                }
+            }
+            if l != lyrics { lyrics = l }
+            return
         case "nav":
-            NSLog("DOCKLOG apply nav activeTab=%@ min=%@ hidden=%@", String(describing: d["activeTab"]), String(describing: d["min"]), String(describing: d["hidden"]))
             // hasTrack is owned by the "player" messages (NowPlayingBar) so a stale nav
             // update can never hide the mini-player pill.
             if let v = d["activeTab"] as? NSNumber { s.activeTab = v.intValue }
@@ -119,6 +206,11 @@ final class DockBridge: NSObject, ObservableObject {
             if let v = d["shuffle"] as? Bool { s.shuffle = v }
             if let v = d["repeat"] as? String { s.repeatMode = v }
             if let v = d["liked"] as? Bool { s.liked = v }
+            // Page updates re-anchor the clock only when the poll has gone quiet
+            // (or on play/pause), so the two sources never fight.
+            if CACurrentMediaTime() - lastPoll > 1.5 || s.playing != clock.playing {
+                setClock(ms: s.progressMs, playing: s.playing, durationMs: s.durationMs)
+            }
         default:
             break
         }
@@ -133,9 +225,6 @@ final class DockBridge: NSObject, ObservableObject {
             let json = String(data: data, encoding: .utf8)
         else { return }
         let js = "window.__drifieDock&&window.__drifieDock(\(json));"
-        NSLog("DOCKLOG send %@ hasWebView=%d", json, webView != nil ? 1 : 0)
-        dbgSendCount &+= 1
-        dbgLastSend = "#\(dbgSendCount) \(json) wv=\(webView != nil ? 1 : 0)"
         DispatchQueue.main.async { [weak self] in
             self?.webView?.evaluateJavaScript(js, completionHandler: nil)
         }

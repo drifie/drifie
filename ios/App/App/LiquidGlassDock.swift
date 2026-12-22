@@ -817,10 +817,16 @@ struct FullScreenPlayer: View {
     /// Called when a downward drag ends: (translation height, predicted end translation height).
     let onDragEnded: (_ translation: CGFloat, _ predicted: CGFloat) -> Void
     let onClose: () -> Void
+    /// Presented with the system zoom transition (iOS 26 tab bar): the system
+    /// owns swipe-down dismiss, so the custom vertical drag is off.
+    var systemDismiss: Bool = false
 
     @State private var colors: [Color] = ArtworkColorStore.fallback(for: "drifie")
     @State private var scrubbing = false
     @State private var scrubMs: Double = 0
+    /// 0 = cover, 1 = black glossy disc, 2 = disc + tonearm (swipe sideways).
+    @State private var artPage = 0
+    @State private var showLyrics = false
 
     private var s: DockState { bridge.state }
     private var dark: Bool { s.isDark }
@@ -837,28 +843,34 @@ struct FullScreenPlayer: View {
                 VStack(spacing: 0) {
                     VStack(spacing: 14) {
                         header
-                        ArtworkView(url: s.artwork, size: artSize, corner: 16)
-                            .shadow(color: Color.black.opacity(dark ? 0.5 : 0.22), radius: 24, x: 0, y: 14)
-                            .scaleEffect(s.playing ? 1.0 : 0.94)
-                            .animation(DockSpring.art, value: s.playing)
-                            .matchedGeometryEffect(id: "artwork", in: ns)
-                        pageDots
+                        if showLyrics {
+                            lyricsHeader
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        } else {
+                            artPager(size: artSize)
+                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                            pageDots
+                        }
                     }
                     .contentShape(Rectangle())
-                    .simultaneousGesture(playerDragGesture)
+                    .simultaneousGesture(playerDragGesture, including: systemDismiss ? .subviews : .all)
 
-                    Spacer(minLength: 10)
-
-                    trackInfo
-                        .padding(.top, 4)
-
-                    Spacer(minLength: 10)
+                    if showLyrics {
+                        NativeLyricsView(bridge: bridge, fg: fg)
+                            .padding(.top, 8)
+                            .transition(.opacity)
+                    } else {
+                        Spacer(minLength: 10)
+                        trackInfo
+                            .padding(.top, 4)
+                        Spacer(minLength: 10)
+                    }
 
                     controls
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, DockSafeArea.insets.top + 8)
-                .padding(.bottom, DockSafeArea.insets.bottom + 14)
+                .padding(.bottom, DockSafeArea.insets.bottom + 6)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .background(
@@ -866,9 +878,51 @@ struct FullScreenPlayer: View {
                     .ignoresSafeArea()
                     .opacity(0.2 + 0.8 * Double(min(1, max(0, progress))))
             )
+            .animation(DockSpring.morph, value: showLyrics)
         }
         .onAppear { loadColors(s.artwork) }
         .onChange(of: s.artwork) { url in loadColors(url) }
+    }
+
+    /// Cover / disc / disc + arm, swiped sideways (native paging).
+    private func artPager(size: CGFloat) -> some View {
+        TabView(selection: $artPage) {
+            ArtworkView(url: s.artwork, size: size, corner: 16)
+                .shadow(color: Color.black.opacity(dark ? 0.5 : 0.22), radius: 24, x: 0, y: 14)
+                .scaleEffect(s.playing ? 1.0 : 0.94)
+                .animation(DockSpring.art, value: s.playing)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tag(0)
+            VinylDisc(artwork: s.artwork, playing: s.playing, withArm: false)
+                .frame(width: size, height: size)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tag(1)
+            VinylDisc(artwork: s.artwork, playing: s.playing, withArm: true)
+                .frame(width: size, height: size)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tag(2)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(height: size + 40)
+        .onChange(of: artPage) { _ in UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    /// Lyrics open: small artwork + title row (Apple Music style).
+    private var lyricsHeader: some View {
+        HStack(spacing: 12) {
+            ArtworkView(url: s.artwork, size: 56, corner: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.title)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(fg)
+                    .lineLimit(1)
+                Text(s.artist)
+                    .font(.system(size: 14))
+                    .foregroundStyle(fg2)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     /// Drag down: the sheet follows the finger 1:1 (progress = 1 - drag / screen height).
@@ -972,11 +1026,16 @@ struct FullScreenPlayer: View {
 
     private var pageDots: some View {
         HStack(spacing: 6) {
-            Capsule().fill(DockPalette.accent).frame(width: 20, height: 8)
-            Circle().fill(fg.opacity(0.4)).frame(width: 8, height: 8)
-            Circle().fill(fg.opacity(0.4)).frame(width: 8, height: 8)
+            ForEach(0..<3, id: \.self) { i in
+                Capsule()
+                    .fill(artPage == i ? DockPalette.accent : fg.opacity(0.4))
+                    .frame(width: artPage == i ? 20 : 8, height: 8)
+                    .padding(6)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(DockSpring.snap) { artPage = i } }
+            }
         }
-        .allowsHitTesting(false)
+        .animation(DockSpring.snap, value: artPage)
     }
 
     private var trackInfo: some View {
@@ -1046,6 +1105,23 @@ struct FullScreenPlayer: View {
                 smallControl(icon: s.repeatMode == "one" ? "repeat.1" : "repeat", active: s.repeatMode != "off") { bridge.repeatMode() }
             }
             .padding(.horizontal, 10)
+            HStack {
+                Button {
+                    dockHaptic(.light)
+                    showLyrics.toggle()
+                } label: {
+                    Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(showLyrics ? fg : fg2)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(fg.opacity(showLyrics ? 0.16 : 0)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(SpringPressStyle())
+                .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
+                Spacer()
+            }
+            .padding(.horizontal, 10)
         }
     }
 
@@ -1064,25 +1140,28 @@ struct FullScreenPlayer: View {
     }
 
     private var progressBar: some View {
-        let dur = max(s.durationMs, 1)
-        let val = scrubbing ? min(max(scrubMs, 0), dur) : min(max(s.progressMs, 0), dur)
+        TimelineView(.animation(minimumInterval: nil, paused: !bridge.clock.playing || scrubbing)) { _ in
+            progressContent(now: bridge.clock.position())
+        }
+    }
+
+    private func progressContent(now: Double) -> some View {
+        let dur = max(bridge.clock.durationMs > 0 ? bridge.clock.durationMs : s.durationMs, 1)
+        let val = scrubbing ? min(max(scrubMs, 0), dur) : min(max(now, 0), dur)
         return VStack(spacing: 2) {
             Slider(
                 value: Binding(
                     get: { val },
-                    set: { v in
-                        if !scrubbing { scrubbing = true }
-                        scrubMs = v
-                    }
+                    set: { v in if scrubbing { scrubMs = v } }
                 ),
                 in: 0...dur,
                 onEditingChanged: { editing in
                     if editing {
-                        scrubbing = true
                         scrubMs = val
+                        scrubbing = true
                     } else if scrubbing {
                         scrubbing = false
-                        bridge.seek(scrubMs)
+                        bridge.seekLocal(scrubMs)
                     }
                 }
             )
@@ -1093,7 +1172,7 @@ struct FullScreenPlayer: View {
                     .monospacedDigit()
                     .foregroundStyle(fg2)
                 Spacer()
-                Text(Self.format(dur))
+                Text("-" + Self.format(max(0, dur - val)))
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(fg2)

@@ -1119,8 +1119,11 @@ export default function NowPlayingBar() {
   }, [liveMs, actuallyPlaying, track, recordPlay]);
 
   // Synced lyrics for the expanded player (LRCLIB via our backend).
+  // With the native iOS player the web sheet never opens, so lyrics load
+  // for every track and are mirrored to Swift (see the effect below).
+  const nativeLyrics = useDock((s) => s.native);
   React.useEffect(() => {
-    if (!sheetOpen || !track) return;
+    if ((!sheetOpen && !nativeLyrics) || !track) return;
     // Bundled lyrics (local leak song): no network lookup needed.
     if (track.lyrics && track.lyrics.length > 0) {
       setLyricsData({ synced: true, lines: track.lyrics });
@@ -1193,7 +1196,7 @@ export default function NowPlayingBar() {
     return () => {
       cancelled = true;
     };
-  }, [sheetOpen, track?.id]);
+  }, [sheetOpen, nativeLyrics, track?.id]);
 
   // Reset sub-views whenever the player sheet closes.
   React.useEffect(() => {
@@ -1263,6 +1266,19 @@ export default function NowPlayingBar() {
       return t;
     });
   }, [lyricsData, track?.durationSec]);
+
+  // Lyrics -> native iOS player (lines with their start times in ms; plain
+  // lyrics carry the estimated times computed above, or -1).
+  React.useEffect(() => {
+    if (!nativeLyrics || !track) return;
+    postDock({
+      kind: "lyrics",
+      id: track.id,
+      loading: lyricsLoading,
+      synced: !!lyricsData?.synced,
+      lines: (lyricsData?.lines ?? []).map((l, i) => ({ t: lyricTimes[i] ?? -1, text: l.text })),
+    });
+  }, [nativeLyrics, track?.id, lyricsData, lyricsLoading, lyricTimes]);
 
   // Line timing follows the lyric timestamps exactly — no lead
   // offset (a lead made lines change before they finished singing).

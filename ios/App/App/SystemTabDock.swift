@@ -14,7 +14,8 @@ import UIKit
 // every touch on empty content fall through to the web view below.
 //
 // Mini player: the system bottom accessory (Apple Music's slot above the tab
-// bar; it moves inline next to the collapsed bar when the bar minimizes).
+// bar; it moves inline between the tab circle and the Search circle when the
+// bar minimizes on scroll).
 // Tap opens the full-screen player with the system zoom transition from the
 // accessory; swipe down on the player to close (system interactive dismiss).
 //
@@ -33,41 +34,30 @@ final class PassthroughWindow: UIWindow {
     }
 }
 
-/// One tab: empty, transparent, with a hidden proxy scroll view the tab bar
-/// watches for its minimize-on-scroll behaviour (the real scrolling happens
-/// inside the web page; its scrollTop is mirrored into the proxy).
+/// One tab: empty and transparent. The web page shows through it.
 final class PassthroughTabController: UIViewController {
-    let proxy = UIScrollView()
-
     override func loadView() {
         let v = PassthroughView()
         v.backgroundColor = .clear
         v.isOpaque = false
         view = v
     }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        proxy.frame = view.bounds
-        proxy.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        proxy.backgroundColor = .clear
-        proxy.isUserInteractionEnabled = false
-        proxy.showsVerticalScrollIndicator = false
-        proxy.contentInsetAdjustmentBehavior = .never
-        proxy.contentSize = CGSize(width: 1, height: 200_000)
-        view.addSubview(proxy)
-        setContentScrollView(proxy, for: .bottom)
-    }
 }
 
+/// Apple Music layout: Home, Jam, Library in the glass pill and Search as its
+/// own circle on the right (UISearchTab). Scrolling the page down minimizes
+/// the bar to the selected tab circle + mini player + Search circle.
 @available(iOS 26.0, *)
 final class SystemTabDockController: UITabBarController, UITabBarControllerDelegate {
     private let bridge: DockBridge
     private var bag = Set<AnyCancellable>()
-    private var tabPages: [PassthroughTabController] = []
+    private var pages: [PassthroughTabController] = []
     private var accessoryHost: UIHostingController<AccessoryMiniPlayer>?
-    private var lastScrollY: CGFloat = 0
     private var applying = false
+    /// WebKit backs the page's scrolling <div> with a real UIScrollView; the
+    /// tab bar watches it so minimize-on-scroll follows the user's finger.
+    private weak var pageScroll: UIScrollView?
+    private var lastFind: CFTimeInterval = 0
 
     init(bridge: DockBridge) {
         self.bridge = bridge
@@ -84,31 +74,28 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
         delegate = self
         tabBar.tintColor = UIColor(red: 0, green: 102 / 255, blue: 1, alpha: 1)
 
-        let items: [(String, String, String)] = [
-            ("Home", "house", "house.fill"),
-            ("Search", "magnifyingglass", "magnifyingglass"),
-            ("Jam", "person.2", "person.2.fill"),
-            ("Library", "square.stack", "square.stack.fill"),
-        ]
-        tabPages = items.enumerated().map { i, item in
-            let vc = PassthroughTabController()
-            vc.tabBarItem = UITabBarItem(
-                title: item.0,
-                image: UIImage(systemName: item.1),
-                selectedImage: UIImage(systemName: item.2)
-            )
-            vc.tabBarItem.tag = i
-            return vc
-        }
-        setViewControllers(tabPages, animated: false)
+        let homeVC = PassthroughTabController()
+        let jamVC = PassthroughTabController()
+        let libraryVC = PassthroughTabController()
+        let searchVC = PassthroughTabController()
+        pages = [homeVC, jamVC, libraryVC, searchVC]
+
+        let home = UITab(title: "Home", image: UIImage(systemName: "house.fill"), identifier: "home") { _ in homeVC }
+        let jam = UITab(title: "Jam", image: UIImage(systemName: "person.2.fill"), identifier: "jam") { _ in jamVC }
+        let library = UITab(title: "Library", image: UIImage(systemName: "square.stack.fill"), identifier: "library") { _ in libraryVC }
+        let search = UISearchTab { _ in searchVC }
+        tabs = [home, jam, library, search]
         tabBarMinimizeBehavior = .onScrollDown
 
         apply(bridge.state, animated: false)
         bridge.$state
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] s in self?.apply(s, animated: true) }
+            .sink { [weak self] s in
+                self?.apply(s, animated: true)
+                self?.attachPageScroll()
+            }
             .store(in: &bag)
-        bridge.onScroll = { [weak self] y in self?.mirrorScroll(y) }
+        bridge.onScroll = { [weak self] _ in self?.attachPageScroll() }
     }
 
     override func viewWillLayoutSubviews() {
@@ -119,6 +106,26 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         bridge.state.isDark ? .lightContent : .darkContent
+    }
+
+    // MARK: Web tab index (0 Home, 1 Search, 2 Jam, 3 Library) <-> UITab
+
+    private func webIndex(of tab: UITab) -> Int {
+        if tab is UISearchTab { return 1 }
+        switch tab.identifier {
+        case "jam": return 2
+        case "library": return 3
+        default: return 0
+        }
+    }
+
+    private func tab(forWebIndex i: Int) -> UITab? {
+        switch i {
+        case 1: return tabs.first { $0 is UISearchTab }
+        case 2: return tabs.first { $0.identifier == "jam" }
+        case 3: return tabs.first { $0.identifier == "library" }
+        default: return tabs.first { $0.identifier == "home" }
+        }
     }
 
     // MARK: State from the web layer
@@ -134,8 +141,9 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
             setNeedsStatusBarAppearanceUpdate()
         }
 
-        let idx = max(0, min(tabPages.count - 1, s.activeTab))
-        if selectedIndex != idx { selectedIndex = idx }
+        if let t = tab(forWebIndex: s.activeTab), selectedTab !== t {
+            selectedTab = t
+        }
 
         if isTabBarHidden != s.hidden {
             setTabBarHidden(s.hidden, animated: animated)
@@ -161,22 +169,40 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
         return host.view
     }
 
-    /// Web page scrollTop -> proxy scroll view of the selected tab, so the
-    /// system minimize-on-scroll reacts to the real page scrolling.
-    private func mirrorScroll(_ y: CGFloat) {
-        guard selectedIndex >= 0, selectedIndex < tabPages.count else { return }
-        let proxy = tabPages[selectedIndex].proxy
-        let clamped = max(0, min(y, proxy.contentSize.height - proxy.bounds.height))
-        guard abs(clamped - lastScrollY) >= 0.5 else { return }
-        lastScrollY = clamped
-        proxy.contentOffset = CGPoint(x: 0, y: clamped)
+    /// Find WebKit's native scroll view for the page scroller (the biggest
+    /// scrollable UIScrollView inside the web view) and hand it to every tab.
+    private func attachPageScroll() {
+        if let sv = pageScroll, sv.window != nil { return }
+        let now = CACurrentMediaTime()
+        guard now - lastFind > 0.4, let wv = bridge.webView else { return }
+        lastFind = now
+        var best: UIScrollView?
+        var bestArea: CGFloat = 0
+        func walk(_ v: UIView) {
+            for sub in v.subviews {
+                if let sv = sub as? UIScrollView, sv !== wv.scrollView,
+                   sv.bounds.height > wv.bounds.height * 0.5,
+                   sv.contentSize.height > sv.bounds.height + 1 {
+                    let area = sv.bounds.width * sv.bounds.height
+                    if area > bestArea {
+                        best = sv
+                        bestArea = area
+                    }
+                }
+                walk(sub)
+            }
+        }
+        walk(wv.scrollView)
+        guard let found = best else { return }
+        pageScroll = found
+        for page in pages { page.setContentScrollView(found, for: .bottom) }
     }
 
     // MARK: Tabs -> web
 
-    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        guard !applying, let idx = tabPages.firstIndex(where: { $0 === viewController }) else { return }
-        lastScrollY = tabPages[idx].proxy.contentOffset.y
+    func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+        guard !applying else { return }
+        let idx = webIndex(of: selectedTab)
         bridge.state.activeTab = idx
         bridge.selectTab(idx)
     }
@@ -199,8 +225,8 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
     }
 }
 
-/// The existing full-screen player, shown fully open; the system zoom
-/// transition handles open / close and the interactive swipe-down dismiss.
+/// The full-screen player, shown fully open; the system zoom transition
+/// handles open / close and the interactive swipe-down dismiss.
 struct SystemPlayerScreen: View {
     @ObservedObject var bridge: DockBridge
     let onClose: () -> Void
@@ -211,10 +237,9 @@ struct SystemPlayerScreen: View {
             bridge: bridge,
             ns: ns,
             progress: .constant(1),
-            onDragEnded: { translation, predicted in
-                if translation > 140 || predicted > 320 { onClose() }
-            },
-            onClose: onClose
+            onDragEnded: { _, _ in },
+            onClose: onClose,
+            systemDismiss: true
         )
         .ignoresSafeArea()
     }
