@@ -1,6 +1,9 @@
 # Full-screen player acceptance flow (simulator, demo engine, see
 # PlayerHarnessView). Run by .eas/build/sim-test.yml while the simulator
 # screen is recorded. Screenshots are written next to the recording.
+#
+# Real pauses use an optional wait for text that never appears: Maestro's
+# waitForAnimationToEnd returns early, so it can't be used as a timer.
 appId: com.jamify.app
 ---
 - extendedWaitUntil:
@@ -14,12 +17,12 @@ appId: com.jamify.app
     timeout: 10000
 
 # 1. Playing: slider moves, time counts
-- waitForAnimationToEnd:
-    timeout: 3000
 - takeScreenshot: 01-playing-a
-- waitForAnimationToEnd:
-    timeout: 2000
-- takeScreenshot: 01-playing-b-time-moved
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 3000
+    optional: true
+- takeScreenshot: 01-playing-b-3s-later
 
 # 5a. Slow swipe artwork -> disc
 - swipe:
@@ -27,26 +30,36 @@ appId: com.jamify.app
       id: "artpager"
     direction: LEFT
     duration: 1600
-- waitForAnimationToEnd:
-    timeout: 2500
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1500
+    optional: true
 - takeScreenshot: 02-disc-spinning-a
-- waitForAnimationToEnd:
-    timeout: 1000
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1500
+    optional: true
 - takeScreenshot: 02-disc-spinning-b
 
 # 2. Pause: disc stops at its angle; play resumes from the same angle
 - tapOn:
     id: "playpause"
-- waitForAnimationToEnd:
-    timeout: 1000
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 800
+    optional: true
 - takeScreenshot: 03-paused-a
-- waitForAnimationToEnd:
-    timeout: 2000
-- takeScreenshot: 03-paused-b-same-angle
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 3000
+    optional: true
+- takeScreenshot: 03-paused-b-3s-later-same-angle
 - tapOn:
     id: "playpause"
-- waitForAnimationToEnd:
+- extendedWaitUntil:
+    visible: "zz-sleep"
     timeout: 1500
+    optional: true
 - takeScreenshot: 04-resumed
 
 # 5b. Fast swipe to disc + tonearm, then back to the cover fast
@@ -55,8 +68,10 @@ appId: com.jamify.app
       id: "artpager"
     direction: LEFT
     duration: 250
-- waitForAnimationToEnd:
-    timeout: 1500
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1200
+    optional: true
 - takeScreenshot: 05-disc-tonearm
 - swipe:
     from:
@@ -68,73 +83,98 @@ appId: com.jamify.app
       id: "artpager"
     direction: RIGHT
     duration: 250
-- waitForAnimationToEnd:
-    timeout: 1500
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1200
+    optional: true
 - takeScreenshot: 06-back-to-cover
 
-# 3. Seek: tap the middle of the slider, then drag it
-- tapOn:
-    id: "scrubber"
-- waitForAnimationToEnd:
-    timeout: 1500
-- takeScreenshot: 07-seek-middle
+# 3. Seek: drag the thumb to the start, then tap the middle of the slider
 - swipe:
     from:
       id: "scrubber"
     direction: LEFT
     duration: 900
-- waitForAnimationToEnd:
-    timeout: 1500
-- takeScreenshot: 08-dragged-left
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 800
+    optional: true
+- takeScreenshot: 07-dragged-to-start
+- tapOn:
+    id: "scrubber"
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 800
+    optional: true
+- takeScreenshot: 08-tapped-middle
 
-# 4. Next, then previous (< 3 s: previous track), then previous after 3 s (restart)
+# 4. Next, then previous at once (< 3 s: previous track), then previous after 4 s (restarts the song)
 - tapOn:
     id: "next"
-- waitForAnimationToEnd:
-    timeout: 1500
 - takeScreenshot: 09-next-track
 - tapOn:
     id: "previous"
-- waitForAnimationToEnd:
-    timeout: 4000
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 800
+    optional: true
 - takeScreenshot: 10-previous-track
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 4500
+    optional: true
+- takeScreenshot: 11a-before-previous-after-4s
 - tapOn:
     id: "previous"
-- waitForAnimationToEnd:
-    timeout: 1500
-- takeScreenshot: 11-previous-restarts-song
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 600
+    optional: true
+- takeScreenshot: 11b-previous-restarted-song
 
-# 6. Lyrics: open, highlight moves with the song, close
+# 6. Lyrics on the track that has them: open, highlight moves with the song, close
 - tapOn:
     id: "lyrics"
-- waitForAnimationToEnd:
+- extendedWaitUntil:
+    visible: "zz-sleep"
     timeout: 3000
+    optional: true
 - takeScreenshot: 12-lyrics-a
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: 12-lyrics-b-highlight-moved
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 5000
+    optional: true
+- takeScreenshot: 12-lyrics-b-5s-later
 - tapOn:
     id: "lyrics"
-- waitForAnimationToEnd:
-    timeout: 1500
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1000
+    optional: true
 
 # Lyrics not available state (second demo track has none)
 - tapOn:
     id: "next"
 - tapOn:
     id: "lyrics"
-- waitForAnimationToEnd:
-    timeout: 12000
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 2000
+    optional: true
 - takeScreenshot: 13-lyrics-not-available
 - tapOn:
     id: "lyrics"
-- waitForAnimationToEnd:
-    timeout: 1500
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1000
+    optional: true
 
 # 7. Colourful artwork, no square shadow edges
 - takeScreenshot: 14-artwork-shadow
 - tapOn:
     id: "close"
-- waitForAnimationToEnd:
-    timeout: 2000
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1500
+    optional: true
 - takeScreenshot: 15-closed-mini-player-intact
