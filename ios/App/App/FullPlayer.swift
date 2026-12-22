@@ -18,7 +18,7 @@ import UIKit
 enum PlayerSpring {
     static let page = Animation.spring(response: 0.45, dampingFraction: 0.85)
     /// Open from the pill / close into it / snap back.
-    static let sheet = Animation.spring(response: 0.45, dampingFraction: 0.85)
+    static let sheet = Animation.spring(response: 0.5, dampingFraction: 0.85)
 }
 
 struct FullScreenPlayer: View {
@@ -28,6 +28,14 @@ struct FullScreenPlayer: View {
     /// Called when a downward drag ends: (translation height, predicted end translation height).
     let onDragEnded: (_ translation: CGFloat, _ predicted: CGFloat) -> Void
     let onClose: () -> Void
+    /// Open/close morph progress from the mini player (0 = pill, 1 = open).
+    /// Drives the staggered controls; 1 (default) = fully shown.
+    var transition: CGFloat = 1
+    /// While the morph is running the parent draws the travelling artwork,
+    /// so the cover here stays hidden until the player is fully open.
+    var hideCover: Bool = false
+    /// Current pager page (0 cover, 1 disc, 2 disc + arm) for the parent.
+    var onArtPage: (Int) -> Void = { _ in }
 
     @State private var colors: [Color] = ArtworkColorStore.fallback(for: "drifie")
     /// Settled page: 0 = cover, 1 = disc, 2 = disc + tonearm.
@@ -47,6 +55,11 @@ struct FullScreenPlayer: View {
     private var fg2: Color { dark ? Color.white.opacity(0.62) : DockPalette.gray }
     private var screenHeight: CGFloat {
         UIScreen.main.bounds.height > 0 ? UIScreen.main.bounds.height : 874
+    }
+
+    /// 0 -> 1 over the window [start, start + span] of the morph.
+    private func stage(_ start: CGFloat, _ span: CGFloat = 0.3) -> CGFloat {
+        min(1, max(0, (transition - start) / span))
     }
 
     var body: some View {
@@ -78,6 +91,8 @@ struct FullScreenPlayer: View {
                     Spacer(minLength: 10)
                     trackInfo
                         .padding(.top, 4)
+                        .opacity(Double(stage(0.55)))
+                        .offset(y: (1 - stage(0.55)) * 16)
                         .contentShape(Rectangle())
                         .simultaneousGesture(sheetDragGesture)
                     Spacer(minLength: 10)
@@ -97,12 +112,13 @@ struct FullScreenPlayer: View {
         }
         .onAppear { loadColors(s.artwork) }
         .onChange(of: s.artwork) { url in loadColors(url) }
+        .onChange(of: page) { v in onArtPage(Int(v.rounded())) }
     }
 
     // MARK: Sheet drag (vertical only: pulls the player down)
 
     private var sheetDragGesture: some Gesture {
-        DragGesture(minimumDistance: 8)
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .onChanged { v in
                 if sheetAxis == nil {
                     sheetAxis = abs(v.translation.height) > abs(v.translation.width) ? .vertical : .horizontal
@@ -168,6 +184,7 @@ struct FullScreenPlayer: View {
                 .opacity(Double(1 - 0.55 * discT))
                 .offset(x: discOffset)
             ArtworkView(url: s.artwork, size: art, corner: 16)
+                .opacity(hideCover ? 0 : 1)
                 .shadow(color: Color.black.opacity(dark ? 0.45 : 0.22), radius: 22, x: 0, y: 12)
                 .scaleEffect((playing ? 1.0 : 0.94) * (1 - 0.12 * coverT))
                 .opacity(Double(1 - 0.75 * coverT))
@@ -348,6 +365,8 @@ struct FullScreenPlayer: View {
     private var controls: some View {
         VStack(spacing: 16) {
             ProgressScrubber(bridge: bridge, fg: fg, fg2: fg2, fill: look.isDefault ? fg.opacity(0.92) : accent)
+                .opacity(Double(stage(0.6)))
+                .offset(y: (1 - stage(0.6)) * 14)
             HStack(spacing: 0) {
                 smallControl(icon: "shuffle", active: s.shuffle, id: "shuffle") { bridge.shuffle() }
                 Spacer(minLength: 0)
@@ -396,6 +415,8 @@ struct FullScreenPlayer: View {
                 ) { bridge.repeatMode() }
             }
             .padding(.horizontal, 10)
+            .opacity(Double(stage(0.65)))
+            .offset(y: (1 - stage(0.65)) * 14)
             HStack {
                 Button {
                     dockHaptic(.light)
@@ -414,6 +435,8 @@ struct FullScreenPlayer: View {
                 Spacer()
             }
             .padding(.horizontal, 10)
+            .opacity(Double(stage(0.7)))
+            .offset(y: (1 - stage(0.7)) * 12)
         }
     }
 

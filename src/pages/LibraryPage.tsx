@@ -56,23 +56,66 @@ function useNow() {
   };
 }
 
-function PageHeader({ title, sub, back = true, right }: { title: string; sub?: string; back?: boolean; right?: React.ReactNode }) {
+function PageHeader({ title, sub, right }: { title: string; sub?: string; back?: boolean; right?: React.ReactNode }) {
   const nav = useNavigate();
   return (
-    <div className="mb-3">
-      {back && (
-        <button type="button" onClick={() => nav(-1)} className="flex items-center gap-1 text-accent-text text-[16px] h-10 -ml-1 press-opacity" aria-label="Back">
-          <ChevronLeftIcon className="text-[18px]" />
-          Library
+    // App top bar is hidden on these pages: the back button sits where the
+    // Library title row is (Apple Music), the large title under it.
+    <div className="-mt-[46px] mb-3">
+      <div className="flex items-center justify-between h-11">
+        <button
+          type="button"
+          onClick={() => nav(-1)}
+          className="lg rounded-full w-11 h-11 flex items-center justify-center text-ink-primary text-[19px] press-opacity"
+          aria-label="Back"
+        >
+          <ChevronLeftIcon />
         </button>
-      )}
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="large-title !pb-0 truncate">{title}</h2>
-          {sub && <p className="text-[14px] text-ink-secondary mt-0.5">{sub}</p>}
-        </div>
-        {right}
+        {right ?? null}
       </div>
+      <h2 className="mt-3 text-[34px] leading-[41px] font-bold tracking-[-0.4px] text-ink-primary truncate">{title}</h2>
+      {sub && <p className="text-[14px] text-ink-secondary mt-0.5">{sub}</p>}
+    </div>
+  );
+}
+
+/** Top-right glass pill holding a page's actions. */
+function ActionPill({ children }: { children: React.ReactNode }) {
+  return <div className="lg rounded-full flex items-center h-11 px-0.5">{children}</div>;
+}
+
+/** Sort button (sliders) with a small glass menu. */
+function SortButton<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="w-11 h-11 flex items-center justify-center text-ink-primary text-[20px] press-opacity" aria-label="Sort" aria-expanded={open}>
+        <SlidersIcon />
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-label="Close sort menu" className="fixed inset-0 z-[80] cursor-default" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-12 z-[81] lg rounded-[18px] py-1.5 min-w-[200px] anim-sheet-up" role="menu">
+            {options.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                role="menuitemradio"
+                aria-checked={value === k}
+                onClick={() => {
+                  hapticLight("selection");
+                  onChange(k);
+                  setOpen(false);
+                }}
+                className="w-full h-11 px-4 flex items-center justify-between gap-6 text-[15px] text-ink-primary text-left"
+              >
+                <span>{label}</span>
+                {value === k && <CheckIcon className="text-accent-text text-[15px]" />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -91,12 +134,11 @@ function PlayShuffle({ songs }: { songs: Track[] }) {
   );
 }
 
-function Empty({ icon, title, msg }: { icon: React.ReactNode; title: string; msg: string }) {
+function Empty({ icon, msg }: { icon: React.ReactNode; title?: string; msg: string }) {
   return (
-    <div className="empty-wrap">
-      <div className="empty-icon text-[26px]">{icon}</div>
-      <p className="empty-title">{title}</p>
-      <p className="empty-msg">{msg}</p>
+    <div className="flex flex-col items-center justify-center text-center gap-3 text-ink-tertiary px-8" style={{ minHeight: "48vh" }}>
+      <span className="text-[40px] leading-none">{icon}</span>
+      <p className="text-[15px] leading-[20px] max-w-[280px]">{msg}</p>
     </div>
   );
 }
@@ -206,7 +248,14 @@ export function LibrarySongsPage() {
   }, [all, q, sort]);
   return (
     <div>
-      <PageHeader title="Songs" sub={`${all.length} songs`} />
+      <PageHeader
+        title="Songs"
+        right={
+          <ActionPill>
+            <SortButton value={sort} onChange={setSort} options={[["recent", "Recently Added"], ["title", "Title"], ["artist", "Artist"]]} />
+          </ActionPill>
+        }
+      />
       <div className="search-pill !mb-3">
         <SearchIcon className="text-ink-tertiary text-base shrink-0" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find in Songs" className="min-w-0" aria-label="Find in songs" />
@@ -216,18 +265,11 @@ export function LibrarySongsPage() {
           </button>
         )}
       </div>
-      <div className="seg-pill flex w-full" role="tablist" aria-label="Sort songs">
-        {([["recent", "Recently Added"], ["title", "Title"], ["artist", "Artist"]] as [SongSort, string][]).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={sort === k} data-on={sort === k} className="seg-item flex-1" onClick={() => setSort(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
       <PlayShuffle songs={list} />
       {all.length === 0 ? (
-        <Empty icon={<SongsIcon />} title="No songs yet" msg="Favourite a song or add it to a playlist — it appears here." />
+        <Empty icon={<SongsIcon />} msg="Songs you add will appear here." />
       ) : list.length === 0 ? (
-        <Empty icon={<SearchIcon />} title={`No results for “${q.trim()}”`} msg="Nothing in your songs matches." />
+        <Empty icon={<SearchIcon />} msg={`No results for “${q.trim()}”.`} />
       ) : (
         <div className="lib-list">
           {list.map((t, i) => (
@@ -243,12 +285,21 @@ export function LibrarySongsPage() {
 
 export function LibraryArtistsPage() {
   const nav = useNavigate();
-  const artists = groupArtists(useLibrarySongs());
+  const [sort, setSort] = React.useState<"name" | "songs">("name");
+  const grouped = groupArtists(useLibrarySongs());
+  const artists = sort === "songs" ? [...grouped].sort((a, b) => b.songs.length - a.songs.length) : grouped;
   return (
     <div>
-      <PageHeader title="Artists" sub={`${artists.length} artists`} />
+      <PageHeader
+        title="Artists"
+        right={
+          <ActionPill>
+            <SortButton value={sort} onChange={setSort} options={[["name", "Name"], ["songs", "Most Songs"]]} />
+          </ActionPill>
+        }
+      />
       {artists.length === 0 ? (
-        <Empty icon={<ArtistsIcon />} title="No artists yet" msg="Artists of the songs in your Library appear here." />
+        <Empty icon={<ArtistsIcon />} msg="Add artists' music and they will appear here." />
       ) : (
         artists.map((a) => (
           <button key={a.name} type="button" onClick={() => nav(`/library/artist/${encodeURIComponent(a.name)}`)} className="song-row relative w-full flex items-center gap-3 h-[64px] press text-left">
@@ -274,10 +325,10 @@ export function LibraryArtistPage() {
   const now = useNow();
   return (
     <div>
-      <PageHeader title={artist} sub={`${songs.length} ${songs.length === 1 ? "song" : "songs"} in your Library`} />
+      <PageHeader title={artist} />
       <PlayShuffle songs={songs} />
       {songs.length === 0 ? (
-        <Empty icon={<ArtistsIcon />} title="No songs" msg="No Library songs by this artist." />
+        <Empty icon={<ArtistsIcon />} msg="No songs by this artist in your Library." />
       ) : (
         songs.map((t, i) => <SongRow key={t.id} t={t} index={i} onPlay={() => now.play(songs, i)} />)
       )}
@@ -289,12 +340,21 @@ export function LibraryArtistPage() {
 
 export function LibraryAlbumsPage() {
   const nav = useNavigate();
-  const albums = groupAlbums(useLibrarySongs());
+  const [sort, setSort] = React.useState<"title" | "artist">("title");
+  const grouped = groupAlbums(useLibrarySongs());
+  const albums = sort === "artist" ? [...grouped].sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name)) : grouped;
   return (
     <div>
-      <PageHeader title="Albums" sub={`${albums.length} albums`} />
+      <PageHeader
+        title="Albums"
+        right={
+          <ActionPill>
+            <SortButton value={sort} onChange={setSort} options={[["title", "Title"], ["artist", "Artist"]]} />
+          </ActionPill>
+        }
+      />
       {albums.length === 0 ? (
-        <Empty icon={<AlbumsIcon />} title="No albums yet" msg="Albums of the songs in your Library appear here." />
+        <Empty icon={<AlbumsIcon />} msg="Albums you add will appear here." />
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5">
           {albums.map((a) => (
@@ -327,7 +387,7 @@ export function LibraryAlbumPage() {
         </button>
       )}
       {songs.length === 0 ? (
-        <Empty icon={<AlbumsIcon />} title="No songs" msg="This album has no Library songs." />
+        <Empty icon={<AlbumsIcon />} msg="No songs from this album in your Library." />
       ) : (
         songs.map((t, i) => <SongRow key={t.id} t={t} index={i} onPlay={() => now.play(songs, i)} />)
       )}
@@ -339,7 +399,9 @@ export function LibraryAlbumPage() {
 
 export function LibraryPlaylistsPage() {
   const nav = useNavigate();
-  const playlists = useLibrary((s) => s.playlists);
+  const allPlaylists = useLibrary((s) => s.playlists);
+  const [sort, setSort] = React.useState<"recent" | "name">("recent");
+  const playlists = sort === "name" ? [...allPlaylists].sort((a, b) => a.name.localeCompare(b.name)) : allPlaylists;
   const liked = useJamStore((s) => s.liked);
   const [creating, setCreating] = React.useState(false);
   const [menuFor, setMenuFor] = React.useState<Playlist | null>(null);
@@ -350,9 +412,12 @@ export function LibraryPlaylistsPage() {
       <PageHeader
         title="Playlists"
         right={
-          <button type="button" onClick={() => setCreating(true)} className="lg rounded-full w-11 h-11 flex items-center justify-center text-ink-primary text-[20px]" aria-label="New playlist">
-            <PlusIcon />
-          </button>
+          <ActionPill>
+            <button type="button" onClick={() => setCreating(true)} className="w-11 h-11 flex items-center justify-center text-ink-primary text-[20px] press-opacity" aria-label="New playlist">
+              <PlusIcon />
+            </button>
+            <SortButton value={sort} onChange={setSort} options={[["recent", "Recently Added"], ["name", "Name"]]} />
+          </ActionPill>
         }
       />
       <button type="button" onClick={() => nav("/library/playlist/favourites")} className="song-row relative w-full flex items-center gap-3 h-[72px] press text-left">
@@ -367,7 +432,7 @@ export function LibraryPlaylistsPage() {
         <span className="list-sep" aria-hidden="true" />
       </button>
       {playlists.length === 0 ? (
-        <Empty icon={<PlaylistsIcon />} title="No playlists yet" msg="Tap + to create one." />
+        <Empty icon={<PlaylistsIcon />} msg="Playlists you create will appear here." />
       ) : (
         playlists.map((p) => (
           <button
@@ -483,7 +548,7 @@ export function LibraryPlaylistPage() {
     return (
       <div>
         <PageHeader title="Playlist" />
-        <Empty icon={<PlaylistsIcon />} title="Playlist not found" msg="It may have been deleted." />
+        <Empty icon={<PlaylistsIcon />} msg="This playlist no longer exists." />
       </div>
     );
   }
@@ -504,14 +569,14 @@ export function LibraryPlaylistPage() {
         sub={`${songs.length} ${songs.length === 1 ? "song" : "songs"}`}
         right={
           !fav && (
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setAdding(true)} className="lg rounded-full w-11 h-11 flex items-center justify-center text-ink-primary text-[18px]" aria-label="Add songs">
+            <ActionPill>
+              <button type="button" onClick={() => setAdding(true)} className="w-11 h-11 flex items-center justify-center text-ink-primary text-[18px] press-opacity" aria-label="Add songs">
                 <PlusIcon />
               </button>
-              <button type="button" onClick={() => setEditing((v) => !v)} className={`lg rounded-full h-11 px-4 text-[15px] font-semibold ${editing ? "text-accent-text" : "text-ink-primary"}`}>
+              <button type="button" onClick={() => setEditing((v) => !v)} className={`h-11 px-3.5 text-[15px] font-semibold ${editing ? "text-accent-text" : "text-ink-primary"}`}>
                 {editing ? "Done" : "Edit"}
               </button>
-            </div>
+            </ActionPill>
           )
         }
       />
@@ -522,8 +587,7 @@ export function LibraryPlaylistPage() {
       {songs.length === 0 ? (
         <Empty
           icon={fav ? <HeartIcon /> : <SongsIcon />}
-          title={fav ? "No favourites yet" : "No songs yet"}
-          msg={fav ? "Tap the heart in the player or swipe a song right." : "Tap + to add songs."}
+          msg={fav ? "Songs you favourite will appear here." : "Songs you add to this playlist will appear here."}
         />
       ) : editing && !fav ? (
         <ReorderList songs={songs} onMove={(from, to) => move(id, from, to)} onRemove={(t) => removeFrom(id, t.id)} />
@@ -531,9 +595,6 @@ export function LibraryPlaylistPage() {
         songs.map((t, i) => <SongRow key={t.id} t={t} index={i} onPlay={() => now.play(songs, i)} leftAction={removeAction} />)
       )}
       {adding && playlist && <AddSongsSheet playlistId={playlist.id} onClose={() => setAdding(false)} />}
-      {fav && songs.length === 0 && (
-        <button type="button" onClick={() => nav("/search")} className="w-full text-center text-accent-text text-[15px] mt-2">Find music</button>
-      )}
     </div>
   );
 }
@@ -794,7 +855,7 @@ export function SaavnPlaylistPage() {
       {songs === null ? (
         Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[64px] my-0.5 rounded-[10px] bg-fill animate-pulse" />)
       ) : songs.length === 0 ? (
-        <Empty icon={<PlaylistsIcon />} title="Couldn't load this playlist" msg="Check your connection and try again." />
+        <Empty icon={<PlaylistsIcon />} msg="Couldn't load this playlist. Check your connection." />
       ) : (
         songs.map((t, i) => <SongRow key={t.id} t={t} index={i} onPlay={() => now.play(songs, i)} />)
       )}

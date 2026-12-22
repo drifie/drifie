@@ -7,6 +7,7 @@ import type { Track } from "../lib/types";
 import { PlayIcon, SearchIcon, GroupIcon, ChevronRightIcon } from "../components/icons";
 import { SongRow } from "../components/SongRow";
 import { SearchScreenHost, useSearchSession } from "../components/SearchScreen";
+import PinnedSearch from "../components/PinnedSearch";
 
 const fmtDur = (sec: number) => `${Math.floor((sec || 0) / 60)}:${((sec || 0) % 60).toString().padStart(2, "0")}`;
 
@@ -116,15 +117,7 @@ export default function Home() {
         <ChevronRightIcon className="text-[14px] text-ink-tertiary" />
       </button>
 
-      <button
-        type="button"
-        onClick={() => openSearch("home")}
-        className="search-pill mb-5 w-full text-left"
-        aria-label="Search songs, artists, albums and playlists"
-      >
-        <SearchIcon className="text-ink-tertiary text-base shrink-0" />
-        <span className="text-ink-tertiary text-[17px] truncate">What do you want to play?</span>
-      </button>
+      <PinnedSearch placeholder="What do you want to play?" onOpen={() => openSearch("home")} />
 
       {recentlyPlayed.length > 0 && (
         <div className="mt-4">

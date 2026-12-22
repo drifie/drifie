@@ -222,78 +222,232 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
 
     func openPlayer() {
         guard bridge.state.hasTrack, presentedViewController == nil else { return }
-        let host = UIHostingController(
-            rootView: SystemPlayerScreen(bridge: bridge, onDismissed: { [weak self] in
-                self?.dismiss(animated: false)
-            })
+        // Where the mini player sits on screen: the player grows out of it.
+        let screen = view.window?.bounds ?? UIScreen.main.bounds
+        var pill = CGRect(
+            x: 16,
+            y: screen.height - DockSafeArea.insets.bottom - 140,
+            width: screen.width - 32,
+            height: 48
         )
-        // Plain full-screen overlay; the player slides up with its own spring
-        // and follows the finger on drag-down (same as the SwiftUI dock).
+        if let v = accessoryHost?.view, v.window != nil {
+            let r = v.convert(v.bounds, to: nil)
+            if r.width > 40 && r.height > 20 { pill = r }
+        }
+        let host = UIHostingController(
+            rootView: SystemPlayerScreen(
+                bridge: bridge,
+                pill: pill,
+                onDepth: { [weak self] p, animated in self?.setDepth(p, animated: animated) },
+                onDismissed: { [weak self] in
+                    guard let self = self else { return }
+                    self.accessoryHost?.view.alpha = 1
+                    self.setDepth(0, animated: false)
+                    self.dismiss(animated: false)
+                }
+            )
+        )
+        // No system transition: the morph is drawn by SystemPlayerScreen.
         host.modalPresentationStyle = .overFullScreen
         host.overrideUserInterfaceStyle = overrideUserInterfaceStyle
         host.view.backgroundColor = .clear
         dockHaptic(.light)
-        present(host, animated: false)
+        present(host, animated: false) { [weak self] in
+            // The morph starts exactly on the pill; hide the real one meanwhile.
+            self?.accessoryHost?.view.alpha = 0
+        }
+    }
+
+    /// Depth behind the player (Apple Music): the app content and the tab bar
+    /// scale to 0.96 while the player is open (p = 1), back to 1 when closed.
+    private func setDepth(_ p: CGFloat, animated: Bool) {
+        let k = 1 - 0.04 * min(1, max(0, p))
+        let t = CGAffineTransform(scaleX: k, y: k)
+        var targets: [UIView] = [view]
+        if let win = view.window, let scene = win.windowScene {
+            for w in scene.windows where w !== win && !w.isHidden && w.windowLevel == .normal {
+                if let v = w.rootViewController?.view { targets.append(v) }
+            }
+        }
+        let apply = { targets.forEach { $0.transform = t } }
+        if animated {
+            UIView.animate(
+                springDuration: 0.5,
+                bounce: 0.1,
+                initialSpringVelocity: 0,
+                delay: 0,
+                options: [.allowUserInteraction, .beginFromCurrentState],
+                animations: apply
+            )
+        } else {
+            apply()
+        }
     }
 }
 
-/// Hosts the full-screen player: slides up on appear (spring), drag down
-/// follows the finger, release snaps open or closes.
+/// Full-screen player that grows out of the mini player and shrinks back
+/// into it (Apple Music). One progress value: 0 = pill, 1 = open. Opening,
+/// closing and the interactive drag all move that value; everything else
+/// (frame, corners, content scale, travelling artwork, background, staggered
+/// controls, depth behind) is derived from it.
 struct SystemPlayerScreen: View {
     @ObservedObject var bridge: DockBridge
+    /// Mini player frame in window coordinates.
+    let pill: CGRect
+    let onDepth: (CGFloat, Bool) -> Void
     let onDismissed: () -> Void
     @Namespace private var ns
     @State private var progress: CGFloat = 0
     @State private var closing = false
+    @State private var animating = false
+    @State private var artPage = 0
 
     var body: some View {
         GeometryReader { geo in
-            let h = max(geo.size.height, 1)
-            // 0 = fully open, 1 = fully down. While dragging, the player follows
-            // the finger, shrinks towards 0.92 and its corners round off; the
-            // dim behind it fades as it goes.
-            let down = min(1, max(0, 1 - progress))
-            let shrink = min(1, down * 3.5)
-            ZStack(alignment: .top) {
-                Color.black
-                    .opacity(0.35 * Double(min(1, max(0, progress))))
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                FullScreenPlayer(
-                    bridge: bridge,
-                    ns: ns,
-                    progress: $progress,
-                    onDragEnded: { translation, predicted in
-                        // Past ~120 pt, or a fast flick: close into the pill.
-                        if translation > 120 || predicted > 360 {
-                            close()
-                        } else {
-                            withAnimation(PlayerSpring.sheet) { progress = 1 }
-                        }
-                    },
-                    onClose: { close() }
-                )
-                .frame(width: geo.size.width, height: geo.size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 46 * shrink, style: .continuous))
-                .scaleEffect(1 - 0.08 * shrink, anchor: .top)
-                .offset(y: down * h)
-            }
+            PlayerMorph(
+                p: progress,
+                size: geo.size,
+                pill: pill,
+                artPage: artPage,
+                bridge: bridge,
+                ns: ns,
+                progress: $progress,
+                onDragEnded: { translation, predicted in
+                    let h = max(geo.size.height, 1)
+                    // Past ~35% of the way down, or a flick: into the pill.
+                    if translation > h * 0.35 || predicted > h * 0.5 {
+                        close()
+                    } else {
+                        animate(to: 1)
+                    }
+                },
+                onClose: { close() },
+                onArtPage: { artPage = $0 }
+            )
         }
         .ignoresSafeArea()
-        .onAppear {
-            // Expands up from the mini player.
-            withAnimation(PlayerSpring.sheet) { progress = 1 }
+        .onAppear { animate(to: 1) }
+        .onChange(of: progress) { v in
+            // Interactive drag: the depth behind follows the finger too.
+            if !animating { onDepth(v, false) }
         }
         .onChange(of: bridge.state.hasTrack) { has in
             if !has { close() }
         }
     }
 
+    private func animate(to target: CGFloat) {
+        animating = true
+        onDepth(target, true)
+        withAnimation(PlayerSpring.sheet) { progress = target }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { animating = false }
+    }
+
     private func close() {
         guard !closing else { return }
         closing = true
-        withAnimation(PlayerSpring.sheet) { progress = 0 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onDismissed() }
+        animate(to: 0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { onDismissed() }
+    }
+}
+
+/// The morph itself. Animatable, so SwiftUI re-runs body for every frame of
+/// the spring and every derived value (including the staggered controls)
+/// follows the real curve instead of being interpolated end to end.
+struct PlayerMorph: View, Animatable {
+    var p: CGFloat
+    let size: CGSize
+    let pill: CGRect
+    let artPage: Int
+    @ObservedObject var bridge: DockBridge
+    let ns: Namespace.ID
+    let progress: Binding<CGFloat>
+    let onDragEnded: (CGFloat, CGFloat) -> Void
+    let onClose: () -> Void
+    let onArtPage: (Int) -> Void
+
+    var animatableData: CGFloat {
+        get { p }
+        set { p = newValue }
+    }
+
+    private static func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+
+    var body: some View {
+        let W = max(size.width, 1)
+        let H = max(size.height, 1)
+        let q = min(1, max(0, p))
+        // Frame: pill -> full screen, same continuous motion.
+        let x = Self.lerp(pill.minX, 0, q)
+        let y = Self.lerp(pill.minY, 0, q)
+        let w = Self.lerp(pill.width, W, q)
+        let h = Self.lerp(pill.height, H, q)
+        let scale = w / W
+        // Corners: pill radius -> screen-like radius, square once fully open.
+        let radius = q >= 0.999 ? 0 : Self.lerp(pill.height / 2, 44, q)
+        // Pill content (artwork + title + buttons) fades out early.
+        let miniFade = Double(max(0, 1 - q * 3))
+        // Travelling artwork: pill slot -> big cover (cover page only).
+        let travelling = artPage == 0 && q > 0.001 && q < 0.999
+        let art = min(max(1, W - 48), 340)
+        let coverScale: CGFloat = bridge.clock.playing ? 1 : 0.94
+        let bigArt = art * coverScale
+        let bigX = (W - bigArt) / 2
+        let bigY = DockSafeArea.insets.top + 4 + 20 + 14 + 12 + (art - bigArt) / 2
+        let toX = x + bigX * scale
+        let toY = y + bigY * scale
+        let toS = bigArt * scale
+        let fromS: CGFloat = 32
+        let fromX = pill.minX + 12
+        let fromY = pill.midY - fromS / 2
+        let artS = Self.lerp(fromS, toS, q)
+        let artX = Self.lerp(fromX, toX, q)
+        let artY = Self.lerp(fromY, toY, q)
+        let artCorner = Self.lerp(7, 16 * scale, q)
+
+        return ZStack(alignment: .topLeading) {
+            // Dim behind the player (the app also scales to 0.96 there).
+            Color.black
+                .opacity(0.35 * Double(q))
+                .frame(width: W, height: H)
+                .allowsHitTesting(false)
+
+            ZStack(alignment: .topLeading) {
+                // Glass of the pill at the start of the morph.
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .opacity(miniFade)
+                FullScreenPlayer(
+                    bridge: bridge,
+                    ns: ns,
+                    progress: progress,
+                    onDragEnded: onDragEnded,
+                    onClose: onClose,
+                    transition: q,
+                    hideCover: artPage == 0 && q < 0.999,
+                    onArtPage: onArtPage
+                )
+                .frame(width: W, height: H)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: w, height: h, alignment: .topLeading)
+                .opacity(Double(min(1, q * 2.5)))
+                AccessoryMiniPlayer(bridge: bridge, onOpen: {})
+                    .frame(width: pill.width, height: pill.height)
+                    .opacity(miniFade)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: w, height: h, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .offset(x: x, y: y)
+
+            if travelling {
+                ArtworkView(url: bridge.state.artwork, size: artS, corner: artCorner)
+                    .shadow(color: Color.black.opacity(0.3 * Double(q)), radius: 20 * q, x: 0, y: 10 * q)
+                    .offset(x: artX, y: artY)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(width: W, height: H, alignment: .topLeading)
     }
 }
 
@@ -335,10 +489,14 @@ struct AccessoryMiniPlayer: View {
                 .opacity(fade)
                 .contentShape(Rectangle())
                 .onTapGesture { onOpen() }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("mini-open")
 
                 PlayPauseIconButton(playing: s.playing, size: 40, iconSize: 17, isDark: dark) {
                     bridge.togglePlay()
                 }
+                .accessibilityIdentifier("mini-playpause")
                 if wide {
                     Button {
                         dockHaptic(.light)

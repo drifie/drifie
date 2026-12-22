@@ -1,5 +1,5 @@
 import React from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { App as CapacitorApp } from "@capacitor/app";
 import Sidebar from "./Sidebar";
@@ -14,6 +14,7 @@ import { morphDock, snapshotDock, type DockSnap } from "../lib/dockMorph";
 import { hasNativeDock, onDockCommand, postDock } from "../lib/nativeDock";
 import { postAppearance } from "../lib/themes";
 import { SongActionsHost } from "./SongActions";
+import NavStack from "./NavStack";
 import { useSearchSession } from "./SearchScreen";
 import { startServerKeepAlive } from "../lib/socket";
 
@@ -383,15 +384,14 @@ export default function AppShell() {
           {/* Floating chrome: the top bar and the bottom dock sit over this
               scroller, so content passes underneath the glass. Padding keeps
               the first/last items clear of both. */}
-          {/* Library home: Apple Music header (title + pill only). */}
-          {pathname !== "/library" && <TopBar title={title} scrollRef={scrollRef} />}
+          {/* Library and pushed pages (artist, album, playlist): Apple Music
+              header only (title + glass buttons), no app top bar. */}
+          {!/^\/(library|artist|album|playlist)(\/|$)/.test(pathname) && <TopBar title={title} scrollRef={scrollRef} />}
           <div
             ref={scrollRef}
             className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pt-[calc(env(safe-area-inset-top)+52px)] pb-[calc(env(safe-area-inset-bottom)+156px)] md:pb-28"
           >
-            <div key={pathname} className="max-w-7xl mx-auto w-full min-w-0 px-5 pt-0 pb-6 sm:pb-8 anim-page-in">
-              <Outlet />
-            </div>
+            <NavStack scrollRef={scrollRef} />
           </div>
         </main>
       </div>

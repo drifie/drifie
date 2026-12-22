@@ -5,6 +5,7 @@ import type { Track } from "../lib/types";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 import { SearchIcon } from "../components/icons";
 import { SearchScreenHost, useSearchSession } from "../components/SearchScreen";
+import PinnedSearch from "../components/PinnedSearch";
 
 const ChartIcon = (p: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...p}>
@@ -100,15 +101,7 @@ export default function SearchPage() {
     <div>
       <h2 className="large-title">Browse</h2>
 
-      <button
-        type="button"
-        onClick={() => openSearch("search")}
-        className="search-pill mb-5 w-full text-left"
-        aria-label="Search songs, artists, albums and playlists"
-      >
-        <SearchIcon className="text-ink-tertiary text-base shrink-0" />
-        <span className="text-ink-tertiary text-[17px] truncate">Songs, artists, playlists</span>
-      </button>
+      <PinnedSearch placeholder="Songs, artists, playlists" onOpen={() => openSearch("search")} />
 
       <TrackCards title="Recently Played" tracks={recentlyPlayed} onPlay={(t) => personalAdd(t, true)} />
       <TrackCards title="Most Listened" tracks={mostListened} onPlay={(t) => personalAdd(t, true)} />

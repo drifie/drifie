@@ -19,6 +19,29 @@ private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// WebKit renders web content at about 60 fps on ProMotion iPhones by default
+/// (feature "Prefer Page Rendering Updates near 60fps", the same switch as in
+/// Safari > Advanced > Feature Flags). Turn it off for our web view so
+/// JS-driven motion (song-row swipes, page pushes) can run at 120 Hz.
+/// WebKit SPI, looked up defensively: if any piece is missing, nothing happens.
+private func allowFullRefreshRate(_ prefs: WKPreferences) {
+    let featuresSel = NSSelectorFromString("_features")
+    let setSel = NSSelectorFromString("_setEnabled:forFeature:")
+    let cls: AnyObject = WKPreferences.self
+    guard cls.responds(to: featuresSel),
+          prefs.responds(to: setSel),
+          let list = cls.perform(featuresSel)?.takeUnretainedValue() as? [NSObject],
+          let method = class_getInstanceMethod(WKPreferences.self, setSel)
+    else { return }
+    typealias SetEnabled = @convention(c) (AnyObject, Selector, Bool, AnyObject) -> Void
+    let setEnabled = unsafeBitCast(method_getImplementation(method), to: SetEnabled.self)
+    for feature in list where feature.responds(to: NSSelectorFromString("key")) {
+        if (feature.value(forKey: "key") as? String) == "PreferPageRenderingUpdatesNear60FPSEnabled" {
+            setEnabled(prefs, setSel, false, feature)
+        }
+    }
+}
+
 final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHandler {
     private let motion = CMMotionManager()
     private let hapticLight = UIImpactFeedbackGenerator(style: .light)
@@ -48,6 +71,7 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
                 )
             )
         }
+        allowFullRefreshRate(configuration.preferences)
         let created = super.webView(with: frame, configuration: configuration)
         dock?.attach(created)
         return created

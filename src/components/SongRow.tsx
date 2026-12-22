@@ -4,14 +4,20 @@
 //  - Swipe RIGHT = Favourite / Unfavourite (soft red, heart).
 //  - Swipe LEFT  = Add to Queue (muted theme colour), or a custom action
 //    (playlists use it for "Remove").
-//  - The action fills ONLY the uncovered strip beside the row; the row slides
-//    over it and its text never overlaps the action.
-//  - Partial swipe (> 44 px) snaps open showing a button; tapping it runs the
-//    action. Full swipe (> 45% of the width) runs it at once and springs back.
-//  - Axis lock: vertical movement first = page scroll (touch-action: pan-y,
-//    the browser cancels our gesture), so scrolling never swipes.
-//  - Long press (450 ms, no movement) = context menu. Rows are never text
-//    selectable and never show the iOS Copy / Look Up callout.
+//
+// Performance (120 Hz feel): while the finger moves NOTHING goes through
+// React. The row is its own compositing layer and only its transform is
+// written (coalesced to one write per frame with requestAnimationFrame).
+// The action backgrounds sit underneath at a fixed size and are revealed by
+// the row sliding over them, so no width/layout changes per frame; the icon
+// scale is a CSS variable on the row. Release uses a spring-like curve whose
+// length follows the finger's velocity.
+//
+//  - Partial swipe (> 44 px) snaps open showing the action; tapping it runs it.
+//  - Full swipe (> 45% of the width) runs it once (+ haptic) and springs back.
+//  - Vertical movement first = page scroll (touch-action: pan-y; the browser
+//    cancels our gesture), so scrolling never swipes and never stutters.
+//  - Long press (450 ms, no movement) = context menu. Never text selectable.
 import React from "react";
 import type { Track } from "../lib/types";
 import { useJamStore } from "../lib/store";
@@ -29,6 +35,7 @@ export interface RowAction {
 
 const OPEN_W = 84;
 const OPEN_EVENT = "drifie:row-open";
+const SPRING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 export function SongRow({
   t,
@@ -54,36 +61,35 @@ export function SongRow({
   const isCurrent = useCurrentTrackId() === t.id;
   const openMenu = useSongMenu((s) => s.open);
 
-  const [offset, setOffset] = React.useState(0);
-  const [dragging, setDragging] = React.useState(false);
   const [dlPct, setDlPct] = React.useState<number | null>(null);
   const [isDl, setIsDl] = React.useState<boolean>(() => !!getDownload(t.id));
-  const rowRef = React.useRef<HTMLDivElement | null>(null);
+
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const rowRef = React.useRef<HTMLElement | null>(null);
+  const offset = React.useRef(0);
+  const raf = React.useRef(0);
+  const anim = React.useRef<Animation | null>(null);
   const g = React.useRef<{
     x: number;
     y: number;
-    axis: "x" | "y" | null;
     base: number;
     id: number;
+    axis: "x" | "y" | null;
     moved: boolean;
+    lastX: number;
+    lastT: number;
+    v: number;
   } | null>(null);
   const longTimer = React.useRef<number | null>(null);
   const suppressClick = React.useRef(false);
+  const likedRef = React.useRef(liked);
+  likedRef.current = liked;
 
   React.useEffect(() => {
     const sync = () => setIsDl(!!getDownload(t.id));
     sync();
     window.addEventListener("drifie:downloads", sync);
     return () => window.removeEventListener("drifie:downloads", sync);
-  }, [t.id]);
-
-  // Only one row open at a time.
-  React.useEffect(() => {
-    const onOpen = (e: Event) => {
-      if ((e as CustomEvent).detail !== t.id) setOffset(0);
-    };
-    window.addEventListener(OPEN_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, [t.id]);
 
   const left: RowAction = leftAction ?? {
@@ -97,16 +103,82 @@ export function SongRow({
     },
   };
 
+  // ---- direct DOM writes (no React render while swiping)
+  const paint = (x: number) => {
+    const row = rowRef.current;
+    const root = rootRef.current;
+    if (!row || !root) return;
+    row.style.transform = `translate3d(${x}px,0,0)`;
+    root.dataset.side = x > 0.5 ? "fav" : x < -0.5 ? "queue" : "";
+    root.style.setProperty("--reveal", String(Math.min(1, Math.abs(x) / 120)));
+    root.dataset.full = Math.abs(x) > (root.offsetWidth || 360) * 0.45 ? "1" : "";
+  };
+  const setNow = (x: number) => {
+    offset.current = x;
+    if (raf.current) return;
+    raf.current = requestAnimationFrame(() => {
+      raf.current = 0;
+      paint(offset.current);
+    });
+  };
+  /** Spring-like settle to `to`; duration follows the release velocity. */
+  const settle = (to: number, velocity = 0) => {
+    const row = rowRef.current;
+    if (!row) return;
+    if (raf.current) {
+      cancelAnimationFrame(raf.current);
+      raf.current = 0;
+    }
+    anim.current?.cancel();
+    const from = offset.current;
+    offset.current = to;
+    const dist = Math.abs(to - from);
+    const ms = Math.max(220, Math.min(420, 360 - Math.abs(velocity) * 60 + dist * 0.2));
+    paint(to);
+    if (dist < 0.5) return;
+    anim.current = row.animate(
+      [{ transform: `translate3d(${from}px,0,0)` }, { transform: `translate3d(${to}px,0,0)` }],
+      { duration: ms, easing: SPRING },
+    );
+    const a = anim.current;
+    a.onfinish = () => {
+      if (anim.current === a) anim.current = null;
+    };
+    if (to === 0) {
+      // Keep the revealed side painted until the row has covered it.
+      const root = rootRef.current;
+      if (root) {
+        root.dataset.side = from > 0 ? "fav" : "queue";
+        a.finished.then(
+          () => {
+            if (offset.current === 0 && rootRef.current) rootRef.current.dataset.side = "";
+          },
+          () => undefined,
+        );
+      }
+    }
+  };
+
+  // Only one row open at a time.
+  React.useEffect(() => {
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent).detail !== t.id && offset.current !== 0) settle(0);
+    };
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.id]);
+
   const favourite = () => {
+    const was = likedRef.current;
     toggleLike(t);
     hapticLight("medium");
-    toast(liked ? "Removed from Favourites" : "Added to Favourites");
+    toast(was ? "Removed from Favourites" : "Added to Favourites");
   };
   const runLeft = () => {
     hapticLight("medium");
     left.run(t);
   };
-
   const clearLong = () => {
     if (longTimer.current) window.clearTimeout(longTimer.current);
     longTimer.current = null;
@@ -114,7 +186,19 @@ export function SongRow({
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
-    g.current = { x: e.clientX, y: e.clientY, axis: null, base: offset, id: e.pointerId, moved: false };
+    anim.current?.cancel();
+    anim.current = null;
+    g.current = {
+      x: e.clientX,
+      y: e.clientY,
+      base: offset.current,
+      id: e.pointerId,
+      axis: null,
+      moved: false,
+      lastX: e.clientX,
+      lastT: e.timeStamp,
+      v: 0,
+    };
     clearLong();
     longTimer.current = window.setTimeout(() => {
       const s = g.current;
@@ -122,7 +206,7 @@ export function SongRow({
         suppressClick.current = true;
         hapticLight("medium");
         g.current = null;
-        setOffset(0);
+        settle(0);
         openMenu(t);
       }
     }, 450);
@@ -150,102 +234,101 @@ export function SongRow({
         /* ignore */
       }
       window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: t.id }));
-      setDragging(true);
+      rootRef.current?.setAttribute("data-dragging", "1");
     }
     if (s.axis !== "x") return;
-    const w = rowRef.current?.offsetWidth ?? 360;
+    const dt = Math.max(1, e.timeStamp - s.lastT);
+    s.v = (e.clientX - s.lastX) / dt; // px per ms
+    s.lastX = e.clientX;
+    s.lastT = e.timeStamp;
+    const w = rootRef.current?.offsetWidth ?? 360;
     let next = s.base + dx;
-    // Rubber band past the full-swipe point.
     const max = w * 0.7;
     if (Math.abs(next) > max) next = Math.sign(next) * (max + (Math.abs(next) - max) * 0.25);
-    setOffset(next);
+    // Haptic tick exactly once when crossing the full-swipe point.
+    const wasFull = Math.abs(offset.current) > w * 0.45;
+    const isFull = Math.abs(next) > w * 0.45;
+    if (isFull !== wasFull) hapticLight("selection");
+    setNow(next);
   };
 
   const onPointerUp = () => {
     clearLong();
     const s = g.current;
     g.current = null;
-    setDragging(false);
+    rootRef.current?.removeAttribute("data-dragging");
     if (!s || s.axis !== "x") return;
     suppressClick.current = true;
-    const w = rowRef.current?.offsetWidth ?? 360;
+    const w = rootRef.current?.offsetWidth ?? 360;
     const full = w * 0.45;
-    if (offset > full) {
+    const x = offset.current;
+    const fling = Math.abs(s.v) > 0.9;
+    if (x > full || (fling && s.v > 0 && x > 60)) {
       favourite();
-      setOffset(0);
-    } else if (offset < -full) {
+      settle(0, s.v);
+    } else if (x < -full || (fling && s.v < 0 && x < -60)) {
       runLeft();
-      setOffset(0);
-    } else if (offset > 44) {
-      setOffset(OPEN_W);
-    } else if (offset < -44) {
-      setOffset(-OPEN_W);
+      settle(0, s.v);
+    } else if (x > 44) {
+      settle(OPEN_W, s.v);
+    } else if (x < -44) {
+      settle(-OPEN_W, s.v);
     } else {
-      setOffset(0);
+      settle(0, s.v);
     }
   };
 
   const onPointerCancel = () => {
     clearLong();
     g.current = null;
-    setDragging(false);
-    if (Math.abs(offset) !== OPEN_W) setOffset(0);
+    rootRef.current?.removeAttribute("data-dragging");
+    if (Math.abs(offset.current) !== OPEN_W) settle(0);
   };
-
-  const reveal = Math.abs(offset);
-  const showLabel = reveal > 112;
 
   return (
     <div
-      ref={rowRef}
-      className="song-row relative overflow-hidden anim-rise-in"
+      ref={rootRef}
+      className="song-row swipe-row relative overflow-hidden anim-rise-in"
       style={{ animationDelay: `${Math.min(index, 10) * 35}ms` }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Favourite: only the strip uncovered on the left */}
-      {offset > 0 && (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={liked ? "Unfavourite" : "Favourite"}
-          className="absolute left-0 top-0 bottom-0 flex items-center justify-center text-white"
-          style={{ width: reveal, background: "#D9546B" }}
-          onClick={() => {
-            favourite();
-            setOffset(0);
-          }}
-        >
-          <HeartIcon
-            className="text-[22px] shrink-0"
-            fill={liked ? "none" : "currentColor"}
-            stroke="currentColor"
-            strokeWidth={liked ? 2 : 0}
-            style={{ transform: `scale(${Math.min(1.15, 0.6 + reveal / 160)})` }}
-          />
-        </button>
-      )}
-      {/* Add to Queue (or custom): only the strip uncovered on the right */}
-      {offset < 0 && (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={left.label}
-          className="absolute right-0 top-0 bottom-0 flex items-center justify-center gap-1.5 text-white overflow-hidden"
-          style={{ width: reveal, background: left.color }}
-          onClick={() => {
-            runLeft();
-            setOffset(0);
-          }}
-        >
-          <span className="shrink-0 flex">{left.icon}</span>
-          {showLabel && <span className="text-[13px] font-semibold whitespace-nowrap">{left.label}</span>}
-        </button>
-      )}
+      {/* Underlays: fixed size, revealed by the row sliding over them. */}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={liked ? "Unfavourite" : "Favourite"}
+        className="swipe-under swipe-fav absolute inset-0 flex items-center justify-start pl-7 text-white"
+        style={{ background: "#D9546B" }}
+        onClick={() => {
+          favourite();
+          settle(0);
+        }}
+      >
+        <HeartIcon
+          className="swipe-icon text-[22px]"
+          fill={liked ? "none" : "currentColor"}
+          stroke="currentColor"
+          strokeWidth={liked ? 2 : 0}
+        />
+      </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={left.label}
+        className="swipe-under swipe-queue absolute inset-0 flex items-center justify-end pr-5 gap-1.5 text-white"
+        style={{ background: left.color }}
+        onClick={() => {
+          runLeft();
+          settle(0);
+        }}
+      >
+        <span className="swipe-label text-[13px] font-semibold whitespace-nowrap">{left.label}</span>
+        <span className="swipe-icon shrink-0 flex">{left.icon}</span>
+      </button>
       <article
-        style={{ transform: `translate3d(${offset}px,0,0)`, touchAction: "pan-y" }}
-        className={`relative group bg-canvas flex items-center gap-3 min-h-[64px] py-[13px] cursor-pointer ${
-          dragging ? "" : "transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
-        }`}
+        ref={rowRef}
+        style={{ touchAction: "pan-y", background: "rgb(var(--canvas))" }}
+        className="swipe-front relative group flex items-center gap-3 min-h-[64px] py-[13px] cursor-pointer"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -255,8 +338,8 @@ export function SongRow({
             suppressClick.current = false;
             return;
           }
-          if (offset !== 0) {
-            setOffset(0);
+          if (offset.current !== 0) {
+            settle(0);
             return;
           }
           const meta = getDownload(t.id);
@@ -264,7 +347,16 @@ export function SongRow({
         }}
       >
         <span className="thumb-36 relative">
-          <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" loading="lazy" draggable={false} />
+          <img
+            src={t.thumbnail}
+            alt=""
+            className="absolute inset-0 block h-full w-full object-cover"
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            width={36}
+            height={36}
+          />
           {isCurrent && (
             <span className="absolute inset-0 flex items-center justify-center bg-black/45">
               <NowPlayingBars playing={playing} />

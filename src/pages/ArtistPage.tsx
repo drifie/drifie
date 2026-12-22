@@ -140,7 +140,7 @@ export default function ArtistPage() {
   return (
     <div>
       <button
-        className="btn-circle lg w-11 h-11 text-ink-primary mb-3"
+        className="btn-circle lg w-11 h-11 text-ink-primary mb-3 -mt-[46px]"
         onClick={() => nav(-1)}
         aria-label="Go back"
       >

@@ -20,9 +20,12 @@ export interface ColorTheme {
   accent: string;
   /** Glass tint colour (blended into the glass when tint > 0). */
   tint: string;
+  /** Solid background, no accent-tinted gradient (Apple Music black). */
+  flat?: boolean;
 }
 
 export const THEMES: ColorTheme[] = [
+  { id: "applemusic", name: "Apple Music", mode: "dark", canvas: "#000000", accent: "#FA2D48", tint: "#2C2C2E", flat: true },
   { id: "midnight", name: "Midnight", mode: "dark", canvas: "#0B0B0E", accent: "#5E6AD2", tint: "#3A3F6B" },
   { id: "graphite", name: "Graphite", mode: "dark", canvas: "#141518", accent: "#7F8796", tint: "#4A4F59" },
   { id: "navy", name: "Deep Navy", mode: "dark", canvas: "#0A1020", accent: "#4C7DD9", tint: "#22345E" },
@@ -75,8 +78,8 @@ export function themePalette(t: ColorTheme) {
   const accentText = dark ? mix(accent, WHITE, 0.3) : mix(accent, BLACK, 0.18);
   const accentStrong = dark ? mix(accent, WHITE, 0.45) : mix(accent, BLACK, 0.3);
   const lyric = dark ? mix(accent, WHITE, 0.55) : mix(accent, BLACK, 0.25);
-  const bgTop = mix(canvas, accent, dark ? 0.2 : 0.14);
-  const bgBottom = mix(canvas, toward === WHITE ? BLACK : WHITE, dark ? 0.25 : 0.2);
+  const bgTop = t.flat ? canvas : mix(canvas, accent, dark ? 0.2 : 0.14);
+  const bgBottom = t.flat ? canvas : mix(canvas, toward === WHITE ? BLACK : WHITE, dark ? 0.25 : 0.2);
   return { dark, canvas, accent, tint, surface, fill, fill2, ink, ink2, ink3, glyph, accentText, accentStrong, lyric, bgTop, bgBottom };
 }
 
