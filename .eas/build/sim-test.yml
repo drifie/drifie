@@ -1,0 +1,51 @@
+build:
+  name: Simulator UI test (full-screen player) with screen recording
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - run:
+        name: Build web app
+        command: |
+          export VITE_API_URL="${VITE_API_URL:-https://jamify-api.onrender.com}"
+          npm run build
+    - run:
+        name: Sync Capacitor iOS
+        command: npx cap sync ios
+    - run:
+        name: Build for iOS Simulator
+        command: |
+          set -o pipefail
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../build CODE_SIGNING_ALLOWED=NO build | tail -n 80
+          ls -la ../build/Build/Products/
+    - eas/start_ios_simulator
+    - eas/install_maestro
+    - run:
+        name: Run player acceptance flow with screen recording
+        command: |
+          set -x
+          APP=$(ls -d ios/build/Build/Products/Debug-iphonesimulator/App.app)
+          xcrun simctl list devices booted
+          xcrun simctl install booted "$APP"
+          mkdir -p sim-test-output
+          xcrun simctl io booted recordVideo --codec=h264 --force sim-test-output/player-test.mp4 &
+          REC=$!
+          sleep 3
+          SIMCTL_CHILD_DRIFIE_DOCK_DEMO=player xcrun simctl launch booted com.jamify.app
+          sleep 5
+          cd sim-test-output
+          maestro test ../maestro/player.yaml > maestro.log 2>&1 || echo "MAESTRO FAILED" > maestro-failed.txt
+          tail -n 60 maestro.log
+          cp -R ~/.maestro/tests ./maestro-debug 2>/dev/null || true
+          cd ..
+          kill -INT $REC
+          wait $REC || true
+          sleep 2
+          ls -la sim-test-output
+          zip -qr sim-test-output.zip sim-test-output
+          ls -la sim-test-output.zip
+    - eas/upload_artifact:
+        name: Upload recording and screenshots
+        inputs:
+          type: build-artifact
+          path: sim-test-output.zip

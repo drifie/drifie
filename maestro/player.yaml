@@ -1,0 +1,140 @@
+# Full-screen player acceptance flow (simulator, demo engine, see
+# PlayerHarnessView). Run by .eas/build/sim-test.yml while the simulator
+# screen is recorded. Screenshots are written next to the recording.
+appId: com.jamify.app
+---
+- extendedWaitUntil:
+    visible: "Golden Hour"
+    timeout: 20000
+- takeScreenshot: 00-home-mini-player
+- tapOn: "Golden Hour"
+- extendedWaitUntil:
+    visible:
+      id: "playpause"
+    timeout: 10000
+
+# 1. Playing: slider moves, time counts
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-playing-a
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 01-playing-b-time-moved
+
+# 5a. Slow swipe artwork -> disc
+- swipe:
+    from:
+      id: "artpager"
+    direction: LEFT
+    duration: 1600
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: 02-disc-spinning-a
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: 02-disc-spinning-b
+
+# 2. Pause: disc stops at its angle; play resumes from the same angle
+- tapOn:
+    id: "playpause"
+- waitForAnimationToEnd:
+    timeout: 1000
+- takeScreenshot: 03-paused-a
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 03-paused-b-same-angle
+- tapOn:
+    id: "playpause"
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: 04-resumed
+
+# 5b. Fast swipe to disc + tonearm, then back to the cover fast
+- swipe:
+    from:
+      id: "artpager"
+    direction: LEFT
+    duration: 250
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: 05-disc-tonearm
+- swipe:
+    from:
+      id: "artpager"
+    direction: RIGHT
+    duration: 250
+- swipe:
+    from:
+      id: "artpager"
+    direction: RIGHT
+    duration: 250
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: 06-back-to-cover
+
+# 3. Seek: tap the middle of the slider, then drag it
+- tapOn:
+    id: "scrubber"
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: 07-seek-middle
+- swipe:
+    from:
+      id: "scrubber"
+    direction: LEFT
+    duration: 900
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: 08-dragged-left
+
+# 4. Next, then previous (< 3 s: previous track), then previous after 3 s (restart)
+- tapOn:
+    id: "next"
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: 09-next-track
+- tapOn:
+    id: "previous"
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: 10-previous-track
+- tapOn:
+    id: "previous"
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: 11-previous-restarts-song
+
+# 6. Lyrics: open, highlight moves with the song, close
+- tapOn:
+    id: "lyrics"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 12-lyrics-a
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 12-lyrics-b-highlight-moved
+- tapOn:
+    id: "lyrics"
+- waitForAnimationToEnd:
+    timeout: 1500
+
+# Lyrics not available state (second demo track has none)
+- tapOn:
+    id: "next"
+- tapOn:
+    id: "lyrics"
+- waitForAnimationToEnd:
+    timeout: 12000
+- takeScreenshot: 13-lyrics-not-available
+- tapOn:
+    id: "lyrics"
+- waitForAnimationToEnd:
+    timeout: 1500
+
+# 7. Colourful artwork, no square shadow edges
+- takeScreenshot: 14-artwork-shadow
+- tapOn:
+    id: "close"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 15-closed-mini-player-intact

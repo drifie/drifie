@@ -100,7 +100,7 @@ final class DockBridge: NSObject, ObservableObject {
         guard pollTimer == nil, !demo else { return }
         // Read the real position from the page's <audio> twice a second: the
         // native progress line then never depends on React re-render timing.
-        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.pollAudio() }
+        let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.pollAudio() }
         RunLoop.main.add(t, forMode: .common)
         pollTimer = t
     }
@@ -219,7 +219,10 @@ final class DockBridge: NSObject, ObservableObject {
 
     /// Call a web player command ({ type: "toggle" | "next" | "seek" | "tab" ... }).
     func send(_ command: [String: Any]) {
-        if demo { return }
+        if demo {
+            demoCommand(command)
+            return
+        }
         guard
             let data = try? JSONSerialization.data(withJSONObject: command),
             let json = String(data: data, encoding: .utf8)
@@ -260,9 +263,135 @@ final class DockBridge: NSObject, ObservableObject {
         }
     }
 
-    func togglePlay() { send(["type": state.playing ? "pause" : "play"]) }
-    func next() { send(["type": "next"]) }
-    func prev() { send(["type": "prev"]) }
+    /// Play / pause from the real playback state (the clock follows <audio>),
+    /// flipped locally at once so the button, disc and slider react instantly.
+    func togglePlay() {
+        let wasPlaying = clock.playing
+        send(["type": wasPlaying ? "pause" : "play"])
+        setPlayingLocal(!wasPlaying)
+    }
+
+    func next() {
+        send(["type": "next"])
+        restartClockLocal()
+    }
+
+    func prev() {
+        send(["type": "prev"])
+        restartClockLocal()
+    }
+
+    /// Apple Music behaviour: after 3 s "previous" restarts the song,
+    /// otherwise it goes to the previous track.
+    func previousOrRestart() {
+        if clock.position() > 3000 {
+            seekLocal(0)
+        } else {
+            prev()
+        }
+    }
+
+    private func setPlayingLocal(_ playing: Bool) {
+        var c = clock
+        c.anchorMs = c.position()
+        c.anchorTime = CACurrentMediaTime()
+        c.playing = playing
+        clock = c
+        if state.playing != playing { state.playing = playing }
+    }
+
+    private func restartClockLocal() {
+        var c = clock
+        c.anchorMs = 0
+        c.anchorTime = CACurrentMediaTime()
+        clock = c
+    }
+
+    // MARK: Simulator demo engine (DRIFIE_DOCK_DEMO=player)
+
+    struct DemoTrack {
+        let id: String
+        let title: String
+        let artist: String
+        let artwork: String
+        let durationMs: Double
+    }
+
+    private let demoTracks: [DemoTrack] = [
+        DemoTrack(id: "d1", title: "Golden Hour", artist: "Demo Artist", artwork: "https://picsum.photos/id/1080/600/600", durationMs: 184_000),
+        DemoTrack(id: "d2", title: "Neon Rain", artist: "Second Artist", artwork: "https://picsum.photos/id/1069/600/600", durationMs: 201_000),
+        DemoTrack(id: "d3", title: "Blue Window", artist: "Third Artist", artwork: "https://picsum.photos/id/1025/600/600", durationMs: 167_000),
+    ]
+    private var demoIdx = 0
+
+    /// Starts the fake player used by the simulator UI test.
+    func startDemoPlayer() {
+        demo = true
+        var s = state
+        s.theme = "dark"
+        s.activeTab = 0
+        state = s
+        loadDemoTrack(0, playing: true)
+    }
+
+    private func loadDemoTrack(_ i: Int, playing: Bool) {
+        demoIdx = (i + demoTracks.count) % demoTracks.count
+        let t = demoTracks[demoIdx]
+        var s = state
+        s.hasTrack = true
+        s.trackId = t.id
+        s.title = t.title
+        s.artist = t.artist
+        s.artwork = t.artwork
+        s.durationMs = t.durationMs
+        s.progressMs = 0
+        s.playing = playing
+        s.canNext = true
+        state = s
+        clock = PlaybackClock(anchorMs: 0, anchorTime: CACurrentMediaTime(), playing: playing, durationMs: t.durationMs)
+        // Synced demo lyrics: one line every 2.5 s (the first track only, so
+        // the "Lyrics not available" state can be checked on the others).
+        var l = NativeLyrics()
+        l.trackId = t.id
+        if demoIdx == 0 {
+            l.synced = true
+            l.lines = (0..<40).map { k in
+                LyricLine(id: k, t: Double(k) * 2500, text: "Demo lyric line \(k + 1) for \(t.title)")
+            }
+        }
+        lyrics = l
+    }
+
+    private func demoCommand(_ c: [String: Any]) {
+        let type = (c["type"] as? String) ?? ""
+        switch type {
+        case "play":
+            setPlayingLocal(true)
+        case "pause":
+            setPlayingLocal(false)
+        case "toggle":
+            setPlayingLocal(!clock.playing)
+        case "next":
+            loadDemoTrack(demoIdx + 1, playing: true)
+        case "prev":
+            loadDemoTrack(demoIdx - 1, playing: true)
+        case "seek":
+            var k = clock
+            k.anchorMs = (c["ms"] as? Double) ?? 0
+            k.anchorTime = CACurrentMediaTime()
+            clock = k
+        case "like":
+            state.liked.toggle()
+        case "shuffle":
+            state.shuffle.toggle()
+        case "repeat":
+            state.repeatMode = state.repeatMode == "off" ? "all" : (state.repeatMode == "all" ? "one" : "off")
+        case "tab":
+            if let i = c["index"] as? Int { state.activeTab = i }
+        default:
+            break
+        }
+    }
     func seek(_ ms: Double) { send(["type": "seek", "ms": ms]) }
     func shuffle() { send(["type": "shuffle"]) }
     func repeatMode() { send(["type": "repeat"]) }

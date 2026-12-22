@@ -144,8 +144,13 @@ public struct CapacitorView: View {
 
     public var body: some View {
         if let demo = ProcessInfo.processInfo.environment["DRIFIE_DOCK_DEMO"], !demo.isEmpty {
-            // Simulator screenshot harness: the dock over a mock page, no web view.
-            DockDemoView(mode: demo)
+            if demo == "player" {
+                // Simulator UI test: real tab bar + full-screen player, demo engine.
+                PlayerHarnessView()
+            } else {
+                // Simulator screenshot harness: the dock over a mock page, no web view.
+                DockDemoView(mode: demo)
+            }
         } else {
             WebHost(dock: dock)
                 .ignoresSafeArea()

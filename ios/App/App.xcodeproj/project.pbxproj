@@ -21,6 +21,7 @@
 		D0C0DE032026122100000001 /* LiquidGlassDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0DE022026122100000001 /* LiquidGlassDock.swift */; };
 		D0C0DE052026122100000001 /* SystemTabDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0DE042026122100000001 /* SystemTabDock.swift */; };
 		D0C0DE072026122100000001 /* PlayerExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0DE062026122100000001 /* PlayerExtras.swift */; };
+		D0C0DE092026122100000001 /* FullPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C0DE082026122100000001 /* FullPlayer.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,6 +40,7 @@
 		D0C0DE022026122100000001 /* LiquidGlassDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidGlassDock.swift; sourceTree = "<group>"; };
 		D0C0DE042026122100000001 /* SystemTabDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemTabDock.swift; sourceTree = "<group>"; };
 		D0C0DE062026122100000001 /* PlayerExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerExtras.swift; sourceTree = "<group>"; };
+		D0C0DE082026122100000001 /* FullPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullPlayer.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +79,7 @@
 				D0C0DE022026122100000001 /* LiquidGlassDock.swift */,
 				D0C0DE042026122100000001 /* SystemTabDock.swift */,
 				D0C0DE062026122100000001 /* PlayerExtras.swift */,
+				D0C0DE082026122100000001 /* FullPlayer.swift */,
 				9575E844302683A6004C1ED7 /* App.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -178,6 +181,7 @@
 				D0C0DE032026122100000001 /* LiquidGlassDock.swift in Sources */,
 				D0C0DE052026122100000001 /* SystemTabDock.swift in Sources */,
 				D0C0DE072026122100000001 /* PlayerExtras.swift in Sources */,
+				D0C0DE092026122100000001 /* FullPlayer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -16,8 +16,8 @@ import UIKit
 // Mini player: the system bottom accessory (Apple Music's slot above the tab
 // bar; it moves inline between the tab circle and the Search circle when the
 // bar minimizes on scroll).
-// Tap opens the full-screen player with the system zoom transition from the
-// accessory; swipe down on the player to close (system interactive dismiss).
+// Tap opens the full-screen player (FullPlayer.swift): it slides up with a
+// spring and follows the finger on drag-down.
 //
 // iOS 16-25 keep the SwiftUI dock (LiquidGlassDock.swift).
 
@@ -29,6 +29,8 @@ final class PassthroughView: UIView {}
 final class PassthroughWindow: UIWindow {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let hit = super.hitTest(point, with: event) else { return nil }
+        // Full-screen player open: every touch belongs to it.
+        if rootViewController?.presentedViewController != nil { return hit }
         if hit === self || hit === rootViewController?.view || hit is PassthroughView { return nil }
         return hit
     }
@@ -212,36 +214,62 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
     func openPlayer() {
         guard bridge.state.hasTrack, presentedViewController == nil else { return }
         let host = UIHostingController(
-            rootView: SystemPlayerScreen(bridge: bridge, onClose: { [weak self] in self?.dismiss(animated: true) })
+            rootView: SystemPlayerScreen(bridge: bridge, onDismissed: { [weak self] in
+                self?.dismiss(animated: false)
+            })
         )
-        host.modalPresentationStyle = .fullScreen
+        // Plain full-screen overlay; the player slides up with its own spring
+        // and follows the finger on drag-down (same as the SwiftUI dock).
+        host.modalPresentationStyle = .overFullScreen
         host.overrideUserInterfaceStyle = overrideUserInterfaceStyle
-        host.view.backgroundColor = .black
-        host.preferredTransition = .zoom { [weak self] _ in
-            self?.accessoryHost?.view
-        }
+        host.view.backgroundColor = .clear
         dockHaptic(.light)
-        present(host, animated: true)
+        present(host, animated: false)
     }
 }
 
-/// The full-screen player, shown fully open; the system zoom transition
-/// handles open / close and the interactive swipe-down dismiss.
+/// Hosts the full-screen player: slides up on appear (spring), drag down
+/// follows the finger, release snaps open or closes.
 struct SystemPlayerScreen: View {
     @ObservedObject var bridge: DockBridge
-    let onClose: () -> Void
+    let onDismissed: () -> Void
     @Namespace private var ns
+    @State private var progress: CGFloat = 0
+    @State private var closing = false
 
     var body: some View {
-        FullScreenPlayer(
-            bridge: bridge,
-            ns: ns,
-            progress: .constant(1),
-            onDragEnded: { _, _ in },
-            onClose: onClose,
-            systemDismiss: true
-        )
+        GeometryReader { geo in
+            let h = max(geo.size.height, 1)
+            FullScreenPlayer(
+                bridge: bridge,
+                ns: ns,
+                progress: $progress,
+                onDragEnded: { translation, predicted in
+                    if translation > h * 0.25 || predicted > h * 0.5 {
+                        close()
+                    } else {
+                        withAnimation(DockSpring.snap) { progress = 1 }
+                    }
+                },
+                onClose: { close() }
+            )
+            .frame(width: geo.size.width, height: geo.size.height)
+            .offset(y: (1 - progress) * h)
+        }
         .ignoresSafeArea()
+        .onAppear {
+            withAnimation(DockSpring.snap) { progress = 1 }
+        }
+        .onChange(of: bridge.state.hasTrack) { has in
+            if !has { close() }
+        }
+    }
+
+    private func close() {
+        guard !closing else { return }
+        closing = true
+        withAnimation(DockSpring.snap) { progress = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { onDismissed() }
     }
 }
 

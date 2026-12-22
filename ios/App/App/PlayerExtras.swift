@@ -11,11 +11,15 @@ import UIKit
 struct VinylDisc: View {
     let artwork: String
     let playing: Bool
-    let withArm: Bool
+    /// 0 = no tonearm, 1 = tonearm fully swung in (follows the pager swipe).
+    let armAmount: CGFloat
 
+    /// Angle the record had when it last stopped; the live angle adds the time
+    /// spent playing since spinStart, so pause/resume never jumps.
     @State private var baseAngle: Double = 0
     @State private var spinStart: Date?
-    private static let degPerSec = 40.0
+    /// One full turn every 8 s, linear.
+    private static let degPerSec = 45.0
 
     var body: some View {
         GeometryReader { geo in
@@ -38,8 +42,8 @@ struct VinylDisc: View {
                     )
                     .allowsHitTesting(false)
                 Circle().strokeBorder(Color.black.opacity(0.5), lineWidth: 1)
-                if withArm {
-                    Tonearm(playing: playing)
+                if armAmount > 0.001 {
+                    Tonearm(playing: playing, amount: armAmount)
                         .frame(width: d, height: d)
                 }
             }
@@ -50,7 +54,7 @@ struct VinylDisc: View {
         .onAppear { if playing && spinStart == nil { spinStart = Date() } }
         .onChange(of: playing) { p in
             if p {
-                spinStart = Date()
+                if spinStart == nil { spinStart = Date() }
             } else {
                 if let st = spinStart { baseAngle += Date().timeIntervalSince(st) * Self.degPerSec }
                 spinStart = nil
@@ -108,7 +112,8 @@ struct VinylDisc: View {
 /// Tonearm: needle on the record while playing, swings up clear when paused.
 struct Tonearm: View {
     let playing: Bool
-    @State private var appeared = false
+    /// Swipe progress 0...1: the arm swings in from outside the record.
+    let amount: CGFloat
 
     var body: some View {
         Canvas { ctx, size in
@@ -160,10 +165,9 @@ struct Tonearm: View {
             )
         }
         .shadow(color: Color.black.opacity(0.55), radius: 4, x: 0, y: 4)
-        .rotationEffect(.degrees(playing && appeared ? 0 : 68), anchor: UnitPoint(x: 0.86, y: 0.10))
+        .rotationEffect(.degrees(Double(110 + ((playing ? 0 : 68) - 110) * amount)), anchor: UnitPoint(x: 0.86, y: 0.10))
+        .opacity(Double(amount))
         .animation(.spring(response: 0.7, dampingFraction: 0.85), value: playing)
-        .animation(.spring(response: 0.7, dampingFraction: 0.85), value: appeared)
-        .onAppear { appeared = true }
         .allowsHitTesting(false)
     }
 }
@@ -173,26 +177,30 @@ struct Tonearm: View {
 struct NativeLyricsView: View {
     @ObservedObject var bridge: DockBridge
     let fg: Color
+    let onClose: () -> Void
+
+    /// When lyrics for this track started being awaited (spinner time limit).
+    @State private var waitingSince = Date()
 
     var body: some View {
         let ly = bridge.lyrics
+        let pending = ly.trackId != bridge.state.trackId || (ly.loading && ly.lines.isEmpty)
         Group {
-            if ly.trackId != bridge.state.trackId || (ly.loading && ly.lines.isEmpty) {
-                VStack {
-                    Spacer()
-                    ProgressView().tint(fg)
-                    Spacer()
+            if pending {
+                TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
+                    if ctx.date.timeIntervalSince(waitingSince) > 10 {
+                        unavailable
+                    } else {
+                        VStack {
+                            Spacer()
+                            ProgressView().tint(fg)
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
                 }
-                .frame(maxWidth: .infinity)
             } else if ly.lines.isEmpty {
-                VStack {
-                    Spacer()
-                    Text("No lyrics for this song")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(fg.opacity(0.6))
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity)
+                unavailable
             } else {
                 TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                     LyricsScroller(
@@ -204,6 +212,33 @@ struct NativeLyricsView: View {
             }
         }
         .frame(maxHeight: .infinity)
+        .onAppear { waitingSince = Date() }
+        .onChange(of: bridge.state.trackId) { _ in waitingSince = Date() }
+    }
+
+    private var unavailable: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "quote.bubble")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(fg.opacity(0.45))
+            Text("Lyrics not available")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(fg.opacity(0.8))
+            Text("No synced lyrics were found for this song.")
+                .font(.system(size: 14))
+                .foregroundStyle(fg.opacity(0.5))
+            Button("Back to artwork", action: onClose)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(fg)
+                .padding(.horizontal, 18)
+                .frame(height: 38)
+                .background(Capsule().fill(fg.opacity(0.14)))
+                .padding(.top, 6)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("lyrics-unavailable")
     }
 
     static func activeIndex(_ lines: [LyricLine], _ pos: Double) -> Int {

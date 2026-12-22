@@ -1,0 +1,586 @@
+import SwiftUI
+import UIKit
+
+// Full-screen Now Playing.
+//
+// Playback lives in the web layer (<audio> in the Capacitor WKWebView), so
+// everything time-based reads DockBridge.clock: a native clock re-anchored
+// from the real <audio> element every 0.25 s and advanced locally every frame.
+//
+// - Cover / disc / disc + tonearm pager: own drag pager (no TabView, so the
+//   artwork shadow is never clipped into a square), follows the finger, spring
+//   (0.45, 0.85) on release, dots interpolate live during the swipe.
+// - Scrubber: custom track + white pill thumb; while dragging the clock is
+//   ignored and the target time shows live; release seeks.
+// - Previous: restarts the song after 3 s, otherwise goes to the previous track.
+// - Lyrics: same LRCLIB lookup as the web player (mirrored by the page).
+
+enum PlayerSpring {
+    static let page = Animation.spring(response: 0.45, dampingFraction: 0.85)
+}
+
+struct FullScreenPlayer: View {
+    @ObservedObject var bridge: DockBridge
+    let ns: Namespace.ID
+    @Binding var progress: CGFloat
+    /// Called when a downward drag ends: (translation height, predicted end translation height).
+    let onDragEnded: (_ translation: CGFloat, _ predicted: CGFloat) -> Void
+    let onClose: () -> Void
+
+    @State private var colors: [Color] = ArtworkColorStore.fallback(for: "drifie")
+    /// Settled page: 0 = cover, 1 = disc, 2 = disc + tonearm.
+    @State private var page: CGFloat = 0
+    /// Live horizontal finger offset while swiping the pager.
+    @State private var dragX: CGFloat = 0
+    @State private var pagerAxis: Axis?
+    @State private var sheetAxis: Axis?
+    @State private var showLyrics = false
+
+    private var s: DockState { bridge.state }
+    private var playing: Bool { bridge.clock.playing }
+    private var dark: Bool { s.isDark }
+    private var fg: Color { dark ? .white : DockPalette.ink }
+    private var fg2: Color { dark ? Color.white.opacity(0.62) : DockPalette.gray }
+    private var screenHeight: CGFloat {
+        UIScreen.main.bounds.height > 0 ? UIScreen.main.bounds.height : 874
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let pageW = max(1, geo.size.width - 48)
+            let artSize = min(pageW, 340)
+            VStack(spacing: 0) {
+                VStack(spacing: 14) {
+                    header
+                    if showLyrics {
+                        lyricsHeader
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    } else {
+                        artPager(pageW: pageW, art: artSize)
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        pageDots(pageW: pageW)
+                    }
+                }
+                .contentShape(Rectangle())
+                .simultaneousGesture(sheetDragGesture)
+
+                if showLyrics {
+                    NativeLyricsView(bridge: bridge, fg: fg) {
+                        withAnimation(DockSpring.morph) { showLyrics = false }
+                    }
+                    .padding(.top, 8)
+                    .transition(.opacity)
+                } else {
+                    Spacer(minLength: 10)
+                    trackInfo
+                        .padding(.top, 4)
+                    Spacer(minLength: 10)
+                }
+
+                controls
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, DockSafeArea.insets.top + 8)
+            .padding(.bottom, DockSafeArea.insets.bottom + 6)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .background(
+                sheetBackground
+                    .ignoresSafeArea()
+                    .opacity(0.2 + 0.8 * Double(min(1, max(0, progress))))
+            )
+        }
+        .onAppear { loadColors(s.artwork) }
+        .onChange(of: s.artwork) { url in loadColors(url) }
+    }
+
+    // MARK: Sheet drag (vertical only: pulls the player down)
+
+    private var sheetDragGesture: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { v in
+                if sheetAxis == nil {
+                    sheetAxis = abs(v.translation.height) > abs(v.translation.width) ? .vertical : .horizontal
+                }
+                guard sheetAxis == .vertical else { return }
+                let down = max(0, v.translation.height)
+                progress = max(0, min(1, 1 - down / screenHeight))
+            }
+            .onEnded { v in
+                let axis = sheetAxis
+                sheetAxis = nil
+                guard axis == .vertical else { return }
+                onDragEnded(v.translation.height, v.predictedEndTranslation.height)
+            }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        ZStack {
+            HStack {
+                Button {
+                    dockHaptic(.light)
+                    onClose()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(fg)
+                        .frame(width: 40, height: 40)
+                        .background(
+                            Circle()
+                                .fill(.ultraThinMaterial)
+                                .overlay(Circle().strokeBorder(glassEdge, lineWidth: 0.5))
+                        )
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(SpringPressStyle())
+                .accessibilityLabel("Close player")
+                .accessibilityIdentifier("close")
+                Spacer()
+                Button {
+                    dockHaptic(.light)
+                    onClose()
+                } label: {
+                    Text("Done")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(fg)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(
+                            Capsule()
+                                .fill(.ultraThinMaterial)
+                                .overlay(Capsule().strokeBorder(glassEdge, lineWidth: 0.5))
+                        )
+                }
+                .buttonStyle(SpringPressStyle())
+            }
+            VStack(spacing: 1) {
+                Text("Playing from drifie")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(fg2)
+                Text(s.title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(fg)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 96)
+            .allowsHitTesting(false)
+        }
+        .frame(height: 44)
+    }
+
+    private var glassEdge: Color {
+        dark ? Color.white.opacity(0.15) : Color.black.opacity(0.08)
+    }
+
+    // MARK: Cover / disc pager
+
+    /// Continuous page position (0...2) including the live finger offset, with
+    /// rubber-band resistance past the first and last page.
+    private func livePos(_ pageW: CGFloat) -> CGFloat {
+        let raw = page - dragX / pageW
+        if raw < 0 { return raw * 0.3 }
+        if raw > 2 { return 2 + (raw - 2) * 0.3 }
+        return raw
+    }
+
+    private func artPager(pageW: CGFloat, art: CGFloat) -> some View {
+        let pos = livePos(pageW)
+        // Cover: slides left while shrinking/fading into the record.
+        let coverT = min(1, max(0, pos))
+        // Record: comes in from the right on 0 -> 1, then stays put for 1 -> 2.
+        let discOffset = pos < 1 ? (1 - pos) * pageW : 0
+        let discT = min(1, max(0, 1 - pos))
+        // Tonearm: swings in on 1 -> 2.
+        let armT = min(1, max(0, pos - 1))
+        return ZStack {
+            VinylDisc(artwork: s.artwork, playing: playing, armAmount: armT)
+                .frame(width: art, height: art)
+                .scaleEffect(1 - 0.12 * discT)
+                .opacity(Double(1 - 0.55 * discT))
+                .offset(x: discOffset)
+            ArtworkView(url: s.artwork, size: art, corner: 16)
+                .shadow(color: Color.black.opacity(dark ? 0.45 : 0.22), radius: 22, x: 0, y: 12)
+                .scaleEffect((playing ? 1.0 : 0.94) * (1 - 0.12 * coverT))
+                .opacity(Double(1 - 0.75 * coverT))
+                .offset(x: -pos * pageW)
+                .animation(DockSpring.art, value: playing)
+        }
+        .frame(width: pageW, height: art + 24)
+        .contentShape(Rectangle())
+        .gesture(pagerGesture(pageW: pageW))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("artpager")
+    }
+
+    private func pagerGesture(pageW: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { v in
+                if pagerAxis == nil {
+                    pagerAxis = abs(v.translation.width) > abs(v.translation.height) ? .horizontal : .vertical
+                }
+                guard pagerAxis == .horizontal else { return }
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { dragX = v.translation.width }
+            }
+            .onEnded { v in
+                let axis = pagerAxis
+                pagerAxis = nil
+                guard axis == .horizontal else { return }
+                let moved = v.translation.width
+                let flung = v.predictedEndTranslation.width
+                var target = page
+                if moved < -pageW * 0.35 || flung < -pageW * 0.5 {
+                    target = min(2, page + 1)
+                } else if moved > pageW * 0.35 || flung > pageW * 0.5 {
+                    target = max(0, page - 1)
+                }
+                if target != page { UISelectionFeedbackGenerator().selectionChanged() }
+                withAnimation(PlayerSpring.page) {
+                    page = target
+                    dragX = 0
+                }
+            }
+    }
+
+    /// Dots follow the live page position during the swipe, not after it.
+    private func pageDots(pageW: CGFloat) -> some View {
+        let pos = livePos(pageW)
+        return HStack(spacing: 6) {
+            ForEach(0..<3, id: \.self) { i in
+                let amount = max(0, 1 - abs(pos - CGFloat(i)))
+                ZStack {
+                    Capsule().fill(fg.opacity(0.4))
+                    Capsule().fill(DockPalette.accent).opacity(Double(amount))
+                }
+                .frame(width: 8 + 12 * amount, height: 8)
+                .padding(6)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(PlayerSpring.page) {
+                        page = CGFloat(i)
+                        dragX = 0
+                    }
+                }
+                .accessibilityIdentifier("dot\(i)")
+            }
+        }
+    }
+
+    // MARK: Lyrics header
+
+    private var lyricsHeader: some View {
+        HStack(spacing: 12) {
+            ArtworkView(url: s.artwork, size: 56, corner: 8)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.title)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(fg)
+                    .lineLimit(1)
+                Text(s.artist)
+                    .font(.system(size: 14))
+                    .foregroundStyle(fg2)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    // MARK: Background
+
+    private var sheetBackground: some View {
+        ZStack {
+            LinearGradient(
+                colors: [colors[1], colors[2], Color(red: 0.05, green: 0.05, blue: 0.07)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Circle()
+                .fill(colors[0])
+                .frame(width: 460, height: 460)
+                .blur(radius: 110)
+                .offset(x: -130, y: -260)
+            Circle()
+                .fill(colors[1])
+                .frame(width: 420, height: 420)
+                .blur(radius: 110)
+                .offset(x: 140, y: -140)
+            if dark {
+                Color.black.opacity(0.18)
+            } else {
+                LinearGradient(
+                    colors: [Color.white.opacity(0.70), Color.white.opacity(0.88)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        }
+    }
+
+    // MARK: Track info
+
+    private var trackInfo: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.title)
+                    .font(.system(size: 20, weight: .bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(fg)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("title")
+                Text(s.artist)
+                    .font(.system(size: 14, weight: .regular))
+                    .foregroundStyle(fg2)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button {
+                dockHaptic(.light)
+                bridge.like()
+            } label: {
+                Image(systemName: s.liked ? "heart.fill" : "heart")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(s.liked ? DockPalette.accent : fg2)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(SpringPressStyle())
+            .accessibilityLabel(s.liked ? "Remove from Liked Songs" : "Save to Liked Songs")
+        }
+    }
+
+    // MARK: Controls
+
+    private var controls: some View {
+        VStack(spacing: 16) {
+            ProgressScrubber(bridge: bridge, fg: fg, fg2: fg2)
+            HStack(spacing: 0) {
+                smallControl(icon: "shuffle", active: s.shuffle, id: "shuffle") { bridge.shuffle() }
+                Spacer(minLength: 0)
+                smallControl(icon: "backward.end.fill", active: false, size: 22, id: "previous") {
+                    bridge.previousOrRestart()
+                }
+                Spacer(minLength: 0)
+                Button {
+                    dockHaptic(.medium)
+                    bridge.togglePlay()
+                } label: {
+                    ZStack {
+                        Circle().fill(DockPalette.accent).frame(width: 64, height: 64)
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.white)
+                            .offset(x: 1.5)
+                            .opacity(playing ? 0 : 1)
+                            .scaleEffect(playing ? 0.55 : 1)
+                        Image(systemName: "pause.fill")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundStyle(.white)
+                            .opacity(playing ? 1 : 0)
+                            .scaleEffect(playing ? 1 : 0.55)
+                    }
+                    .frame(width: 64, height: 64)
+                    .animation(DockSpring.toggle, value: playing)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(SpringPressStyle())
+                .accessibilityLabel(playing ? "Pause" : "Play")
+                .accessibilityIdentifier("playpause")
+                Spacer(minLength: 0)
+                smallControl(icon: "forward.end.fill", active: false, size: 22, id: "next") { bridge.next() }
+                Spacer(minLength: 0)
+                smallControl(
+                    icon: s.repeatMode == "one" ? "repeat.1" : "repeat",
+                    active: s.repeatMode != "off",
+                    id: "repeat"
+                ) { bridge.repeatMode() }
+            }
+            .padding(.horizontal, 10)
+            HStack {
+                Button {
+                    dockHaptic(.light)
+                    withAnimation(DockSpring.morph) { showLyrics.toggle() }
+                } label: {
+                    Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundStyle(showLyrics ? fg : fg2)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(fg.opacity(showLyrics ? 0.16 : 0)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(SpringPressStyle())
+                .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
+                .accessibilityIdentifier("lyrics")
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+        }
+    }
+
+    private func smallControl(
+        icon: String,
+        active: Bool,
+        size: CGFloat = 20,
+        id: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            dockHaptic(.light)
+            action()
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(active ? DockPalette.accent : fg2)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(SpringPressStyle())
+        .accessibilityIdentifier(id)
+    }
+
+    private func loadColors(_ url: String) {
+        ArtworkColorStore.shared.colors(for: url) { cols in
+            if cols.count >= 3 { colors = cols }
+        }
+    }
+
+    static func format(_ ms: Double) -> String {
+        let total = Int(max(0, ms) / 1000)
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+// MARK: - Scrubber
+
+/// Track + white pill thumb bound to the native playback clock. While the
+/// finger is down the clock is ignored and the target time shows live; on
+/// release the song seeks there and the clock takes over again.
+struct ProgressScrubber: View {
+    @ObservedObject var bridge: DockBridge
+    let fg: Color
+    let fg2: Color
+
+    @State private var scrubbing = false
+    @State private var scrubMs: Double = 0
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: nil, paused: !bridge.clock.playing || scrubbing)) { _ in
+            content(now: bridge.clock.position())
+        }
+    }
+
+    private var durationMs: Double {
+        let d = bridge.clock.durationMs > 0 ? bridge.clock.durationMs : bridge.state.durationMs
+        return max(d, 1)
+    }
+
+    private func content(now: Double) -> some View {
+        let dur = durationMs
+        let val = scrubbing ? min(max(scrubMs, 0), dur) : min(max(now, 0), dur)
+        let frac = CGFloat(val / dur)
+        let thumbW: CGFloat = scrubbing ? 34 : 26
+        let thumbH: CGFloat = scrubbing ? 22 : 16
+        let trackH: CGFloat = scrubbing ? 8 : 5
+        return VStack(spacing: 4) {
+            GeometryReader { g in
+                let w = max(1, g.size.width)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(fg.opacity(0.22)).frame(height: trackH)
+                    Capsule().fill(fg.opacity(0.92)).frame(width: max(trackH, w * frac), height: trackH)
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: thumbW, height: thumbH)
+                        .shadow(color: Color.black.opacity(0.28), radius: 3, x: 0, y: 1)
+                        .offset(x: min(max(0, w * frac - thumbW / 2), w - thumbW))
+                }
+                .frame(width: w, height: 30)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            if !scrubbing {
+                                dockHaptic(.light)
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { scrubbing = true }
+                            }
+                            scrubMs = Double(min(max(0, v.location.x / w), 1)) * dur
+                        }
+                        .onEnded { v in
+                            let target = Double(min(max(0, v.location.x / w), 1)) * dur
+                            scrubMs = target
+                            bridge.seekLocal(target)
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { scrubbing = false }
+                        }
+                )
+            }
+            .frame(height: 30)
+            .accessibilityElement()
+            .accessibilityIdentifier("scrubber")
+            .accessibilityLabel("Song position")
+            .accessibilityValue(FullScreenPlayer.format(val))
+            HStack {
+                Text(FullScreenPlayer.format(val))
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(fg2)
+                    .accessibilityIdentifier("elapsed")
+                Spacer()
+                Text("-" + FullScreenPlayer.format(max(0, dur - val)))
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(fg2)
+            }
+        }
+    }
+}
+
+// MARK: - Simulator UI test harness (DRIFIE_DOCK_DEMO=player)
+
+/// Real tab bar + mini player + full-screen player over a colourful mock page,
+/// driven by DockBridge's demo engine instead of the web view. Used by the
+/// EAS simulator test (maestro/player.yaml) to record the acceptance video.
+struct PlayerHarnessView: View {
+    @StateObject private var bridge = DockBridge()
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Listen Now")
+                    .font(.system(size: 34, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.top, 70)
+                ForEach(0..<12, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(hue: Double(i) / 12, saturation: 0.7, brightness: 0.9),
+                                    Color(hue: Double(i) / 12 + 0.08, saturation: 0.8, brightness: 0.6),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(height: 120)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 200)
+        }
+        .background(Color.black)
+        .ignoresSafeArea()
+        .onAppear {
+            bridge.startDemoPlayer()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                if #available(iOS 26.0, *) {
+                    SystemTabDockOverlay.shared.install(bridge: bridge, scene: scene)
+                } else {
+                    DockOverlay.shared.install(bridge: bridge, scene: scene)
+                }
+            }
+        }
+    }
+}
