@@ -1,5 +1,5 @@
 build:
-  name: Simulator UI test (full-screen player) with screen recording
+  name: Simulator UI tests (player, dock, themes, launch time) with screen recordings
   steps:
     - eas/checkout
     - eas/install_node_modules
@@ -21,31 +21,73 @@ build:
     - eas/start_ios_simulator
     - eas/install_maestro
     - run:
-        name: Run player acceptance flow with screen recording
+        name: UI flows + relaunch + launch timing (recorded)
         command: |
           set -x
           APP=$(ls -d ios/build/Build/Products/Debug-iphonesimulator/App.app)
+          OUT=$PWD/sim-test-output
+          mkdir -p "$OUT"
           xcrun simctl list devices booted
+          rec_start() { xcrun simctl io booted recordVideo --codec=hevc --force "$OUT/$1.mp4" & REC=$!; sleep 2; }
+          rec_stop() { kill -INT $REC; wait $REC || true; sleep 1; }
+          demo_launch() { SIMCTL_CHILD_DRIFIE_DOCK_DEMO=player xcrun simctl launch booted com.jamify.app; sleep 5; }
+
           xcrun simctl install booted "$APP"
-          mkdir -p sim-test-output
-          xcrun simctl io booted recordVideo --codec=h264 --force sim-test-output/player-test.mp4 &
-          REC=$!
-          sleep 3
-          SIMCTL_CHILD_DRIFIE_DOCK_DEMO=player xcrun simctl launch booted com.jamify.app
-          sleep 5
-          cd sim-test-output
-          maestro test ../maestro/player.yaml > maestro.log 2>&1 || echo "MAESTRO FAILED" > maestro-failed.txt
-          tail -n 60 maestro.log
-          cp -R ~/.maestro/tests ./maestro-debug 2>/dev/null || true
-          cd ..
-          kill -INT $REC
-          wait $REC || true
+
+          # 1) Full-screen player flow
+          rec_start player-test
+          demo_launch
+          (cd "$OUT" && maestro test ../maestro/player.yaml > maestro-player.log 2>&1 || echo "PLAYER FLOW FAILED" > player-failed.txt)
+          rec_stop
+          tail -n 80 "$OUT/maestro-player.log"
+          xcrun simctl terminate booted com.jamify.app || true
+
+          # 2) Dock flow: scroll merge, merged controls, themes, tint
+          rec_start dock-test
+          demo_launch
+          (cd "$OUT" && maestro test ../maestro/dock.yaml > maestro-dock.log 2>&1 || echo "DOCK FLOW FAILED" > dock-failed.txt)
+          rec_stop
+          tail -n 80 "$OUT/maestro-dock.log"
+
+          # 3) Kill + relaunch: theme and tint must still be applied
+          rec_start relaunch-test
+          xcrun simctl terminate booted com.jamify.app || true
           sleep 2
-          ls -la sim-test-output
+          demo_launch
+          sleep 2
+          xcrun simctl io booted screenshot "$OUT/relaunch-theme-persisted.png"
+          rec_stop
+          xcrun simctl terminate booted com.jamify.app || true
+
+          # 4) Launch time: old web bundle vs new, cold (first launch) and warm
+          for variant in before after; do
+            rm -rf /tmp/launch.app
+            cp -R "$APP" /tmp/launch.app
+            if [ "$variant" = before ]; then
+              rm -rf /tmp/launch.app/public
+              mkdir -p /tmp/launch.app/public
+              unzip -q ios/test-fixtures/launch-before-dist.zip -d /tmp/launch.app/public
+            fi
+            xcrun simctl uninstall booted com.jamify.app || true
+            xcrun simctl install booted /tmp/launch.app
+            for run in cold warm; do
+              rec_start "launch-$variant-$run"
+              date +%s.%N > "$OUT/launch-$variant-$run.t0"
+              SIMCTL_CHILD_DRIFIE_TEST_UNLOCK=1 xcrun simctl launch booted com.jamify.app
+              sleep 9
+              xcrun simctl io booted screenshot "$OUT/launch-$variant-$run-9s.png"
+              rec_stop
+              xcrun simctl terminate booted com.jamify.app || true
+              sleep 2
+            done
+          done
+
+          cp -R ~/.maestro/tests "$OUT/maestro-debug" 2>/dev/null || true
+          ls -la "$OUT"
           zip -qr sim-test-output.zip sim-test-output
           ls -la sim-test-output.zip
     - eas/upload_artifact:
-        name: Upload recording and screenshots
+        name: Upload recordings and screenshots
         inputs:
           type: build-artifact
           path: sim-test-output.zip

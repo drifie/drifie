@@ -12,8 +12,14 @@ import AlbumPage from "./pages/AlbumPage";
 import ProfilePage from "./pages/ProfilePage";
 import "./index.css";
 import { applyGlassTint, loadGlassTint } from "./lib/glass";
+import { applyColorTheme, loadColorTheme, DEFAULT_THEME } from "./lib/themes";
 
 applyGlassTint(loadGlassTint());
+// Restore the colour theme synchronously so the first frame is already themed.
+{
+  const savedTheme = loadColorTheme();
+  if (savedTheme !== DEFAULT_THEME) applyColorTheme(savedTheme, false);
+}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

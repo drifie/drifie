@@ -12,6 +12,7 @@ import { useDock } from "../lib/dock";
 import { installSpringVars } from "../lib/motion";
 import { morphDock, snapshotDock, type DockSnap } from "../lib/dockMorph";
 import { hasNativeDock, onDockCommand, postDock } from "../lib/nativeDock";
+import { postAppearance } from "../lib/themes";
 import { startServerKeepAlive } from "../lib/socket";
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -164,6 +165,10 @@ export default function AppShell() {
     }, 150);
     return () => window.clearInterval(iv);
   }, []);
+  // Colour theme + glass tint -> Swift as soon as the native dock is found.
+  React.useEffect(() => {
+    if (nativeDock) postAppearance();
+  }, [nativeDock]);
   // Nav state -> Swift (active tab, collapsed, hidden, theme).
   React.useEffect(() => {
     if (!nativeDock) return;
@@ -307,15 +312,9 @@ export default function AppShell() {
   }, []);
 
   // Splash: disc logo scales in, holds briefly, then fades away.
-  const [splashPhase, setSplashPhase] = React.useState<0 | 1 | 2>(0);
-  React.useEffect(() => {
-    const t1 = setTimeout(() => setSplashPhase(1), 1150);
-    const t2 = setTimeout(() => setSplashPhase(2), 1650);
-    return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-  }, []);
+  // (The old logo splash held every launch for a fixed 1.65 s; the UI now
+  // shows on the first frame and content fills in from cache.)
+  const splashPhase = 2 as 0 | 1 | 2;
 
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   React.useEffect(() => {
@@ -323,7 +322,8 @@ export default function AppShell() {
   }, [bindAudio]);
   // Keep the (free-tier) Jam server awake while the app is open.
   React.useEffect(() => {
-    startServerKeepAlive();
+    const t = setTimeout(() => startServerKeepAlive(), 2500);
+    return () => clearTimeout(t);
   }, []);
 
   // Android/system back button (native shell only): let the page

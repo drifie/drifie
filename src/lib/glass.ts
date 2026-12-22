@@ -28,4 +28,7 @@ export function saveGlassTint(value: number): void {
   } catch {
     /* ignore */
   }
+  // Native iOS dock / player read the tint through the bridge (lazy import
+  // avoids a glass <-> themes import cycle at module load).
+  void import("./themes").then((m) => m.postAppearance());
 }

@@ -1,0 +1,160 @@
+# Dock acceptance flow: scroll merge, merged controls, themes + glass tint.
+# Runs on PlayerHarnessView (real dock, demo engine, scrollable mock page).
+appId: com.jamify.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "mini-open"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1000
+    optional: true
+- takeScreenshot: d00-rest-full-mini-and-labels
+
+# 1. Slow scroll down: the mini player merges into the tab pill, labels hide,
+#    Search becomes its own circle.
+- swipe:
+    start: "50%, 62%"
+    end: "50%, 50%"
+    duration: 1400
+- takeScreenshot: d01a-half-way
+- swipe:
+    start: "50%, 62%"
+    end: "50%, 40%"
+    duration: 1400
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 900
+    optional: true
+- takeScreenshot: d01b-merged
+
+# 2. Back to the top: expands fully, labels return.
+- swipe:
+    start: "50%, 25%"
+    end: "50%, 90%"
+    duration: 500
+- swipe:
+    start: "50%, 25%"
+    end: "50%, 90%"
+    duration: 500
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1200
+    optional: true
+- takeScreenshot: d02-expanded-at-top
+
+# 3. Fast up/down repeatedly: no flicker, never stuck half merged.
+- repeat:
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 70%"
+          end: "50%, 30%"
+          duration: 180
+      - swipe:
+          start: "50%, 30%"
+          end: "50%, 70%"
+          duration: 180
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1000
+    optional: true
+- takeScreenshot: d03-after-fast-scrolls-settled
+
+# 4. Merged: play/pause works without opening the player; the pill opens it.
+- swipe:
+    start: "50%, 70%"
+    end: "50%, 35%"
+    duration: 900
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 900
+    optional: true
+- takeScreenshot: d04a-merged-playing
+- tapOn:
+    id: "mini-playpause"
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 800
+    optional: true
+- takeScreenshot: d04b-merged-paused
+- tapOn:
+    id: "mini-playpause"
+- tapOn:
+    id: "mini-open"
+- extendedWaitUntil:
+    visible:
+      id: "playpause"
+    timeout: 5000
+- takeScreenshot: d04c-player-opened-from-merged
+- tapOn:
+    id: "close"
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1000
+    optional: true
+
+# 5. Back to top, then themes + tinted glass (same "appearance" message as Profile).
+- swipe:
+    start: "50%, 25%"
+    end: "50%, 90%"
+    duration: 400
+- swipe:
+    start: "50%, 25%"
+    end: "50%, 90%"
+    duration: 400
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1000
+    optional: true
+- tapOn:
+    id: "theme-navy"
+- takeScreenshot: d05-theme-navy
+- tapOn:
+    id: "tint-toggle"
+- takeScreenshot: d06a-navy-tint-toggled
+- tapOn:
+    id: "tint-toggle"
+- takeScreenshot: d06b-navy-tint-toggled-back
+- tapOn:
+    id: "theme-burgundy"
+- takeScreenshot: d07-theme-burgundy
+- tapOn:
+    id: "theme-forest"
+- takeScreenshot: d08-theme-forest
+- tapOn:
+    id: "theme-copper"
+- takeScreenshot: d09-theme-copper
+- tapOn:
+    id: "theme-sand"
+- takeScreenshot: d10-theme-sand
+- tapOn:
+    id: "mini-open"
+- extendedWaitUntil:
+    visible:
+      id: "playpause"
+    timeout: 5000
+- takeScreenshot: d11-player-sand
+- tapOn:
+    id: "lyrics"
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 2500
+    optional: true
+- takeScreenshot: d12-lyrics-sand
+- tapOn:
+    id: "lyrics"
+- tapOn:
+    id: "close"
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1000
+    optional: true
+
+# Leave Burgundy + tint ON for the relaunch persistence check.
+- tapOn:
+    id: "theme-burgundy"
+- tapOn:
+    id: "tint-toggle"
+- takeScreenshot: d13-before-kill-burgundy

@@ -41,6 +41,60 @@ struct PlaybackClock: Equatable {
     }
 }
 
+/// Colour theme + liquid glass tint from Profile (web is the source of truth;
+/// the last value is kept in UserDefaults so the dock is themed at launch).
+struct DockAppearance: Equatable, Codable {
+    var theme = "default"
+    var isDefault = true
+    var mode = "dark"
+    var accent = "#0066FF"
+    var tint = "#FFFFFF"
+    var lyric = "#FFFFFF"
+    var bgTop = ""
+    var bgBottom = ""
+    /// 0 = clear glass, 1 = fully tinted.
+    var glassTint: Double = 0.45
+
+    var accentColor: Color { Color(hex: accent) ?? DockPalette.accent }
+    var lyricColor: Color? { isDefault ? nil : Color(hex: lyric) }
+    /// Tint layered into the glass: theme colour (or neutral white for the
+    /// default look) scaled by the Clear <-> Tinted setting.
+    var glassTintColor: Color {
+        if isDefault { return Color.white.opacity(0.02 + 0.10 * glassTint) }
+        return (Color(hex: tint) ?? .white).opacity(0.10 + 0.55 * glassTint)
+    }
+
+    static let storeKey = "drifie.appearance"
+
+    static func load() -> DockAppearance {
+        if let d = UserDefaults.standard.data(forKey: storeKey),
+           let a = try? JSONDecoder().decode(DockAppearance.self, from: d) {
+            return a
+        }
+        return DockAppearance()
+    }
+
+    func save() {
+        if let d = try? JSONEncoder().encode(self) {
+            UserDefaults.standard.set(d, forKey: Self.storeKey)
+        }
+    }
+}
+
+extension Color {
+    /// "#RRGGBB" -> Color (nil when malformed).
+    init?(hex: String) {
+        var h = hex.trimmingCharacters(in: .whitespaces)
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
+        self.init(
+            red: Double((v >> 16) & 0xFF) / 255,
+            green: Double((v >> 8) & 0xFF) / 255,
+            blue: Double(v & 0xFF) / 255
+        )
+    }
+}
+
 struct DockState: Equatable {
     var hasTrack = false
     var trackId = ""
@@ -92,6 +146,9 @@ final class DockBridge: NSObject, ObservableObject {
 
     @Published var clock = PlaybackClock()
     @Published var lyrics = NativeLyrics()
+    @Published var appearance = DockAppearance.load()
+    private var lastNextAt: CFTimeInterval = 0
+    private var lastNextTrack = ""
     private var pollTimer: Timer?
     private var lastPoll: CFTimeInterval = 0
 
@@ -168,10 +225,32 @@ final class DockBridge: NSObject, ObservableObject {
         }
     }
 
+    /// Simulator harness: feed a page message straight in (same code path as
+    /// the web layer, e.g. the "appearance" message from Profile).
+    func receiveForTest(_ d: [String: Any]) {
+        apply(d)
+    }
+
     private func apply(_ d: [String: Any]) {
         var s = state
         let kind = (d["kind"] as? String) ?? "?"
         switch kind {
+        case "appearance":
+            var a = appearance
+            a.theme = (d["theme"] as? String) ?? "default"
+            a.isDefault = (d["isDefault"] as? Bool) ?? (a.theme == "default")
+            if let v = d["mode"] as? String { a.mode = v }
+            if let v = d["accent"] as? String { a.accent = v } else if a.isDefault { a.accent = "#0066FF" }
+            if let v = d["tint"] as? String { a.tint = v }
+            if let v = d["lyric"] as? String { a.lyric = v }
+            a.bgTop = (d["bgTop"] as? String) ?? ""
+            a.bgBottom = (d["bgBottom"] as? String) ?? ""
+            if let v = d["glassTint"] as? NSNumber { a.glassTint = min(1, max(0, v.doubleValue)) }
+            if a != appearance {
+                appearance = a
+                a.save()
+            }
+            return
         case "lyrics":
             var l = NativeLyrics()
             l.trackId = (d["id"] as? String) ?? ""
@@ -271,14 +350,27 @@ final class DockBridge: NSObject, ObservableObject {
         setPlayingLocal(!wasPlaying)
     }
 
+    /// Next track. A second tap while the first skip is still in flight (same
+    /// track, < 0.6 s) is ignored so one tap can never skip twice. The clock is
+    /// not touched here: the page's <audio> poll moves it to the new song.
     func next() {
+        let now = CACurrentMediaTime()
+        if now - lastNextAt < 0.6 && state.trackId == lastNextTrack { return }
+        lastNextAt = now
+        lastNextTrack = state.trackId
         send(["type": "next"])
-        restartClockLocal()
     }
 
     func prev() {
         send(["type": "prev"])
-        restartClockLocal()
+    }
+
+    /// Long-press scanning: jump by `deltaMs` (+/-10 s) and keep playing.
+    func scan(by deltaMs: Double) {
+        let dur = clock.durationMs > 0 ? clock.durationMs : state.durationMs
+        var target = clock.position() + deltaMs
+        if dur > 0 { target = min(target, dur - 1000) }
+        seekLocal(max(0, target))
     }
 
     /// Apple Music behaviour: after 3 s "previous" restarts the song,

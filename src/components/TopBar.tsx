@@ -1,4 +1,5 @@
 import React from "react";
+import { applyColorTheme, colorThemeMode, DEFAULT_THEME } from "../lib/themes";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
@@ -38,6 +39,8 @@ export default function TopBar({
   const hostDisconnected = useJamStore((s) => s.hostDisconnected);
   const [theme, setTheme] = React.useState<"light" | "dark">(() => {
     try {
+      const forced = colorThemeMode();
+      if (forced) return forced;
       const saved = localStorage.getItem("drifie:theme");
       if (saved === "dark" || saved === "light") return saved;
       return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -53,12 +56,23 @@ export default function TopBar({
   }, []);
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
+    if (colorThemeMode()) return; // a colour theme owns the mode
     try {
       localStorage.setItem("drifie:theme", theme);
     } catch {
       /* ignore */
     }
   }, [theme]);
+  // Theme picked in Profile: follow its light/dark mode.
+  React.useEffect(() => {
+    const sync = () => {
+      const forced = colorThemeMode();
+      if (forced) setTheme(forced);
+      else setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+    };
+    window.addEventListener("drifie:colorTheme", sync);
+    return () => window.removeEventListener("drifie:colorTheme", sync);
+  }, []);
 
   // Scroll-linked chrome: hairline + compact title fade in over y 24..46
   // (listener on the shell scroller so the page tree never re-renders).
@@ -91,6 +105,14 @@ export default function TopBar({
   const toggleTheme = (e: React.MouseEvent<HTMLButtonElement>) => {
     const next = theme === "dark" ? "light" : "dark";
     const apply = () => {
+      if (colorThemeMode()) {
+        try {
+          localStorage.setItem("drifie:theme", next);
+        } catch {
+          /* ignore */
+        }
+        applyColorTheme(DEFAULT_THEME);
+      }
       document.documentElement.classList.toggle("dark", next === "dark");
       // index.html paints an inline startup colour; drop it so the
       // stylesheet colour of the new theme shows on overscroll.

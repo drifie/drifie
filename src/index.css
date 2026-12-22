@@ -1246,3 +1246,17 @@ html { scrollbar-gutter: stable; }
     animation-duration: 0.01ms !important;
   }
 }
+
+
+/* Colour themes (src/lib/themes.ts): soft background gradient behind pages. */
+html.has-theme-bg,
+html.has-theme-bg body,
+html.has-theme-bg #root {
+  background: var(--theme-bg), rgb(var(--canvas));
+  background-attachment: fixed;
+}
+html.has-theme-bg main,
+html.has-theme-bg main.bg-canvas,
+html.has-theme-bg .bg-canvas.h-full {
+  background: transparent;
+}

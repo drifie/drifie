@@ -38,6 +38,8 @@ struct FullScreenPlayer: View {
 
     private var s: DockState { bridge.state }
     private var playing: Bool { bridge.clock.playing }
+    private var look: DockAppearance { bridge.appearance }
+    private var accent: Color { look.accentColor }
     private var dark: Bool { s.isDark }
     private var fg: Color { dark ? .white : DockPalette.ink }
     private var fg2: Color { dark ? Color.white.opacity(0.62) : DockPalette.gray }
@@ -65,7 +67,7 @@ struct FullScreenPlayer: View {
                 .simultaneousGesture(sheetDragGesture)
 
                 if showLyrics {
-                    NativeLyricsView(bridge: bridge, fg: fg) {
+                    NativeLyricsView(bridge: bridge, fg: fg, highlight: look.lyricColor ?? fg) {
                         withAnimation(DockSpring.morph) { showLyrics = false }
                     }
                     .padding(.top, 8)
@@ -253,7 +255,7 @@ struct FullScreenPlayer: View {
                 let amount = max(0, 1 - abs(pos - CGFloat(i)))
                 ZStack {
                     Capsule().fill(fg.opacity(0.4))
-                    Capsule().fill(DockPalette.accent).opacity(Double(amount))
+                    Capsule().fill(accent).opacity(Double(amount))
                 }
                 .frame(width: 8 + 12 * amount, height: 8)
                 .padding(6)
@@ -291,7 +293,31 @@ struct FullScreenPlayer: View {
 
     // MARK: Background
 
+    @ViewBuilder
     private var sheetBackground: some View {
+        if !look.isDefault, let top = Color(hex: look.bgTop), let bottom = Color(hex: look.bgBottom) {
+            // Colour theme: the theme's gradient with a soft artwork glow.
+            ZStack {
+                LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
+                Circle()
+                    .fill(colors[0])
+                    .frame(width: 460, height: 460)
+                    .blur(radius: 120)
+                    .offset(x: -130, y: -260)
+                    .opacity(0.28)
+                Circle()
+                    .fill(accent)
+                    .frame(width: 420, height: 420)
+                    .blur(radius: 130)
+                    .offset(x: 150, y: -120)
+                    .opacity(0.22)
+            }
+        } else {
+            defaultBackground
+        }
+    }
+
+    private var defaultBackground: some View {
         ZStack {
             LinearGradient(
                 colors: [colors[1], colors[2], Color(red: 0.05, green: 0.05, blue: 0.07)],
@@ -343,7 +369,7 @@ struct FullScreenPlayer: View {
             } label: {
                 Image(systemName: s.liked ? "heart.fill" : "heart")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(s.liked ? DockPalette.accent : fg2)
+                    .foregroundStyle(s.liked ? accent : fg2)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
@@ -356,20 +382,22 @@ struct FullScreenPlayer: View {
 
     private var controls: some View {
         VStack(spacing: 16) {
-            ProgressScrubber(bridge: bridge, fg: fg, fg2: fg2)
+            ProgressScrubber(bridge: bridge, fg: fg, fg2: fg2, fill: look.isDefault ? fg.opacity(0.92) : accent)
             HStack(spacing: 0) {
                 smallControl(icon: "shuffle", active: s.shuffle, id: "shuffle") { bridge.shuffle() }
                 Spacer(minLength: 0)
-                smallControl(icon: "backward.end.fill", active: false, size: 22, id: "previous") {
+                TransportButton(icon: "backward.end.fill", color: fg2, id: "previous", onTap: {
                     bridge.previousOrRestart()
-                }
+                }, onScan: {
+                    bridge.scan(by: -10_000)
+                })
                 Spacer(minLength: 0)
                 Button {
                     dockHaptic(.medium)
                     bridge.togglePlay()
                 } label: {
                     ZStack {
-                        Circle().fill(DockPalette.accent).frame(width: 64, height: 64)
+                        Circle().fill(accent).frame(width: 64, height: 64)
                         Image(systemName: "play.fill")
                             .font(.system(size: 24, weight: .bold))
                             .foregroundStyle(.white)
@@ -390,7 +418,11 @@ struct FullScreenPlayer: View {
                 .accessibilityLabel(playing ? "Pause" : "Play")
                 .accessibilityIdentifier("playpause")
                 Spacer(minLength: 0)
-                smallControl(icon: "forward.end.fill", active: false, size: 22, id: "next") { bridge.next() }
+                TransportButton(icon: "forward.end.fill", color: fg2, id: "next", onTap: {
+                    bridge.next()
+                }, onScan: {
+                    bridge.scan(by: 10_000)
+                })
                 Spacer(minLength: 0)
                 smallControl(
                     icon: s.repeatMode == "one" ? "repeat.1" : "repeat",
@@ -433,7 +465,7 @@ struct FullScreenPlayer: View {
         } label: {
             Image(systemName: icon)
                 .font(.system(size: size, weight: .semibold))
-                .foregroundStyle(active ? DockPalette.accent : fg2)
+                .foregroundStyle(active ? accent : fg2)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -462,6 +494,7 @@ struct ProgressScrubber: View {
     @ObservedObject var bridge: DockBridge
     let fg: Color
     let fg2: Color
+    let fill: Color
 
     @State private var scrubbing = false
     @State private var scrubMs: Double = 0
@@ -489,7 +522,7 @@ struct ProgressScrubber: View {
                 let w = max(1, g.size.width)
                 ZStack(alignment: .leading) {
                     Capsule().fill(fg.opacity(0.22)).frame(height: trackH)
-                    Capsule().fill(fg.opacity(0.92)).frame(width: max(trackH, w * frac), height: trackH)
+                    Capsule().fill(fill).frame(width: max(trackH, w * frac), height: trackH)
                     Capsule()
                         .fill(Color.white)
                         .frame(width: thumbW, height: thumbH)
@@ -538,38 +571,73 @@ struct ProgressScrubber: View {
 
 // MARK: - Simulator UI test harness (DRIFIE_DOCK_DEMO=player)
 
-/// Real tab bar + mini player + full-screen player over a colourful mock page,
-/// driven by DockBridge's demo engine instead of the web view. Used by the
-/// EAS simulator test (maestro/player.yaml) to record the acceptance video.
+/// Theme presets for the harness (values generated from src/lib/themes.ts).
+struct DemoAppearance {
+    let id: String
+    let name: String
+    let mode: String
+    let accent: String
+    let tint: String
+    let lyric: String
+    let bgTop: String
+    let bgBottom: String
+}
+
+let demoAppearances: [DemoAppearance] = [
+    DemoAppearance(id: "navy", name: "Deep Navy", mode: "dark", accent: "#4c7dd9", tint: "#22345e", lyric: "#aec5ee", bgTop: "#172645", bgBottom: "#080c18"),
+    DemoAppearance(id: "burgundy", name: "Burgundy", mode: "dark", accent: "#a8475e", tint: "#4e1f2b", lyric: "#d8acb7", bgTop: "#33161d", bgBottom: "#11080a"),
+    DemoAppearance(id: "forest", name: "Forest", mode: "dark", accent: "#4e9a6a", tint: "#22422f", lyric: "#afd2bc", bgTop: "#182f21", bgBottom: "#080f0b"),
+    DemoAppearance(id: "copper", name: "Copper", mode: "dark", accent: "#b5733f", tint: "#52341d", lyric: "#dec0a9", bgTop: "#362416", bgBottom: "#110c09"),
+    DemoAppearance(id: "sand", name: "Sand", mode: "light", accent: "#9c7a4e", tint: "#d9c7a8", lyric: "#755c3b", bgTop: "#e7ddce", bgBottom: "#f5f1e9"),
+]
+
+/// Real dock + mini player + full-screen player over a colourful mock page,
+/// driven by DockBridge's demo engine instead of the web view. The page's
+/// scroll offset feeds the dock merge exactly like the web layer does; the
+/// theme chips and tint switch send the same "appearance" message as
+/// Profile. Used by the EAS simulator test to record the acceptance video.
 struct PlayerHarnessView: View {
     @StateObject private var bridge = DockBridge()
+
+    private var look: DockAppearance { bridge.appearance }
+    private var light: Bool { !look.isDefault && look.mode == "light" }
+    private var ink: Color { light ? DockPalette.ink : .white }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Listen Now")
                     .font(.system(size: 34, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(ink)
                     .padding(.top, 70)
-                ForEach(0..<12, id: \.self) { i in
+                themeControls
+                ForEach(0..<14, id: \.self) { i in
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [
-                                    Color(hue: Double(i) / 12, saturation: 0.7, brightness: 0.9),
-                                    Color(hue: Double(i) / 12 + 0.08, saturation: 0.8, brightness: 0.6),
+                                    Color(hue: Double(i) / 14, saturation: 0.55, brightness: 0.8),
+                                    Color(hue: Double(i) / 14 + 0.08, saturation: 0.65, brightness: 0.5),
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
-                        .frame(height: 120)
+                        .frame(height: 110)
+                        .overlay(alignment: .bottomLeading) {
+                            Text("Mix \(i + 1)")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(12)
+                        }
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 200)
+            .padding(.bottom, 220)
         }
-        .background(Color.black)
+        .modifier(ScrollFeed(bridge: bridge))
+        .accessibilityIdentifier("page")
+        .background(pageBackground.ignoresSafeArea())
         .ignoresSafeArea()
         .onAppear {
             bridge.startDemoPlayer()
@@ -582,5 +650,148 @@ struct PlayerHarnessView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var pageBackground: some View {
+        if !look.isDefault, let top = Color(hex: look.bgTop), let bottom = Color(hex: look.bgBottom) {
+            LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
+        } else {
+            Color.black
+        }
+    }
+
+    private var themeControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    chip("Drifie", id: "theme-default", selected: look.isDefault) { setTheme(nil) }
+                    ForEach(demoAppearances, id: \.id) { a in
+                        chip(a.name, id: "theme-\(a.id)", selected: look.theme == a.id) { setTheme(a) }
+                    }
+                }
+            }
+            chip(look.glassTint > 0.5 ? "Tinted glass: ON" : "Tinted glass: OFF", id: "tint-toggle", selected: look.glassTint > 0.5) {
+                var m: [String: Any] = currentMessage()
+                m["glassTint"] = look.glassTint > 0.5 ? 0.0 : 1.0
+                bridge.receiveForTest(m)
+            }
+        }
+    }
+
+    private func chip(_ title: String, id: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(selected ? Color.white : ink)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(Capsule().fill(selected ? look.accentColor : ink.opacity(0.12)))
+        }
+        .accessibilityIdentifier(id)
+    }
+
+    private func currentMessage() -> [String: Any] {
+        if let a = demoAppearances.first(where: { $0.id == look.theme }) { return message(a) }
+        return ["kind": "appearance", "theme": "default", "isDefault": true, "glassTint": look.glassTint]
+    }
+
+    private func message(_ a: DemoAppearance) -> [String: Any] {
+        [
+            "kind": "appearance", "theme": a.id, "isDefault": false, "mode": a.mode,
+            "accent": a.accent, "tint": a.tint, "lyric": a.lyric,
+            "bgTop": a.bgTop, "bgBottom": a.bgBottom, "glassTint": look.glassTint,
+        ]
+    }
+
+    private func setTheme(_ a: DemoAppearance?) {
+        if let a = a {
+            bridge.receiveForTest(message(a))
+            bridge.state.theme = a.mode
+        } else {
+            bridge.receiveForTest(["kind": "appearance", "theme": "default", "isDefault": true, "glassTint": look.glassTint])
+            bridge.state.theme = "dark"
+        }
+    }
+}
+
+/// Page scroll offset -> dock (same signal the web layer posts).
+struct ScrollFeed: ViewModifier {
+    let bridge: DockBridge
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top
+            } action: { _, y in
+                bridge.onScroll?(max(0, y))
+            }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Transport button (previous / next)
+
+/// Tap = skip (previous restarts after 3 s). Hold >= 0.45 s = scan by
+/// +/-10 s, repeating every 0.5 s while held, song keeps playing. Both come
+/// from ONE gesture, so a tap and a long press can never fire together.
+struct TransportButton: View {
+    let icon: String
+    let color: Color
+    let id: String
+    let onTap: () -> Void
+    let onScan: () -> Void
+
+    @State private var pressed = false
+    @State private var scanned = false
+    @State private var timer: Timer?
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(color)
+            .frame(width: 44, height: 44)
+            .scaleEffect(pressed ? 0.86 : 1)
+            .animation(pressed ? DockSpring.pressDown : DockSpring.press, value: pressed)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !pressed else { return }
+                        pressed = true
+                        scanned = false
+                        dockHaptic(.light)
+                        startHoldTimer()
+                    }
+                    .onEnded { _ in
+                        let wasScan = scanned
+                        stopTimer()
+                        pressed = false
+                        if !wasScan { onTap() }
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(id == "next" ? "Next" : "Previous")
+            .accessibilityIdentifier(id)
+            .accessibilityAction { onTap() }
+            .onDisappear { stopTimer() }
+    }
+
+    private func startHoldTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { _ in
+            scanned = true
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onScan()
+            timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in onScan() }
+        }
+    }
+
+    private func stopTimer() {
+        timer?.invalidate()
+        timer = nil
     }
 }

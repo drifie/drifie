@@ -11,6 +11,7 @@ import {
 } from "../lib/downloads";
 import { fileToAvatar, loadAvatar, saveAvatar } from "../lib/avatar";
 import { loadGlassTint, saveGlassTint } from "../lib/glass";
+import { THEMES, DEFAULT_THEME, applyColorTheme, loadColorTheme, themeSwatch } from "../lib/themes";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 
 export default function ProfilePage() {
@@ -23,6 +24,11 @@ export default function ProfilePage() {
   const personalQueue = useJamStore((s) => s.personalQueue);
   // Liquid Glass tint (Clear 0 .. Tinted 100), applied live app-wide.
   const [glassTint, setGlassTint] = React.useState(loadGlassTint);
+  const [colorTheme, setColorTheme] = React.useState(loadColorTheme);
+  const pickTheme = (id: string) => {
+    setColorTheme(id);
+    applyColorTheme(id);
+  };
   const personalIdx = useJamStore((s) => s.personalIdx);
   const glassPreviewArt =
     (personalIdx >= 0 ? personalQueue[personalIdx]?.thumbnail : "") || LOCAL_TRACKS[0]?.thumbnail || "";
@@ -211,6 +217,49 @@ export default function ProfilePage() {
           />
           <p className="text-[13px] leading-[18px] text-ink-secondary mt-2">
             Clear lets the music artwork show through the bars. Tinted makes them more frosted and easier to read.
+          </p>
+        </div>
+      </section>
+
+      <section className="mt-7 max-w-2xl mx-auto w-full">
+        <h3 className="title-22 mb-3">Themes</h3>
+        <div className="bg-surface rounded-[22px] p-4">
+          <div className="grid grid-cols-4 sm:grid-cols-5 gap-x-2 gap-y-4">
+            {[{ id: DEFAULT_THEME, name: "Drifie", swatch: "linear-gradient(135deg, #F6F5F1 0%, #F6F5F1 48%, #0E0F12 52%, #0066FF 100%)" },
+              ...THEMES.map((t) => ({ id: t.id, name: t.name, swatch: themeSwatch(t) }))].map((t) => {
+              const selected = colorTheme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => pickTheme(t.id)}
+                  aria-pressed={selected}
+                  aria-label={`${t.name} theme`}
+                  className="flex flex-col items-center gap-1.5 transition-transform active:scale-95"
+                >
+                  <span
+                    className={`relative h-12 w-12 rounded-full ring-offset-2 ring-offset-surface transition-shadow ${
+                      selected ? "ring-2 ring-accent" : "ring-1 ring-hairline"
+                    }`}
+                    style={{ background: t.swatch }}
+                  >
+                    {selected && (
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="white" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" style={{ filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.5))" }}>
+                          <path d="M5 12.5l4.5 4.5L19 7.5" />
+                        </svg>
+                      </span>
+                    )}
+                  </span>
+                  <span className={`text-[11px] leading-[14px] text-center ${selected ? "text-ink-primary font-semibold" : "text-ink-secondary"}`}>
+                    {t.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[13px] leading-[18px] text-ink-secondary mt-4">
+            Changes the background, accent, glass tint and lyrics colour everywhere. Drifie is the original look.
           </p>
         </div>
       </section>

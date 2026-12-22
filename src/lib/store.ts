@@ -1,4 +1,7 @@
 import { create } from "zustand";
+
+// A suggestion fetch for "next at the end of the queue" is in flight.
+let nextPending = false;
 import type { RoomSnapshot, Track } from "./types";
 import { getSocket } from "./socket";
 import { apiOrigin } from "./config";
@@ -242,6 +245,57 @@ function loadHistory(): JamState["history"] {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Instant launch: last session + last browse results from local storage.
+// ---------------------------------------------------------------------------
+const SESSION_KEY = "drifie:session";
+const BROWSE_KEY = "drifie:browseCache";
+
+function loadSession(): { queue: Track[]; idx: number; positionMs: number } {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (raw) {
+      const v = JSON.parse(raw);
+      const queue = Array.isArray(v?.queue) ? (v.queue as Track[]) : [];
+      const idx = Number.isInteger(v?.idx) ? v.idx : -1;
+      if (queue.length > 0 && idx >= 0 && idx < queue.length) {
+        return { queue, idx, positionMs: Math.max(0, Number(v.positionMs) || 0) };
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return { queue: [], idx: -1, positionMs: 0 };
+}
+
+function loadBrowse(): { results: Track[]; playlists: SaavnPlaylist[]; artists: SaavnArtist[] } {
+  try {
+    const raw = localStorage.getItem(BROWSE_KEY);
+    if (raw) {
+      const v = JSON.parse(raw);
+      return {
+        results: Array.isArray(v?.results) ? v.results : [],
+        playlists: Array.isArray(v?.playlists) ? v.playlists : [],
+        artists: Array.isArray(v?.artists) ? v.artists : [],
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { results: [], playlists: [], artists: [] };
+}
+
+function saveBrowse(v: { results: Track[]; playlists: SaavnPlaylist[]; artists: SaavnArtist[] }): void {
+  try {
+    localStorage.setItem(BROWSE_KEY, JSON.stringify(v));
+  } catch {
+    /* quota: ignore */
+  }
+}
+
+const savedSession = loadSession();
+const savedBrowse = loadBrowse();
+
 export const useJamStore = create<JamState>((set, get) => {
   const socket = getSocket();
 
@@ -471,10 +525,12 @@ export const useJamStore = create<JamState>((set, get) => {
     lastSyncAt: null,
     _lastSyncedRoomIsPlaying: null,
 
-    personalQueue: [],
-    personalIdx: -1,
+    // Last session (song + queue + position) restored paused, so the mini
+    // player is there on the very first frame.
+    personalQueue: savedSession.queue,
+    personalIdx: savedSession.idx,
     personalPlaying: false,
-    personalPositionMs: 0,
+    personalPositionMs: savedSession.positionMs,
     playIntent: false,
     hostDisconnected: false,
     hostReconnectGraceMs: null,
@@ -484,9 +540,10 @@ export const useJamStore = create<JamState>((set, get) => {
     liked: loadLiked(),
     history: loadHistory(),
 
-    searchResults: [],
-    searchPlaylists: [],
-    searchArtists: [],
+    // Last browse results (Home) from cache; fresh ones replace them in place.
+    searchResults: savedBrowse.results,
+    searchPlaylists: savedBrowse.playlists,
+    searchArtists: savedBrowse.artists,
     searchedTerms: loadSearched(),
 
     bindAudio: (el) => set({ audioRef: el }),
@@ -585,17 +642,29 @@ export const useJamStore = create<JamState>((set, get) => {
       if (nextIdx >= personalQueue.length) {
         if (repeatMode === "all" && personalQueue.length > 0) {
           nextIdx = shuffle ? randomIdx() : 0;
-        } else if (auto && personalQueue[personalIdx]?.source === "jiosaavn") {
-          // Endless radio: queue suggestions of the finished song and
-          // keep playing (Apple Music autoplay behaviour).
+        } else if (!auto || personalQueue[personalIdx]?.source === "jiosaavn") {
+          // Endless radio (Apple Music autoplay): queue suggestions for the
+          // current song and move to the first one. A manual Next never
+          // stops playback or rewinds: while suggestions load the current
+          // song keeps playing, and if none are found it just continues.
+          if (nextPending) return;
+          nextPending = true;
           const cur = personalQueue[personalIdx];
           const baseQueue = personalQueue;
           void (async () => {
             try {
-              const fresh = (await getJioSaavnSuggestions(cur.id, 15)).filter(
+              let seedId = cur.source === "jiosaavn" ? cur.id : "";
+              if (!seedId) {
+                const hit = (await searchJioSaavn(`${cur.title} ${cur.artist}`, 1))[0];
+                seedId = hit?.id ?? "";
+              }
+              if (!seedId) throw new Error("no seed");
+              const fresh = (await getJioSaavnSuggestions(seedId, 15)).filter(
                 (t) => !baseQueue.some((x) => x.id === t.id),
               );
               if (fresh.length === 0) throw new Error("no suggestions");
+              // The user may have picked another song meanwhile.
+              if (get().personalQueue !== baseQueue || get().personalIdx !== personalIdx) return;
               const merged = [...baseQueue, ...fresh];
               set({
                 personalQueue: merged,
@@ -604,13 +673,17 @@ export const useJamStore = create<JamState>((set, get) => {
                 personalPlaying: true,
                 playIntent: true,
               });
-
               const ar = get().audioRef;
               if (ar) ar.play().catch(() => {});
               get()._syncPersonal();
             } catch {
-              set({ personalPlaying: false, personalPositionMs: 0, playIntent: false });
-              get()._syncPersonal();
+              // Song finished on its own with nothing to follow: stop at the end.
+              if (auto) {
+                set({ personalPlaying: false, personalPositionMs: 0, playIntent: false });
+                get()._syncPersonal();
+              }
+            } finally {
+              nextPending = false;
             }
           })();
           return;
@@ -627,7 +700,10 @@ export const useJamStore = create<JamState>((set, get) => {
     },
     personalPrev() {
       const { personalIdx } = get();
-      if (personalIdx <= 0) return;
+      if (personalIdx <= 0) {
+        if (personalIdx === 0) get().personalSeek(0);
+        return;
+      }
       set({ personalIdx: personalIdx - 1, personalPositionMs: 0, personalPlaying: true, playIntent: true });
       const { audioRef } = get();
       if (audioRef) audioRef.play().catch(() => {});
@@ -917,6 +993,9 @@ export const useJamStore = create<JamState>((set, get) => {
             searchPlaylists: playlists,
             searchArtists: artists,
           });
+          if (opts?.record === false) {
+            saveBrowse({ results: [...songs, ...flacTracks], playlists, artists });
+          }
           return;
         }
       } catch {
@@ -1304,6 +1383,19 @@ async _syncAudio(room) {
         if (!wasMuted) audioRef.muted = true;
         audioRef.src = audioUrl;
         audioRef.load();
+        // Restored session (or a reload after a seek): continue where it was.
+        if (personalPositionMs > 1000) {
+          const startAt = personalPositionMs / 1000;
+          const onMeta = () => {
+            try {
+              if (audioRef.currentTime < 0.5) audioRef.currentTime = startAt;
+            } catch {
+              /* ignore */
+            }
+            audioRef.removeEventListener("loadedmetadata", onMeta);
+          };
+          audioRef.addEventListener("loadedmetadata", onMeta);
+        }
         const onCanPlay = () => {
           if (personalPlaying && audioRef.paused) {
             audioRef.play().catch(() => {});
@@ -1328,3 +1420,31 @@ async _syncAudio(room) {
     },
   } as JamState;
 });
+
+// Persist the personal session (queue around the current song + position)
+// so the next launch restores it instantly. Cheap: only on song/queue change
+// and when the app goes to the background.
+function persistSession(): void {
+  try {
+    const st = useJamStore.getState();
+    if (st.room || st.personalIdx < 0) return;
+    const start = Math.max(0, st.personalIdx - 20);
+    const queue = st.personalQueue.slice(start, st.personalIdx + 30);
+    const positionMs = st.audioRef ? Math.round(st.audioRef.currentTime * 1000) : st.personalPositionMs;
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ queue, idx: st.personalIdx - start, positionMs }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+useJamStore.subscribe((s, prev) => {
+  if (s.personalQueue !== prev.personalQueue || s.personalIdx !== prev.personalIdx) persistSession();
+});
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") persistSession();
+  });
+  window.addEventListener("pagehide", persistSession);
+}

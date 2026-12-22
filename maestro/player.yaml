@@ -7,10 +7,12 @@
 appId: com.jamify.app
 ---
 - extendedWaitUntil:
-    visible: "Golden Hour"
+    visible:
+      id: "mini-open"
     timeout: 20000
 - takeScreenshot: 00-home-mini-player
-- tapOn: "Golden Hour"
+- tapOn:
+    id: "mini-open"
 - extendedWaitUntil:
     visible:
       id: "playpause"
@@ -108,29 +110,53 @@ appId: com.jamify.app
     optional: true
 - takeScreenshot: 08-tapped-middle
 
-# 4. Next, then previous at once (< 3 s: previous track), then previous after 4 s (restarts the song)
+# 4. Forward = next track, keeps playing (no stop, no jump back)
 - tapOn:
     id: "next"
-- takeScreenshot: 09-next-track
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1500
+    optional: true
+- takeScreenshot: 09-next-track-playing
+
+# Previous twice (paused first so Maestro is quick and time stands still):
+# 1st tap after 3 s restarts the song, 2nd tap goes to the previous track.
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 3500
+    optional: true
+- tapOn:
+    id: "playpause"
+- takeScreenshot: 10a-paused-after-3s
 - tapOn:
     id: "previous"
+- takeScreenshot: 10b-previous-1-restarted
+- tapOn:
+    id: "previous"
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1200
+    optional: true
+- takeScreenshot: 10c-previous-2-previous-track
+
+# Long-press forward: scans ahead +10 s steps, same song keeps playing
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1500
+    optional: true
+- takeScreenshot: 11a-before-long-press
+- longPressOn:
+    id: "next"
 - extendedWaitUntil:
     visible: "zz-sleep"
     timeout: 800
     optional: true
-- takeScreenshot: 10-previous-track
-- extendedWaitUntil:
-    visible: "zz-sleep"
-    timeout: 4500
-    optional: true
-- takeScreenshot: 11a-before-previous-after-4s
-- tapOn:
+- takeScreenshot: 11b-after-long-press-same-song-later
+
+# Long-press previous: scans back
+- longPressOn:
     id: "previous"
-- extendedWaitUntil:
-    visible: "zz-sleep"
-    timeout: 600
-    optional: true
-- takeScreenshot: 11b-previous-restarted-song
+- takeScreenshot: 11c-after-long-press-previous
 
 # 6. Lyrics on the track that has them: open, highlight moves with the song, close
 - tapOn:

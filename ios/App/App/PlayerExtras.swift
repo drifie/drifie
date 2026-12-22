@@ -177,6 +177,8 @@ struct Tonearm: View {
 struct NativeLyricsView: View {
     @ObservedObject var bridge: DockBridge
     let fg: Color
+    /// Active line colour (theme lyrics highlight, or the text colour).
+    let highlight: Color
     let onClose: () -> Void
 
     /// When lyrics for this track started being awaited (spinner time limit).
@@ -206,7 +208,8 @@ struct NativeLyricsView: View {
                     LyricsScroller(
                         lines: ly.lines,
                         active: Self.activeIndex(ly.lines, bridge.clock.position()),
-                        fg: fg
+                        fg: fg,
+                        highlight: highlight
                     ) { t in bridge.seekLocal(t) }
                 }
             }
@@ -252,6 +255,7 @@ struct LyricsScroller: View {
     let lines: [LyricLine]
     let active: Int
     let fg: Color
+    let highlight: Color
     let onSeek: (Double) -> Void
 
     var body: some View {
@@ -295,7 +299,7 @@ struct LyricsScroller: View {
         return Text(l.text.isEmpty ? "\u{266A}" : l.text)
             .font(.system(size: 28, weight: .bold))
             .tracking(-0.4)
-            .foregroundStyle(fg.opacity(isActive ? 1 : 0.35))
+            .foregroundStyle(isActive ? highlight : fg.opacity(0.35))
             .blur(radius: blur)
             .scaleEffect(isActive ? 1.0 : 0.97, anchor: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)

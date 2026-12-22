@@ -37,6 +37,17 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         DockDebug.shared.add("wb")
         configuration.userContentController.add(WeakScriptHandler(self), name: "drifieHaptic")
         configuration.userContentController.add(WeakScriptHandler(self), name: "drifieDock")
+        // Simulator launch-time test only (env var never set in real use):
+        // skip the password lock so the home screen can be timed.
+        if ProcessInfo.processInfo.environment["DRIFIE_TEST_UNLOCK"] == "1" {
+            configuration.userContentController.addUserScript(
+                WKUserScript(
+                    source: "try{localStorage.setItem('drifie:unlocked','1')}catch(e){}",
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: true
+                )
+            )
+        }
         let created = super.webView(with: frame, configuration: configuration)
         dock?.attach(created)
         return created
