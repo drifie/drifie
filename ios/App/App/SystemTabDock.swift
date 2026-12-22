@@ -258,10 +258,7 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
         host.overrideUserInterfaceStyle = overrideUserInterfaceStyle
         host.view.backgroundColor = .clear
         dockHaptic(.light)
-        present(host, animated: false) { [weak self] in
-            // The morph starts exactly on the pill; hide the real one meanwhile.
-            self?.accessoryHost?.view.alpha = 0
-        }
+        present(host, animated: false)
     }
 
     /// Pinned search field: the same system Liquid Glass as the tab bar, placed
@@ -438,7 +435,7 @@ struct PlayerMorph: View, Animatable {
         // Pill content (artwork + title + buttons) fades out early.
         let miniFade = Double(max(0, 1 - q * 3))
         // Travelling artwork: pill slot -> big cover (cover page only).
-        let travelling = artPage == 0 && q > 0.001 && q < 0.999
+        let travelling = artPage == 0 && q < 0.999
         let art = min(max(1, W - 48), 340)
         let coverScale: CGFloat = bridge.clock.playing ? 1 : 0.94
         let bigArt = art * coverScale
@@ -466,7 +463,10 @@ struct PlayerMorph: View, Animatable {
         let tW = Self.lerp(max(40, pill.width - 150), titleFrame.width * scale, q)
         let titleSize = Self.lerp(14, 20 * scale, q)
         let artistSize = Self.lerp(12, 14 * scale, q)
-        let morphing = q > 0.001 && q < 0.999
+        let morphing = q < 0.999
+        // Last / first 15%: the card crossfades with the real glass pill
+        // underneath, so the morph lands exactly on it (no colour pop).
+        let cardFade = Double(min(1, q / 0.15))
 
         return ZStack(alignment: .topLeading) {
             // Dim behind the player (the app also scales to 0.96 there).
@@ -495,7 +495,8 @@ struct PlayerMorph: View, Animatable {
                 .frame(width: W, height: H)
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: w, height: h, alignment: .topLeading)
-                AccessoryMiniPlayer(bridge: bridge, onOpen: {})
+                // Pill buttons only: artwork + title are the travelling views.
+                AccessoryMiniPlayer(bridge: bridge, onOpen: {}, chromeOnly: true)
                     .frame(width: pill.width, height: pill.height)
                     .opacity(miniFade)
                     .allowsHitTesting(false)
@@ -503,6 +504,7 @@ struct PlayerMorph: View, Animatable {
             .frame(width: w, height: h, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .offset(x: x, y: y)
+            .opacity(cardFade)
 
             if morphing && titleKnown {
                 VStack(alignment: .leading, spacing: 0) {
@@ -517,6 +519,7 @@ struct PlayerMorph: View, Animatable {
                 }
                 .frame(width: max(1, tW), alignment: .leading)
                 .offset(x: tX, y: tY)
+                .opacity(cardFade)
                 .allowsHitTesting(false)
             }
 
@@ -524,6 +527,7 @@ struct PlayerMorph: View, Animatable {
                 ArtworkView(url: bridge.state.artwork, size: artS, corner: artCorner)
                     .shadow(color: Color.black.opacity(0.3 * Double(q)), radius: 20 * q, x: 0, y: 10 * q)
                     .offset(x: artX, y: artY)
+                    .opacity(cardFade)
                     .allowsHitTesting(false)
             }
         }
@@ -537,6 +541,8 @@ struct PlayerMorph: View, Animatable {
 struct AccessoryMiniPlayer: View {
     @ObservedObject var bridge: DockBridge
     let onOpen: () -> Void
+    /// Player morph overlay: only the buttons (artwork + title travel).
+    var chromeOnly: Bool = false
     @State private var slide: CGFloat = 0
     @State private var fade: Double = 1
 
@@ -566,7 +572,7 @@ struct AccessoryMiniPlayer: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .offset(x: slide)
-                .opacity(fade)
+                .opacity(chromeOnly ? 0 : fade)
                 .contentShape(Rectangle())
                 .onTapGesture { onOpen() }
                 .accessibilityElement(children: .combine)
