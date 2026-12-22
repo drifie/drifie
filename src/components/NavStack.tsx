@@ -152,6 +152,10 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
     const end = () => {
       if (done) return;
       done = true;
+      // Pop: hide the leaving page BEFORE cancelling its animation. Cancelling
+      // drops the transform, and for one frame the page would jump back on
+      // top of the screen before React removes it (the "glimpse").
+      if (phase.kind === "pop") fromEl.style.visibility = "hidden";
       anims.forEach((a) => a.cancel());
       finish();
     };
@@ -288,8 +292,12 @@ export default function NavStack({ scrollRef }: { scrollRef: React.RefObject<HTM
                 if (el) shadeRefs.current.set(e.key, el);
                 else shadeRefs.current.delete(e.key);
               }}
-              className="nav-shade pointer-events-none absolute inset-0 bg-black"
-              style={{ opacity: 0 }}
+              className="nav-shade pointer-events-none absolute inset-x-0 bg-black"
+              style={{
+                opacity: 0,
+                top: "calc(-1 * (env(safe-area-inset-top) + 52px))",
+                bottom: "calc(-1 * (env(safe-area-inset-bottom) + 156px))",
+              }}
             />
           </div>
         );
