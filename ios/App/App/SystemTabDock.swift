@@ -380,8 +380,11 @@ struct SystemPlayerScreen: View {
         onDepth(target, true)
         let distance = target - progress
         let relative = abs(distance) > 0.001 ? max(0, min(12, abs(velocity) / abs(distance))) : 0
-        let stiffness = pow(2 * Double.pi / 0.45, 2)
-        let damping = 4 * Double.pi * 0.82 / 0.45
+        // Response 0.5, damping 0.92: decelerates smoothly into the end. (With
+        // more bounce the overshoot past 0 / 1 was clamped and the motion
+        // stopped dead at full speed.)
+        let stiffness = pow(2 * Double.pi / 0.5, 2)
+        let damping = 4 * Double.pi * 0.92 / 0.5
         withAnimation(.interpolatingSpring(mass: 1, stiffness: stiffness, damping: damping, initialVelocity: Double(relative))) {
             progress = target
         }
@@ -461,8 +464,8 @@ struct PlayerMorph: View, Animatable {
         let tX = Self.lerp(fromTX, toTX, q)
         let tY = Self.lerp(fromTY, toTY, q)
         let tW = Self.lerp(max(40, pill.width - 150), titleFrame.width * scale, q)
-        let titleSize = Self.lerp(14, 20 * scale, q)
-        let artistSize = Self.lerp(12, 14 * scale, q)
+        // Title drawn once at its final 20 pt and scaled (14 pt at the pill).
+        let titleScale = Self.lerp(14, 20 * scale, q) / 20
         let morphing = q < 0.999
         // Last / first 15%: the card crossfades with the real glass pill
         // underneath, so the morph lands exactly on it (no colour pop).
@@ -509,23 +512,26 @@ struct PlayerMorph: View, Animatable {
             if morphing && titleKnown {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(bridge.state.title)
-                        .font(.system(size: titleSize, weight: .bold))
+                        .font(.system(size: 20, weight: .bold))
                         .foregroundStyle(DockPalette.primary(dark))
                         .lineLimit(1)
                     Text(bridge.state.artist)
-                        .font(.system(size: artistSize))
+                        .font(.system(size: 14))
                         .foregroundStyle(DockPalette.secondary(dark))
                         .lineLimit(1)
                 }
-                .frame(width: max(1, tW), alignment: .leading)
+                .frame(width: max(1, tW / max(titleScale, 0.05)), alignment: .leading)
+                .scaleEffect(titleScale, anchor: .topLeading)
                 .offset(x: tX, y: tY)
                 .opacity(cardFade)
                 .allowsHitTesting(false)
             }
 
             if travelling {
-                ArtworkView(url: bridge.state.artwork, size: artS, corner: artCorner)
-                    .shadow(color: Color.black.opacity(0.3 * Double(q)), radius: 20 * q, x: 0, y: 10 * q)
+                let artScale = artS / max(bigArt, 1)
+                ArtworkView(url: bridge.state.artwork, size: bigArt, corner: artCorner / max(artScale, 0.01))
+                    .shadow(color: Color.black.opacity(0.3 * Double(q)), radius: 20, x: 0, y: 10)
+                    .scaleEffect(artScale, anchor: .topLeading)
                     .offset(x: artX, y: artY)
                     .opacity(cardFade)
                     .allowsHitTesting(false)
