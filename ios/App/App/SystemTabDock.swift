@@ -383,8 +383,11 @@ struct SystemPlayerScreen: View {
         // Response 0.5, damping 0.92: decelerates smoothly into the end. (With
         // more bounce the overshoot past 0 / 1 was clamped and the motion
         // stopped dead at full speed.)
-        let stiffness = pow(2 * Double.pi / 0.5, 2)
-        let damping = 4 * Double.pi * 0.92 / 0.5
+        // Close lands quicker (0.38, no bounce) so it doesn't linger at the pill.
+        let response = target < 0.5 ? 0.38 : 0.5
+        let ratio = target < 0.5 ? 1.0 : 0.92
+        let stiffness = pow(2 * Double.pi / response, 2)
+        let damping = 4 * Double.pi * ratio / response
         withAnimation(.interpolatingSpring(mass: 1, stiffness: stiffness, damping: damping, initialVelocity: Double(relative))) {
             progress = target
         }
@@ -395,7 +398,7 @@ struct SystemPlayerScreen: View {
         guard !closing else { return }
         closing = true
         animate(to: 0, velocity: velocity)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { onDismissed() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onDismissed() }
     }
 }
 
@@ -428,10 +431,16 @@ struct PlayerMorph: View, Animatable {
         let H = max(size.height, 1)
         let q = min(1, max(0, p))
         // Frame: pill -> full screen, same continuous motion.
+        // Vertical growth eases in over the first 30% (Hermite: same value and
+        // speed as linear at 0.3): near the pill the card's top edge and
+        // height settle onto the pill quickly, so no strip of the player
+        // colour hangs above the pill at the end of a close.
+        let a: CGFloat = 0.3
+        let ev = q < a ? (2 / a) * q * q - q * q * q / (a * a) : q
         let x = Self.lerp(pill.minX, 0, q)
-        let y = Self.lerp(pill.minY, 0, q)
+        let y = Self.lerp(pill.minY, 0, ev)
         let w = Self.lerp(pill.width, W, q)
-        let h = Self.lerp(pill.height, H, q)
+        let h = Self.lerp(pill.height, H, ev)
         let scale = w / W
         // Corners: pill radius -> screen-like radius, square once fully open.
         let radius = q >= 0.999 ? 0 : Self.lerp(pill.height / 2, 44, q)
