@@ -64,7 +64,7 @@ final class PassthroughTabController: UIViewController {
 final class SystemTabDockController: UITabBarController, UITabBarControllerDelegate {
     private let bridge: DockBridge
     private var bag = Set<AnyCancellable>()
-    private var tabs: [PassthroughTabController] = []
+    private var tabPages: [PassthroughTabController] = []
     private var accessoryHost: UIHostingController<AccessoryMiniPlayer>?
     private var lastScrollY: CGFloat = 0
     private var applying = false
@@ -90,7 +90,7 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
             ("Jam", "person.2", "person.2.fill"),
             ("Library", "square.stack", "square.stack.fill"),
         ]
-        tabs = items.enumerated().map { i, item in
+        tabPages = items.enumerated().map { i, item in
             let vc = PassthroughTabController()
             vc.tabBarItem = UITabBarItem(
                 title: item.0,
@@ -100,7 +100,7 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
             vc.tabBarItem.tag = i
             return vc
         }
-        setViewControllers(tabs, animated: false)
+        setViewControllers(tabPages, animated: false)
         tabBarMinimizeBehavior = .onScrollDown
 
         apply(bridge.state, animated: false)
@@ -134,7 +134,7 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
             setNeedsStatusBarAppearanceUpdate()
         }
 
-        let idx = max(0, min(tabs.count - 1, s.activeTab))
+        let idx = max(0, min(tabPages.count - 1, s.activeTab))
         if selectedIndex != idx { selectedIndex = idx }
 
         if isTabBarHidden != s.hidden {
@@ -164,8 +164,8 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
     /// Web page scrollTop -> proxy scroll view of the selected tab, so the
     /// system minimize-on-scroll reacts to the real page scrolling.
     private func mirrorScroll(_ y: CGFloat) {
-        guard selectedIndex >= 0, selectedIndex < tabs.count else { return }
-        let proxy = tabs[selectedIndex].proxy
+        guard selectedIndex >= 0, selectedIndex < tabPages.count else { return }
+        let proxy = tabPages[selectedIndex].proxy
         let clamped = max(0, min(y, proxy.contentSize.height - proxy.bounds.height))
         guard abs(clamped - lastScrollY) >= 0.5 else { return }
         lastScrollY = clamped
@@ -175,8 +175,8 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
     // MARK: Tabs -> web
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-        guard !applying, let idx = tabs.firstIndex(where: { $0 === viewController }) else { return }
-        lastScrollY = tabs[idx].proxy.contentOffset.y
+        guard !applying, let idx = tabPages.firstIndex(where: { $0 === viewController }) else { return }
+        lastScrollY = tabPages[idx].proxy.contentOffset.y
         bridge.state.activeTab = idx
         bridge.selectTab(idx)
     }
