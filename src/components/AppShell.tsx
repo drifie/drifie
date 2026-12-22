@@ -232,6 +232,9 @@ export default function AppShell() {
         raf = 0;
         const st = useDock.getState();
         const y = el.scrollTop;
+        // iOS 26 system tab bar: mirror the page scroll so the native bar
+        // minimizes on scroll exactly like a native app.
+        if (st.native) postDock({ kind: "scroll", y: Math.max(0, Math.round(y)) });
         if (!mobile() || st.hidden) {
           anchor = y;
           if (st.min) st.setMin(false);

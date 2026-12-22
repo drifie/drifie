@@ -289,7 +289,6 @@ struct PlayPauseIconButton: View {
 
 struct LiquidGlassDock: View {
     @ObservedObject var bridge: DockBridge
-    @ObservedObject private var dbg = DockDebug.shared
     private let demoMin: Bool?
     private let tour: Bool
 
@@ -364,23 +363,6 @@ struct LiquidGlassDock: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
-            .overlay(alignment: .top) {
-                if !tour {
-                    // Temporary on-screen diagnostics for the dock bridge (debug build only).
-                    Text("sel=\(selectedTab) act=\(s.activeTab) tap=\(bridge.dbgTapCount) L:\(dbg.log)\n\(bridge.dbgLastNav)\n\(bridge.dbgLastSend)\n\(bridge.dbgProbe)")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.yellow)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(6)
-                        .frame(maxWidth: 370)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
-                        .padding(.top, 54)
-                        .contentShape(Rectangle())
-                        .onTapGesture { bridge.dbgTapCount += 1 }
-                }
-            }
             .onChange(of: s.activeTab) { newTab in
                 // Web-originated navigation (deep link, back, web tab bar): follow it.
                 if newTab != selectedTab {
@@ -410,11 +392,7 @@ struct LiquidGlassDock: View {
                 }
             }
             .onAppear {
-                if tour { startTour() } else {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { bridge.probe() }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { bridge.testPost() }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { bridge.probe() }
-                }
+                if tour { startTour() }
             }
         }
     }

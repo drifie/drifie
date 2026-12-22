@@ -56,13 +56,11 @@ final class DockBridge: NSObject, ObservableObject {
     /// Simulator demo mode: no web view, state is set directly.
     var demo = false
     weak var webView: WKWebView?
+    /// iOS 26 system tab bar: the web page's scrollTop (drives minimize-on-scroll).
+    var onScroll: ((CGFloat) -> Void)?
 
     func attach(_ webView: WKWebView?) {
         self.webView = webView
-        DockDebug.shared.add("at")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { [weak self] in self?.probe() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in self?.testPost() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 7.0) { [weak self] in self?.probe() }
     }
 
     /// Receives the JSON string posted by the web layer.
@@ -70,10 +68,14 @@ final class DockBridge: NSObject, ObservableObject {
         guard !demo else { return }
         var dict: [String: Any]?
         if let s = body as? String, let data = s.data(using: .utf8) {
-            NSLog("DOCKLOG recv %.120s", (s as NSString).utf8String ?? "")
             dict = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         } else if let d = body as? [String: Any] {
             dict = d
+        }
+        if let d = dict, (d["kind"] as? String) == "scroll" {
+            let y = CGFloat((d["y"] as? NSNumber)?.doubleValue ?? 0)
+            DispatchQueue.main.async { [weak self] in self?.onScroll?(y) }
+            return
         }
         guard let d = dict else {
             NSLog("DOCKLOG recv UNPARSED body type=%@", String(describing: type(of: body)))

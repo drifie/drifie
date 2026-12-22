@@ -46,7 +46,12 @@ final class TiltBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         super.viewDidAppear(animated)
         DockDebug.shared.add("vd")
         if let d = dock {
-            DockOverlay.shared.install(bridge: d, scene: view.window?.windowScene)
+            if #available(iOS 26.0, *) {
+                // Real system Liquid Glass tab bar (same as PC Remote).
+                SystemTabDockOverlay.shared.install(bridge: d, scene: view.window?.windowScene)
+            } else {
+                DockOverlay.shared.install(bridge: d, scene: view.window?.windowScene)
+            }
         }
     }
 
