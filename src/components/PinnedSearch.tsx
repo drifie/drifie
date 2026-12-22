@@ -31,9 +31,14 @@ export default function PinnedSearch({ placeholder, onOpen }: { placeholder: str
       raf = 0;
       const s = sentinel.current;
       if (!s || !bar.current) return;
-      const pinTop = parseFloat(getComputedStyle(bar.current).top) || 0;
-      const natural = s.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-      const k = Math.min(1, Math.max(0, (pinTop - natural) / 40));
+      // Where the field pins (screen y): scroller top + its padding + sticky top.
+      const pinnedY =
+        scroller.getBoundingClientRect().top +
+        (parseFloat(getComputedStyle(scroller).paddingTop) || 0) +
+        (parseFloat(getComputedStyle(bar.current).top) || 0);
+      // Where it would be if it were not sticky (its place under the title).
+      const naturalY = s.getBoundingClientRect().top;
+      const k = Math.min(1, Math.max(0, (pinnedY - naturalY) / 40));
       const r = Math.round(k * 100) / 100;
       if (r === last) return;
       last = r;

@@ -1410,7 +1410,10 @@ html.has-theme-bg .nav-page {
    the blur radius itself never animates. Same glass recipe as the dock. */
 .pinned-search {
   position: sticky;
-  top: calc(env(safe-area-inset-top) + 58px);
+  /* Sticky is measured inside the scroller's padding (which already
+     reserves the Jam / profile header row), so 6px pins the field right
+     under that row; before reaching it, it scrolls with the content. */
+  top: 6px;
   z-index: 15;
   isolation: isolate;
   --k: 0;
