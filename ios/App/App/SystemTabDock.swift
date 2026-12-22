@@ -467,6 +467,9 @@ struct PlayerMorph: View, Animatable {
         // Title drawn once at its final 20 pt and scaled (14 pt at the pill).
         let titleScale = Self.lerp(14, 20 * scale, q) / 20
         let morphing = q < 0.999
+        // The full player only needs coarse steps for its staggered fades:
+        // re-building it every frame was the expensive part of the morph.
+        let qq = (q * 30).rounded() / 30
         // Last / first 15%: the card crossfades with the real glass pill
         // underneath, so the morph lands exactly on it (no colour pop).
         let cardFade = Double(min(1, q / 0.15))
@@ -487,12 +490,12 @@ struct PlayerMorph: View, Animatable {
                     progress: progress,
                     onDragEnded: onDragEnded,
                     onClose: onClose,
-                    transition: q,
+                    transition: qq,
                     hideCover: artPage == 0 && q < 0.999,
                     onArtPage: onArtPage,
                     hideTitle: titleKnown && q < 0.999,
                     onTitleFrame: onTitleFrame,
-                    contentFade: min(1, max(0, (q - 0.25) / 0.35)),
+                    contentFade: min(1, max(0, (qq - 0.25) / 0.35)),
                     opaqueBackground: true
                 )
                 .frame(width: W, height: H)
@@ -503,39 +506,38 @@ struct PlayerMorph: View, Animatable {
                     .frame(width: pill.width, height: pill.height)
                     .opacity(miniFade)
                     .allowsHitTesting(false)
+                if morphing && titleKnown {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(bridge.state.title)
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(DockPalette.primary(dark))
+                            .lineLimit(1)
+                        Text(bridge.state.artist)
+                            .font(.system(size: 14))
+                            .foregroundStyle(DockPalette.secondary(dark))
+                            .lineLimit(1)
+                    }
+                    .frame(width: max(1, tW / max(titleScale, 0.05)), alignment: .leading)
+                    .scaleEffect(titleScale, anchor: .topLeading)
+                    .offset(x: tX - x, y: tY - y)
+                    .allowsHitTesting(false)
+                }
+
+                if travelling {
+                    let artScale = artS / max(bigArt, 1)
+                    ArtworkView(url: bridge.state.artwork, size: bigArt, corner: artCorner / max(artScale, 0.01))
+                        .shadow(color: Color.black.opacity(0.3 * Double(q)), radius: 20, x: 0, y: 10)
+                        .scaleEffect(artScale, anchor: .topLeading)
+                        .offset(x: artX - x, y: artY - y)
+                        .allowsHitTesting(false)
+                }
             }
             .frame(width: w, height: h, alignment: .topLeading)
+            // Everything (player, travelling artwork + title) is clipped to
+            // the card: nothing can stick out while it shrinks into the pill.
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .offset(x: x, y: y)
             .opacity(cardFade)
-
-            if morphing && titleKnown {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(bridge.state.title)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(DockPalette.primary(dark))
-                        .lineLimit(1)
-                    Text(bridge.state.artist)
-                        .font(.system(size: 14))
-                        .foregroundStyle(DockPalette.secondary(dark))
-                        .lineLimit(1)
-                }
-                .frame(width: max(1, tW / max(titleScale, 0.05)), alignment: .leading)
-                .scaleEffect(titleScale, anchor: .topLeading)
-                .offset(x: tX, y: tY)
-                .opacity(cardFade)
-                .allowsHitTesting(false)
-            }
-
-            if travelling {
-                let artScale = artS / max(bigArt, 1)
-                ArtworkView(url: bridge.state.artwork, size: bigArt, corner: artCorner / max(artScale, 0.01))
-                    .shadow(color: Color.black.opacity(0.3 * Double(q)), radius: 20, x: 0, y: 10)
-                    .scaleEffect(artScale, anchor: .topLeading)
-                    .offset(x: artX, y: artY)
-                    .opacity(cardFade)
-                    .allowsHitTesting(false)
-            }
         }
         .frame(width: W, height: H, alignment: .topLeading)
     }
