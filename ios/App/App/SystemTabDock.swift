@@ -335,6 +335,9 @@ struct SystemPlayerScreen: View {
     @State private var animating = false
     @State private var artPage = 0
     @State private var titleFrame: CGRect = .zero
+    /// Staggered fade-in only while opening; closing / dragging never fades:
+    /// the player stays solid and shrinks into the pill.
+    @State private var opening = true
 
     var body: some View {
         GeometryReader { geo in
@@ -344,6 +347,7 @@ struct SystemPlayerScreen: View {
                 pill: pill,
                 artPage: artPage,
                 titleFrame: titleFrame,
+                fadeContent: opening,
                 bridge: bridge,
                 ns: ns,
                 progress: $progress,
@@ -363,7 +367,10 @@ struct SystemPlayerScreen: View {
             )
         }
         .ignoresSafeArea()
-        .onAppear { animate(to: 1, velocity: 0) }
+        .onAppear {
+            animate(to: 1, velocity: 0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { opening = false }
+        }
         .onChange(of: progress) { v in
             // Interactive drag: the depth behind follows the finger too.
             if !animating { onDepth(v, false) }
@@ -411,6 +418,8 @@ struct PlayerMorph: View, Animatable {
     let pill: CGRect
     let artPage: Int
     let titleFrame: CGRect
+    /// Opening: content / controls fade + stagger in. Closing: no fades.
+    let fadeContent: Bool
     @ObservedObject var bridge: DockBridge
     let ns: Namespace.ID
     let progress: Binding<CGFloat>
@@ -499,12 +508,12 @@ struct PlayerMorph: View, Animatable {
                     progress: progress,
                     onDragEnded: onDragEnded,
                     onClose: onClose,
-                    transition: qq,
+                    transition: fadeContent ? qq : 1,
                     hideCover: artPage == 0 && q < 0.999,
                     onArtPage: onArtPage,
                     hideTitle: titleKnown && q < 0.999,
                     onTitleFrame: onTitleFrame,
-                    contentFade: min(1, max(0, (qq - 0.25) / 0.35)),
+                    contentFade: fadeContent ? min(1, max(0, (qq - 0.25) / 0.35)) : 1,
                     opaqueBackground: true
                 )
                 .frame(width: W, height: H)
