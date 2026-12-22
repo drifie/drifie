@@ -12,6 +12,7 @@ import {
 import { fileToAvatar, loadAvatar, saveAvatar } from "../lib/avatar";
 import { loadGlassTint, saveGlassTint } from "../lib/glass";
 import { THEMES, DEFAULT_THEME, applyColorTheme, loadColorTheme, themeSwatch } from "../lib/themes";
+import { loadLockDisc, saveLockDisc } from "../lib/discArtwork";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 
 export default function ProfilePage() {
@@ -25,6 +26,7 @@ export default function ProfilePage() {
   // Liquid Glass tint (Clear 0 .. Tinted 100), applied live app-wide.
   const [glassTint, setGlassTint] = React.useState(loadGlassTint);
   const [colorTheme, setColorTheme] = React.useState(loadColorTheme);
+  const [lockDisc, setLockDisc] = React.useState(loadLockDisc);
   const pickTheme = (id: string) => {
     setColorTheme(id);
     applyColorTheme(id);
@@ -261,6 +263,30 @@ export default function ProfilePage() {
           <p className="text-[13px] leading-[18px] text-ink-secondary mt-4">
             Changes the background, accent, glass tint and lyrics colour everywhere. Drifie is the original look.
           </p>
+        </div>
+      </section>
+
+      <section className="mt-7 max-w-2xl mx-auto w-full">
+        <h3 className="title-22 mb-3">Lock Screen</h3>
+        <div className="bg-surface rounded-[22px] px-4">
+          <label className="flex items-center justify-between gap-4 min-h-[56px] py-2">
+            <span className="min-w-0">
+              <span className="block text-[16px] leading-[21px] text-ink-primary">Lockscreen Disc Artwork</span>
+              <span className="block text-[13px] leading-[18px] text-ink-secondary">
+                Shows the song as a vinyl disc on the lock screen, Control Centre and Dynamic Island.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              className="ios-switch"
+              checked={lockDisc}
+              onChange={(e) => {
+                setLockDisc(e.target.checked);
+                saveLockDisc(e.target.checked);
+              }}
+              aria-label="Lockscreen Disc Artwork"
+            />
+          </label>
         </div>
       </section>
 

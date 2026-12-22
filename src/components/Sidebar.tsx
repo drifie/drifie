@@ -51,7 +51,7 @@ export default function Sidebar() {
           <GroupIcon className="text-xl" />
           {room ? `Room ${room.id}` : "Jam"}
         </NavLink>
-        <NavLink to="/liked" className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
+        <NavLink to="/library" className={({ isActive }) => (isActive ? "nav-item nav-item-active" : "nav-item")}>
           <HeartIcon className="text-xl" /> Liked Songs
           {liked.length > 0 && (
             <span className="count-badge ml-auto">{liked.length}</span>

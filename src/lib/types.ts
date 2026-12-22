@@ -16,6 +16,11 @@ export interface Track {
   // "FLAC original" / "WAV original" / "MP3 stream" (Audius).
   quality?: string;
   source?: "youtube" | "jiosaavn" | "local" | "jamendo" | "audius";
+  // Album (JioSaavn songs) for Library > Albums and the album page.
+  album?: string;
+  albumId?: string;
+  // When the song entered the Library (liked / added to a playlist).
+  addedAt?: number;
   // Bundled timed lyrics (local tracks only): used directly by the
   // player without any network lookup.
   lyrics?: { timeMs: number; text: string }[];

@@ -164,7 +164,7 @@ struct MergeDock: View {
                 hidden: hidden
             )
             ZStack(alignment: .topLeading) {
-                if !wide {
+                if !wide && !s.modal {
                     GlassEffectContainer(spacing: 14) {
                         ZStack(alignment: .topLeading) {
                             if !hidden {
@@ -177,14 +177,17 @@ struct MergeDock: View {
                         }
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                     }
+                    .transition(.opacity)
                 }
             }
+            .animation(.easeInOut(duration: 0.2), value: s.modal)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .onAppear { publishHitRects(g, wide: wide, hidden: hidden) }
             .onChange(of: c) { _ in publishHitRects(g, wide: wide, hidden: hidden) }
             .onChange(of: s.hasTrack) { _ in publishHitRects(g, wide: wide, hidden: hidden) }
             .onChange(of: hidden) { _ in publishHitRects(g, wide: wide, hidden: hidden) }
             .onChange(of: geo.size) { _ in publishHitRects(g, wide: wide, hidden: hidden) }
+            .onChange(of: s.modal) { _ in publishHitRects(g, wide: wide, hidden: hidden) }
         }
         .ignoresSafeArea()
         .onChange(of: s.activeTab) { _ in scroll.expand() }
@@ -207,7 +210,7 @@ struct MergeDock: View {
 
     private func publishHitRects(_ g: DockGeometry, wide: Bool, hidden: Bool) {
         var rects: [CGRect] = []
-        if !wide {
+        if !wide && !s.modal {
             if !hidden {
                 rects.append(g.tabPill)
                 if g.c > 0.4 { rects.append(g.search) }
@@ -450,25 +453,40 @@ struct SystemPlayerScreen: View {
     var body: some View {
         GeometryReader { geo in
             let h = max(geo.size.height, 1)
-            FullScreenPlayer(
-                bridge: bridge,
-                ns: ns,
-                progress: $progress,
-                onDragEnded: { translation, predicted in
-                    if translation > h * 0.25 || predicted > h * 0.5 {
-                        close()
-                    } else {
-                        withAnimation(DockSpring.snap) { progress = 1 }
-                    }
-                },
-                onClose: { close() }
-            )
-            .frame(width: geo.size.width, height: geo.size.height)
-            .offset(y: (1 - progress) * h)
+            // 0 = fully open, 1 = fully down. While dragging, the player follows
+            // the finger, shrinks towards 0.92 and its corners round off; the
+            // dim behind it fades as it goes.
+            let down = min(1, max(0, 1 - progress))
+            let shrink = min(1, down * 3.5)
+            ZStack(alignment: .top) {
+                Color.black
+                    .opacity(0.35 * Double(min(1, max(0, progress))))
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                FullScreenPlayer(
+                    bridge: bridge,
+                    ns: ns,
+                    progress: $progress,
+                    onDragEnded: { translation, predicted in
+                        // Past ~120 pt, or a fast flick: close into the pill.
+                        if translation > 120 || predicted > 360 {
+                            close()
+                        } else {
+                            withAnimation(PlayerSpring.sheet) { progress = 1 }
+                        }
+                    },
+                    onClose: { close() }
+                )
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 46 * shrink, style: .continuous))
+                .scaleEffect(1 - 0.08 * shrink, anchor: .top)
+                .offset(y: down * h)
+            }
         }
         .ignoresSafeArea()
         .onAppear {
-            withAnimation(DockSpring.snap) { progress = 1 }
+            // Expands up from the mini player.
+            withAnimation(PlayerSpring.sheet) { progress = 1 }
         }
         .onChange(of: bridge.state.hasTrack) { has in
             if !has { close() }
@@ -478,8 +496,8 @@ struct SystemPlayerScreen: View {
     private func close() {
         guard !closing else { return }
         closing = true
-        withAnimation(DockSpring.snap) { progress = 0 }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) { onDismissed() }
+        withAnimation(PlayerSpring.sheet) { progress = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onDismissed() }
     }
 }
 

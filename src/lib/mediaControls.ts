@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import type { Track } from "./types";
+import { LOCK_DISC_EVENT, discArtwork, loadLockDisc } from "./discArtwork";
 
 // Bridge to the system media controls (lock screen, Control Center,
 // Dynamic Island, notification, headset buttons).
@@ -61,6 +62,47 @@ function hiResArtwork(url: string): string {
 }
 
 let lastWebTrackId: string | null = null;
+let lastWebTrack: Track | null = null;
+
+/**
+ * Lock screen metadata. Normal square artwork is set at once; with
+ * "Lockscreen Disc Artwork" on, the vinyl version is rendered async (cached
+ * per song) and swapped in when ready, if the song is still the same.
+ */
+function setWebMetadata(track: Track): void {
+  if (!hasMediaSession()) return;
+  const art = hiResArtwork(track.thumbnail || "");
+  const meta = (artwork: MediaImage[]) =>
+    new MediaMetadata({ title: track.title, artist: track.artist, album: "drifie", artwork });
+  try {
+    navigator.mediaSession.metadata = meta(
+      art
+        ? [
+            { src: art, sizes: "512x512" },
+            { src: track.thumbnail, sizes: "256x256" },
+          ]
+        : [],
+    );
+  } catch {
+    return;
+  }
+  if (!loadLockDisc()) return;
+  void discArtwork(track, art || track.thumbnail || "").then((disc) => {
+    if (!disc || lastWebTrackId !== track.id || !loadLockDisc()) return;
+    try {
+      navigator.mediaSession.metadata = meta([{ src: disc, sizes: "1024x1024", type: "image/jpeg" }]);
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
+// Setting toggled in Profile: re-apply to the current song right away.
+if (typeof window !== "undefined") {
+  window.addEventListener(LOCK_DISC_EVENT, () => {
+    if (lastWebTrack && lastWebTrackId === lastWebTrack.id) setWebMetadata(lastWebTrack);
+  });
+}
 
 function syncWebMediaSession(
   track: Track | null,
@@ -78,19 +120,9 @@ function syncWebMediaSession(
       return;
     }
     if (lastWebTrackId !== track.id || !ms.metadata) {
-      const art = hiResArtwork(track.thumbnail || "");
-      ms.metadata = new MediaMetadata({
-        title: track.title,
-        artist: track.artist,
-        album: "drifie",
-        artwork: art
-          ? [
-              { src: art, sizes: "512x512" },
-              { src: track.thumbnail, sizes: "256x256" },
-            ]
-          : [],
-      });
       lastWebTrackId = track.id;
+      lastWebTrack = track;
+      setWebMetadata(track);
     }
     ms.playbackState = playing ? "playing" : "paused";
     const dur = durationMs / 1000;

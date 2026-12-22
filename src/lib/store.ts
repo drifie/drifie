@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 // A suggestion fetch for "next at the end of the queue" is in flight.
 let nextPending = false;
+// Term of the most recent (non-browse) search; older responses are dropped.
+let latestSearch = "";
 import type { RoomSnapshot, Track } from "./types";
 import { getSocket } from "./socket";
 import { apiOrigin } from "./config";
@@ -9,6 +11,8 @@ import {
   searchJioSaavn,
   searchJioSaavnPlaylists,
   searchJioSaavnArtists,
+  searchJioSaavnAlbums,
+  type SaavnAlbumHit,
   getJioSaavnSuggestions,
   getJioSaavnTrack,
   type SaavnPlaylist,
@@ -81,8 +85,16 @@ interface JamState {
   searchResults: Track[];
   searchPlaylists: SaavnPlaylist[];
   searchArtists: SaavnArtist[];
+  searchAlbums: SaavnAlbumHit[];
+  /** Home "Trending" (browse) results, kept apart from search results. */
+  browseResults: Track[];
+  /** Save a term to Recently Searched (submit / result tap only). */
+  recordSearch: (term: string) => void;
+  clearSearchedTerms: () => void;
+  /** Insert right after the current song. */
+  personalPlayNext: (track: Track) => void;
   setSearchResults: (tracks: Track[]) => void;
-  search: (q: string, opts?: { record?: boolean }) => Promise<void>;
+  search: (q: string, opts?: { record?: boolean; browse?: boolean }) => Promise<void>;
   /** Remove one term from Recently Searched (persisted). */
   removeSearchedTerm: (query: string) => void;
   searchedTerms: { query: string; count: number; lastAt: number }[];
@@ -220,7 +232,7 @@ function loadSearched(): JamState["searchedTerms"] {
   try {
     const raw = localStorage.getItem("jamify:searches");
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed)
+    const valid: JamState["searchedTerms"] = Array.isArray(parsed)
       ? parsed.filter(
           (s: any) =>
             s?.query &&
@@ -228,6 +240,29 @@ function loadSearched(): JamState["searchedTerms"] {
             String(s.query).trim().toLowerCase() !== "pink floyd greatest hits",
         )
       : [];
+    // Old builds saved every keystroke ("ch", "chee", "cheem"...). Drop
+    // 1-2 letter terms and short prefixes of a longer saved term, dedupe,
+    // newest first, keep 10.
+    const keys = valid.map((s) => s.query.trim().toLowerCase());
+    const seen = new Set<string>();
+    const clean = [...valid]
+      .sort((a, b) => b.lastAt - a.lastAt)
+      .filter((s) => {
+        const k = s.query.trim().toLowerCase();
+        if (k.length <= 2 || seen.has(k)) return false;
+        if (k.length <= 5 && keys.some((o) => o !== k && o.startsWith(k))) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, 10);
+    if (clean.length !== valid.length) {
+      try {
+        localStorage.setItem("jamify:searches", JSON.stringify(clean));
+      } catch {
+        /* ignore */
+      }
+    }
+    return clean;
   } catch {
     return [];
   }
@@ -541,9 +576,11 @@ export const useJamStore = create<JamState>((set, get) => {
     history: loadHistory(),
 
     // Last browse results (Home) from cache; fresh ones replace them in place.
-    searchResults: savedBrowse.results,
-    searchPlaylists: savedBrowse.playlists,
-    searchArtists: savedBrowse.artists,
+    searchResults: [],
+    searchPlaylists: [],
+    searchArtists: [],
+    searchAlbums: [],
+    browseResults: savedBrowse.results,
     searchedTerms: loadSearched(),
 
     bindAudio: (el) => set({ audioRef: el }),
@@ -786,7 +823,9 @@ export const useJamStore = create<JamState>((set, get) => {
     toggleLike(track) {
       const liked = get().liked;
       const exists = liked.some((t) => t.id === track.id);
-      const next = exists ? liked.filter((t) => t.id !== track.id) : [track, ...liked];
+      const next = exists
+        ? liked.filter((t) => t.id !== track.id)
+        : [{ ...track, addedAt: Date.now() }, ...liked];
       try { localStorage.setItem("jamify:liked", JSON.stringify(next)); } catch { /* ignore */ }
       set({ liked: next });
     },
@@ -950,35 +989,21 @@ export const useJamStore = create<JamState>((set, get) => {
     },
     async search(q, opts) {
       const term = String(q ?? "").trim();
-      if (term && opts?.record !== false && term.toLowerCase() !== "pink floyd greatest hits") {
-        const key = term.toLowerCase();
-        const list = [...get().searchedTerms];
-        const i = list.findIndex((s) => s.query.toLowerCase() === key);
-        if (i >= 0) {
-          list[i] = { query: list[i].query, count: list[i].count + 1, lastAt: Date.now() };
-        } else {
-          list.unshift({ query: term, count: 1, lastAt: Date.now() });
-        }
-        const trimmed = list
-          .sort((a, b) => b.count - a.count || b.lastAt - a.lastAt)
-          .slice(0, 30);
-        try {
-          localStorage.setItem("jamify:searches", JSON.stringify(trimmed));
-        } catch {
-          /* ignore */
-        }
-        set({ searchedTerms: trimmed });
-      }
+      // Live (as-you-type) searches are never saved; the search screen
+      // calls recordSearch() on submit or when a result is tapped.
+      if (term && opts?.record === true) get().recordSearch(term);
+      if (!opts?.browse) latestSearch = term;
       try {
         // JioSaavn first: direct public API, no backend needed for
         // personal listening (works with our server off / in the APK
         // on any network). Falls through to the backend YouTube
         // search below when both mirrors are unreachable.
-        const [songs, flacTracks, playlists, artists] = await Promise.all([
+        const [songs, flacTracks, playlists, artists, albums] = await Promise.all([
           searchJioSaavn(q, 25),
           searchFlacProviders(q, 15),
           searchJioSaavnPlaylists(q, 12),
           searchJioSaavnArtists(q, 12),
+          searchJioSaavnAlbums(q, 12).catch(() => [] as SaavnAlbumHit[]),
         ]);
         if (
           songs.length > 0 ||
@@ -988,14 +1013,19 @@ export const useJamStore = create<JamState>((set, get) => {
         ) {
           // JioSaavn hits stay on top (mainstream catalog unchanged);
           // Jamendo (true FLAC stream) / Audius results follow.
+          if (opts?.browse) {
+            set({ browseResults: [...songs, ...flacTracks] });
+            saveBrowse({ results: [...songs, ...flacTracks], playlists, artists });
+            return;
+          }
+          // A newer search may have started meanwhile: only the latest wins.
+          if (term !== latestSearch) return;
           set({
             searchResults: [...songs, ...flacTracks],
             searchPlaylists: playlists,
             searchArtists: artists,
+            searchAlbums: albums,
           });
-          if (opts?.record === false) {
-            saveBrowse({ results: [...songs, ...flacTracks], playlists, artists });
-          }
           return;
         }
       } catch {
@@ -1009,15 +1039,51 @@ export const useJamStore = create<JamState>((set, get) => {
             signal: ctrl.signal,
           });
           const data = await res.json();
-          set({ searchResults: data.tracks ?? [], searchPlaylists: [], searchArtists: [] });
+          if (opts?.browse) set({ browseResults: data.tracks ?? [] });
+          else if (term === latestSearch) set({ searchResults: data.tracks ?? [], searchPlaylists: [], searchArtists: [], searchAlbums: [] });
         } finally {
           clearTimeout(timer);
         }
       } catch {
         // Server unreachable (PC off / not on same WiFi): fail soft to an
         // empty result instead of leaving the spinner hanging forever.
-        set({ searchResults: [], searchPlaylists: [], searchArtists: [] });
+        if (!opts?.browse && term === latestSearch) set({ searchResults: [], searchPlaylists: [], searchArtists: [], searchAlbums: [] });
       }
+    },
+
+    recordSearch(term) {
+      const q = String(term ?? "").trim();
+      if (q.length < 2 || q.toLowerCase() === "pink floyd greatest hits") return;
+      const key = q.toLowerCase();
+      const rest = get().searchedTerms.filter((s) => s.query.trim().toLowerCase() !== key);
+      const prev = get().searchedTerms.find((s) => s.query.trim().toLowerCase() === key);
+      const next = [{ query: q, count: (prev?.count ?? 0) + 1, lastAt: Date.now() }, ...rest].slice(0, 10);
+      try {
+        localStorage.setItem("jamify:searches", JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      set({ searchedTerms: next });
+    },
+
+    clearSearchedTerms() {
+      try {
+        localStorage.setItem("jamify:searches", "[]");
+      } catch {
+        /* ignore */
+      }
+      set({ searchedTerms: [] });
+    },
+
+    personalPlayNext(track) {
+      const { personalQueue, personalIdx } = get();
+      if (personalIdx < 0) {
+        get().personalAdd(track, true);
+        return;
+      }
+      const q = personalQueue.filter((t, i) => i <= personalIdx || t.id !== track.id);
+      q.splice(personalIdx + 1, 0, track);
+      set({ personalQueue: q });
     },
 
     async addToQueue(track) {

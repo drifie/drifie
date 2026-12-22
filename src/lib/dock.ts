@@ -1,3 +1,4 @@
+import React from "react";
 import { create } from "zustand";
 
 // Bottom dock minimise state (iOS 26 tab bar collapse on scroll).
@@ -17,6 +18,11 @@ interface DockState {
   // hide the web dock and mirror its state to Swift.
   native: boolean;
   setNative: (v: boolean) => void;
+  // Open sheets (playlist, song menu...). While > 0 the native dock, mini
+  // player included, steps aside so it never covers a sheet's buttons.
+  modal: number;
+  pushModal: () => void;
+  popModal: () => void;
 }
 export const useDock = create<DockState>((set, get) => ({
   min: false,
@@ -35,7 +41,18 @@ export const useDock = create<DockState>((set, get) => ({
   setNative: (v) => {
     if (get().native !== v) set({ native: v });
   },
+  modal: 0,
+  pushModal: () => set({ modal: get().modal + 1 }),
+  popModal: () => set({ modal: Math.max(0, get().modal - 1) }),
 }));
+
+/** Hide the whole dock while the calling sheet is mounted. */
+export function useModalDock(): void {
+  React.useEffect(() => {
+    useDock.getState().pushModal();
+    return () => useDock.getState().popModal();
+  }, []);
+}
 
 export const IS_ANDROID =
   typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);

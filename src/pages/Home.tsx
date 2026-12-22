@@ -4,129 +4,11 @@ import { useNavigate } from "react-router-dom";
 import { useJamStore } from "../lib/store";
 import { LOCAL_TRACKS } from "../lib/localTracks";
 import type { Track } from "../lib/types";
-import { PlayIcon, SearchIcon, XIcon, GroupIcon, ChevronRightIcon } from "../components/icons";
+import { PlayIcon, SearchIcon, GroupIcon, ChevronRightIcon } from "../components/icons";
+import { SongRow } from "../components/SongRow";
+import { SearchScreenHost, useSearchSession } from "../components/SearchScreen";
 
 const fmtDur = (sec: number) => `${Math.floor((sec || 0) / 60)}:${((sec || 0) % 60).toString().padStart(2, "0")}`;
-
-// Home list row: tap plays, slide right adds to queue.
-function HomeListRow({
-  t,
-  index,
-  onPlay,
-  onAdd,
-}: {
-  t: Track;
-  index: number;
-  onPlay: (t: Track) => void;
-  onAdd: (t: Track) => void;
-}) {
-  const [offset, setOffset] = React.useState(0);
-  const [dragging, setDragging] = React.useState(false);
-  const startRef = React.useRef<{ x: number; y: number; disabled: boolean; maxDx: number } | null>(null);
-  const swipedRef = React.useRef(false);
-
-  const handleDown = (e: React.PointerEvent) => {
-    startRef.current = { x: e.clientX, y: e.clientY, disabled: false, maxDx: 0 };
-    swipedRef.current = false;
-    try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
-  };
-  const handleMove = (e: React.PointerEvent) => {
-    const s = startRef.current;
-    if (!s || s.disabled) return;
-    const dx = e.clientX - s.x;
-    const dy = e.clientY - s.y;
-    if (Math.abs(dy) > 64 && Math.abs(dy) > Math.abs(dx) * 1.6) {
-      s.disabled = true;
-      setDragging(false);
-      setOffset(0);
-      return;
-    }
-    if (dx > 0) {
-      s.maxDx = Math.max(s.maxDx, dx);
-      setDragging(true);
-      setOffset(Math.min(dx, 120));
-    }
-  };
-  const handleEnd = (e: React.PointerEvent) => {
-    const s = startRef.current;
-    startRef.current = null;
-    setDragging(false);
-    if (s && !s.disabled && Math.max(s.maxDx, e.clientX - s.x) > 40) {
-      swipedRef.current = true;
-      onAdd(t);
-    }
-    setOffset(0);
-  };
-
-  return (
-    <div
-      className="relative overflow-hidden anim-rise-in"
-      style={{ animationDelay: `${Math.min(index, 12) * 35}ms` }}
-    >
-      <div className="absolute inset-0 bg-accent text-white flex items-center pl-1 gap-1.5">
-        <span className="text-lg leading-none font-bold">+</span>
-        <span className="text-[13px] font-semibold">Add to queue</span>
-      </div>
-      <article
-        style={{
-          transform: `translateX(${offset}px)`,
-          touchAction: "pan-y",
-        }}
-        className={`relative group bg-canvas flex items-center gap-3 min-h-[64px] py-[13px] press cursor-pointer ${
-          dragging ? "" : "transition-transform duration-200"
-        }`}
-        onPointerDown={handleDown}
-        onPointerMove={handleMove}
-        onPointerUp={handleEnd}
-        onPointerCancel={handleEnd}
-        onClick={() => {
-          if (swipedRef.current) {
-            swipedRef.current = false;
-            return;
-          }
-          onPlay(t);
-        }}
-      >
-        <span className="thumb-36">
-          <img src={t.thumbnail} alt="" className="absolute inset-0 block h-full w-full object-cover" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="row-title truncate" title={t.title}>{t.title}</div>
-          <div className="row-sub truncate" title={t.artist}>{t.artist}</div>
-        </div>
-        <span className="row-meta shrink-0">{fmtDur(t.durationSec)}</span>
-        <div className="hidden sm:flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            className="btn-circle btn-circle-md w-8 h-8"
-            onClick={(e) => {
-              e.stopPropagation();
-              onPlay(t);
-            }}
-            aria-label="Play"
-          >
-            <PlayIcon className="text-[15px]" />
-          </button>
-          <button
-            className="btn-icon !p-1.5 text-ink-secondary hover:text-accent-text"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAdd(t);
-            }}
-            aria-label="Add to queue"
-            title="Add to queue"
-          >
-            +
-          </button>
-        </div>
-        <span className="list-sep" aria-hidden="true" />
-      </article>
-    </div>
-  );
-}
 
 function HistoryRow({
   title,
@@ -179,62 +61,33 @@ function HistoryRow({
 
 export default function Home() {
   const nav = useNavigate();
-  const { search, searchResults, personalAdd, history, searchedTerms } = useJamStore();
+  const search = useJamStore((s) => s.search);
+  const browseResults = useJamStore((s) => s.browseResults);
+  const personalAdd = useJamStore((s) => s.personalAdd);
+  const history = useJamStore((s) => s.history);
   const customTrack = LOCAL_TRACKS[0];
-  const [q, setQ] = useState("");
   const [view, setView] = useState<"grid" | "list">("grid");
-  const [loading, setLoading] = useState(false);
-  const inputRef = React.useRef<HTMLInputElement | null>(null);
+  // The shared search screen (same as the Search tab), opened over Home so
+  // Home keeps its scroll position and state.
+  const openSearch = useSearchSession((s) => s.openFrom);
 
-  // Initial browse.
+  // Trending (browse) results: cached ones show at once, fresh ones replace them.
   React.useEffect(() => {
-    search("Top songs 2026", { record: false });
+    search("Top songs 2026", { record: false, browse: true });
   }, [search]);
 
-  // Debounced auto-search as the user types.
-  React.useEffect(() => {
-    const trimmed = q.trim();
-    if (!trimmed) return;
-    setLoading(true);
-    const t = setTimeout(async () => {
-      try {
-        await search(trimmed);
-      } finally {
-        setLoading(false);
-      }
-    }, 300);
-    return () => {
-      clearTimeout(t);
-      setLoading(false);
-    };
-  }, [q, search]);
-
-  // Cmd/Ctrl+K focuses search.
+  // Cmd/Ctrl+K opens search.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        inputRef.current?.focus();
-      } else if (e.key === "Escape" && document.activeElement === inputRef.current) {
-        inputRef.current?.blur();
+        openSearch("home");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await search(q.trim() || "Pink Floyd greatest hits");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  const showEmpty = q.trim().length > 0 && searchResults.length === 0 && !loading;
-  const showInitial = q.trim().length === 0;
   const mostListened = [...history]
     .sort((a, b) => b.plays - a.plays || b.lastPlayedAt - a.lastPlayedAt)
     .slice(0, 10);
@@ -263,50 +116,17 @@ export default function Home() {
         <ChevronRightIcon className="text-[14px] text-ink-tertiary" />
       </button>
 
-      <form onSubmit={onSubmit} className="search-pill mb-2.5">
+      <button
+        type="button"
+        onClick={() => openSearch("home")}
+        className="search-pill mb-5 w-full text-left"
+        aria-label="Search songs, artists, albums and playlists"
+      >
         <SearchIcon className="text-ink-tertiary text-base shrink-0" />
-        <input
-          ref={inputRef}
-          placeholder="What do you want to play?"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        {q && (
-          <button
-            type="button"
-            className="btn-icon !p-1 text-ink-secondary hover:text-ink-primary shrink-0"
-            onClick={() => {
-              setQ("");
-              inputRef.current?.focus();
-            }}
-            aria-label="Clear search"
-          >
-            <XIcon className="text-sm" />
-          </button>
-        )}
-        {loading ? (
-          <span
-            className="inline-block w-4 h-4 rounded-full border-2 border-ink-secondary border-t-transparent animate-spin shrink-0"
-            aria-label="Loading"
-          />
-        ) : (
-          <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-black/[0.05] dark:bg-white/10 text-[10px] text-ink-secondary font-mono shrink-0">
-            ⌘K
-          </kbd>
-        )}
-      </form>
+        <span className="text-ink-tertiary text-[17px] truncate">What do you want to play?</span>
+      </button>
 
-      {showInitial && searchedTerms.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-5">
-          {searchedTerms.slice(0, 6).map((s) => (
-            <button key={s.query} className="chip" onClick={() => setQ(s.query)}>
-              {s.query}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {showInitial && recentlyPlayed.length > 0 && (
+      {recentlyPlayed.length > 0 && (
         <div className="mt-4">
           <HistoryRow
             title="Recently Played"
@@ -315,7 +135,7 @@ export default function Home() {
           />
         </div>
       )}
-      {showInitial && mostListened.length > 0 && (
+      {mostListened.length > 0 && (
         <div className="mt-2">
           <HistoryRow
             title="Most Listened"
@@ -326,7 +146,7 @@ export default function Home() {
         </div>
       )}
 
-      {showInitial && customTrack && (
+      {customTrack && (
         <button
           onClick={() => personalAdd(customTrack, true)}
           className="w-full flex items-center gap-3 bg-surface rounded-[16px] p-2.5 mb-6 text-left press-opacity anim-rise-in"
@@ -347,7 +167,7 @@ export default function Home() {
         </button>
       )}
 
-      {showInitial && (
+      {(
         <section className="mb-6">
           <h3 className="title-22 mb-3">Made For You</h3>
           <div className="flex gap-4 overflow-x-auto pb-2 -mx-5 px-5 no-scrollbar">
@@ -360,7 +180,7 @@ export default function Home() {
               <button
                 key={c.title}
                 style={{ animationDelay: `${i * 45}ms` }}
-                onClick={() => setQ(c.q)}
+                onClick={() => openSearch("home", c.q)}
                 className="w-36 sm:w-40 shrink-0 text-left group anim-rise-in press-opacity"
               >
                 <span className="relative block">
@@ -385,7 +205,7 @@ export default function Home() {
 
       <div className="flex items-center justify-between mb-2 gap-2 mt-5">
         <h3 className="title-22 truncate">
-          {showInitial ? "Trending" : `Results for "${q.trim()}"`}
+          Trending
         </h3>
         <div className="seg-pill shrink-0" role="tablist" aria-label="Layout">
           <button
@@ -411,21 +231,23 @@ export default function Home() {
         </div>
       </div>
 
-      {showEmpty ? (
-        <div className="empty-wrap">
-          <div className="empty-icon">
-            <SearchIcon className="text-[26px]" />
-          </div>
-          <p className="empty-title">No matches</p>
-          <p className="empty-msg">Try different keywords or one of the trending searches.</p>
+      {browseResults.length === 0 ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-5 mt-3" aria-label="Loading">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i}>
+              <div className="w-full aspect-square rounded-[10px] bg-fill animate-pulse" />
+              <div className="mt-2 h-4 w-3/4 rounded bg-fill animate-pulse" />
+              <div className="mt-1.5 h-3 w-1/2 rounded bg-fill animate-pulse" />
+            </div>
+          ))}
         </div>
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-5 mt-3">
-          {searchResults.map((t, i) => (
+          {browseResults.map((t, i) => (
             <article
               key={t.id}
               style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}
-              className="tile group cursor-pointer anim-rise-in press-opacity"
+              className="tile song-row group cursor-pointer anim-rise-in press-opacity"
               onClick={() => personalAdd(t, true)}
             >
               <div className="relative">
@@ -434,6 +256,7 @@ export default function Home() {
                   alt=""
                   className="w-full aspect-square object-cover rounded-[10px] bg-fill ring-1 ring-black/[0.04] dark:ring-white/[0.06]"
                   loading="lazy"
+                  draggable={false}
                 />
                 <button
                   className="btn-circle btn-circle-lg absolute bottom-2 right-2 w-10 h-10 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition"
@@ -447,25 +270,21 @@ export default function Home() {
                 </button>
               </div>
               <div className="mt-2">
-                <div className="text-[15px] leading-[20px] font-semibold tracking-[-0.2px] text-ink-primary truncate" title={t.title}>{t.title}</div>
-                <div className="text-[13px] leading-[18px] text-ink-secondary truncate" title={t.artist}>{t.artist}</div>
+                <div className="text-[15px] leading-[20px] font-semibold tracking-[-0.2px] text-ink-primary truncate">{t.title}</div>
+                <div className="text-[13px] leading-[18px] text-ink-secondary truncate">{t.artist}</div>
               </div>
             </article>
           ))}
         </div>
       ) : (
         <div>
-          {searchResults.map((t, i) => (
-            <HomeListRow
-              key={t.id}
-              t={t}
-              index={i}
-              onPlay={(track) => personalAdd(track, true)}
-              onAdd={(track) => personalAdd(track, false)}
-            />
+          {browseResults.map((t, i) => (
+            <SongRow key={t.id} t={t} index={i} onPlay={(track) => personalAdd(track, true)} />
           ))}
         </div>
       )}
+
+      <SearchScreenHost origin="home" />
     </div>
   );
 }

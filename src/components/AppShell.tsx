@@ -13,6 +13,8 @@ import { installSpringVars } from "../lib/motion";
 import { morphDock, snapshotDock, type DockSnap } from "../lib/dockMorph";
 import { hasNativeDock, onDockCommand, postDock } from "../lib/nativeDock";
 import { postAppearance } from "../lib/themes";
+import { SongActionsHost } from "./SongActions";
+import { useSearchSession } from "./SearchScreen";
 import { startServerKeepAlive } from "../lib/socket";
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -131,6 +133,7 @@ export default function AppShell() {
   const nativeDock = useDock((s) => s.native);
   const dockMin = useDock((s) => s.min);
   const dockHidden = useDock((s) => s.hidden);
+  const dockModal = useDock((s) => s.modal > 0);
   const dockHasTrack = useDock((s) => s.hasTrack);
   const activeTabIdx =
     pathname === "/"
@@ -165,6 +168,10 @@ export default function AppShell() {
     }, 150);
     return () => window.clearInterval(iv);
   }, []);
+  // Open sheet: the web dock (browser / Android) steps aside too.
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("dock-modal", dockModal);
+  }, [dockModal]);
   // Colour theme + glass tint -> Swift as soon as the native dock is found.
   React.useEffect(() => {
     if (nativeDock) postAppearance();
@@ -173,8 +180,8 @@ export default function AppShell() {
   React.useEffect(() => {
     if (!nativeDock) return;
     const theme = () => (document.documentElement.classList.contains("dark") ? "dark" : "light");
-    postDock({ kind: "nav", activeTab: activeTabIdx, min: dockMin, hidden: dockHidden, hasTrack: dockHasTrack, theme: theme() });
-  }, [nativeDock, activeTabIdx, dockMin, dockHidden, dockHasTrack]);
+    postDock({ kind: "nav", activeTab: activeTabIdx, min: dockMin, hidden: dockHidden, modal: dockModal, hasTrack: dockHasTrack, theme: theme() });
+  }, [nativeDock, activeTabIdx, dockMin, dockHidden, dockModal, dockHasTrack]);
   React.useEffect(() => {
     if (!nativeDock) return;
     const post = () =>
@@ -191,7 +198,8 @@ export default function AppShell() {
       if (type === "tab") {
         const idx = Number(cmd.index);
         const jam = useJamStore.getState().room;
-        const routes = ["/", "/search", jam ? `/jam/${jam.id}` : "/jam", "/liked"];
+        const routes = ["/", "/search", jam ? `/jam/${jam.id}` : "/jam", "/library"];
+        useSearchSession.getState().close();
         const target = routes[idx];
         if (!target) return;
         useDock.getState().setMin(false);
@@ -356,6 +364,7 @@ export default function AppShell() {
     <div className="relative h-full flex flex-col bg-canvas overflow-hidden">
       {/* Audio is in flow but zero-sized and invisible. position:fixed
           instead of absolute so it can't be pushed by any flex layout. */}
+      <SongActionsHost />
       <audio
         ref={audioRef}
         preload="auto"

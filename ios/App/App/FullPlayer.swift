@@ -17,6 +17,8 @@ import UIKit
 
 enum PlayerSpring {
     static let page = Animation.spring(response: 0.45, dampingFraction: 0.85)
+    /// Open from the pill / close into it / snap back.
+    static let sheet = Animation.spring(response: 0.45, dampingFraction: 0.85)
 }
 
 struct FullScreenPlayer: View {
@@ -53,7 +55,7 @@ struct FullScreenPlayer: View {
             let artSize = min(pageW, 340)
             VStack(spacing: 0) {
                 VStack(spacing: 14) {
-                    header
+                    grabber
                     if showLyrics {
                         lyricsHeader
                             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -76,13 +78,15 @@ struct FullScreenPlayer: View {
                     Spacer(minLength: 10)
                     trackInfo
                         .padding(.top, 4)
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(sheetDragGesture)
                     Spacer(minLength: 10)
                 }
 
                 controls
             }
             .padding(.horizontal, 24)
-            .padding(.top, DockSafeArea.insets.top + 8)
+            .padding(.top, DockSafeArea.insets.top + 4)
             .padding(.bottom, DockSafeArea.insets.bottom + 6)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .background(
@@ -115,61 +119,22 @@ struct FullScreenPlayer: View {
             }
     }
 
-    // MARK: Header
+    // MARK: Grabber
 
-    private var header: some View {
-        ZStack {
-            HStack {
-                Button {
-                    dockHaptic(.light)
-                    onClose()
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(fg)
-                        .frame(width: 40, height: 40)
-                        .background(
-                            Circle()
-                                .fill(.ultraThinMaterial)
-                                .overlay(Circle().strokeBorder(glassEdge, lineWidth: 0.5))
-                        )
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(SpringPressStyle())
-                .accessibilityLabel("Close player")
-                .accessibilityIdentifier("close")
-                Spacer()
-                Button {
-                    dockHaptic(.light)
-                    onClose()
-                } label: {
-                    Text("Done")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(fg)
-                        .padding(.horizontal, 16)
-                        .frame(height: 36)
-                        .background(
-                            Capsule()
-                                .fill(.ultraThinMaterial)
-                                .overlay(Capsule().strokeBorder(glassEdge, lineWidth: 0.5))
-                        )
-                }
-                .buttonStyle(SpringPressStyle())
-            }
-            VStack(spacing: 1) {
-                Text("Playing from drifie")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(fg2)
-                Text(s.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(fg)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 96)
-            .allowsHitTesting(false)
-        }
-        .frame(height: 44)
+    /// Apple Music style handle; the whole top area drags the player down.
+    private var grabber: some View {
+        Capsule()
+            .fill(Color.white.opacity(0.4))
+            .frame(width: 36, height: 5)
+            .frame(maxWidth: .infinity)
+            .frame(height: 20)
+            .contentShape(Rectangle())
+            .onTapGesture { onClose() }
+            .accessibilityElement()
+            .accessibilityLabel("Close player")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("close")
+            .accessibilityAction { onClose() }
     }
 
     private var glassEdge: Color {

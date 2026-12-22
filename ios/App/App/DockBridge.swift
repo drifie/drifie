@@ -112,6 +112,8 @@ struct DockState: Equatable {
     var activeTab = 0
     var min = false
     var hidden = false
+    /// A web sheet is open: the whole dock steps aside.
+    var modal = false
     var theme = "dark"
 
     var isDark: Bool { theme != "light" }
@@ -269,6 +271,7 @@ final class DockBridge: NSObject, ObservableObject {
             if let v = d["activeTab"] as? NSNumber { s.activeTab = v.intValue }
             if let v = d["min"] as? Bool { s.min = v }
             if let v = d["hidden"] as? Bool { s.hidden = v }
+            if let v = d["modal"] as? Bool { s.modal = v }
             if let v = d["theme"] as? String { s.theme = v }
         case "theme":
             if let v = d["theme"] as? String { s.theme = v }

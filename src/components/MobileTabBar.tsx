@@ -58,7 +58,7 @@ export default function MobileTabBar() {
     return () => window.clearTimeout(t);
   }, [shownActive]);
 
-  const tabRoutes = ["/", "/search", jamTarget, "/liked"];
+  const tabRoutes = ["/", "/search", jamTarget, "/library"];
   const goTab = (idx: number) => (e: React.MouseEvent) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
     e.preventDefault();
@@ -127,7 +127,7 @@ export default function MobileTabBar() {
           </span>
           <span className="tab-label max-w-[64px] truncate">{room ? room.id : "Jam"}</span>
         </NavLink>
-        <NavLink to="/liked" role="tab" aria-selected={shownActive === 3} onClick={goTab(3)} className={tabClass(3)} {...pressProps()}>
+        <NavLink to="/library" role="tab" aria-selected={shownActive === 3} onClick={goTab(3)} className={tabClass(3)} {...pressProps()}>
           <span className={iconClass(3)}>
             <LibraryIcon className="text-[24px] shrink-0" />
           </span>

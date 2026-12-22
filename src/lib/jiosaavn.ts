@@ -58,6 +58,8 @@ function mapSong(s: any): Track {
     durationSec: Number(s.duration ?? 0) || 0,
     thumbnail: pickImage(s.image),
     streamUrl: bestStream(s),
+    album: s.album?.name ? String(s.album.name) : undefined,
+    albumId: s.album?.id ? String(s.album.id) : undefined,
   };
 }
 
@@ -101,6 +103,33 @@ export async function searchJioSaavn(query: string, limit = 25): Promise<Track[]
     `/api/search/songs?query=${encodeURIComponent(query)}&page=0&limit=${limit}`,
   );
   return data ? songsFrom(data) : [];
+}
+
+export interface SaavnAlbumHit {
+  id: string;
+  name: string;
+  artist: string;
+  thumbnail: string;
+  year?: string;
+}
+
+export async function searchJioSaavnAlbums(query: string, limit = 12): Promise<SaavnAlbumHit[]> {
+  const data = await fetchFirst(
+    `/api/search/albums?query=${encodeURIComponent(query)}&limit=${limit}`,
+  );
+  const results = data?.data?.results;
+  if (!Array.isArray(results)) return [];
+  return results
+    .filter((a: any) => a?.id)
+    .map((a: any) => ({
+      id: String(a.id),
+      name: String(a.name ?? a.title ?? "Album"),
+      artist: Array.isArray(a.artists?.primary)
+        ? a.artists.primary.map((x: any) => x?.name).filter(Boolean).join(", ")
+        : String(a.artist ?? ""),
+      thumbnail: pickImage(a.image),
+      year: a.year != null ? String(a.year) : undefined,
+    }));
 }
 
 export async function searchJioSaavnPlaylists(
