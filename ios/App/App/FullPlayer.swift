@@ -18,7 +18,7 @@ import UIKit
 enum PlayerSpring {
     static let page = Animation.spring(response: 0.45, dampingFraction: 0.85)
     /// Open from the pill / close into it / snap back.
-    static let sheet = Animation.spring(response: 0.5, dampingFraction: 0.85)
+    static let sheet = Animation.spring(response: 0.45, dampingFraction: 0.82)
 }
 
 struct FullScreenPlayer: View {
@@ -36,6 +36,14 @@ struct FullScreenPlayer: View {
     var hideCover: Bool = false
     /// Current pager page (0 cover, 1 disc, 2 disc + arm) for the parent.
     var onArtPage: (Int) -> Void = { _ in }
+    /// Morph: the parent draws the travelling title/artist meanwhile.
+    var hideTitle: Bool = false
+    /// Where the title block sits when fully open (player coordinates).
+    var onTitleFrame: (CGRect) -> Void = { _ in }
+    /// Morph: fade of the top area (grabber, artwork pager, dots).
+    var contentFade: CGFloat = 1
+    /// Morph: the background is opaque from the first frame (no ghosting).
+    var opaqueBackground: Bool = false
 
     @State private var colors: [Color] = ArtworkColorStore.fallback(for: "drifie")
     /// Settled page: 0 = cover, 1 = disc, 2 = disc + tonearm.
@@ -80,6 +88,7 @@ struct FullScreenPlayer: View {
                 }
                 .contentShape(Rectangle())
                 .simultaneousGesture(sheetDragGesture)
+                .opacity(Double(contentFade))
 
                 if showLyrics {
                     NativeLyricsView(bridge: bridge, fg: fg, highlight: look.lyricColor ?? fg) {
@@ -106,9 +115,12 @@ struct FullScreenPlayer: View {
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
             .background(
                 sheetBackground
+                    .drawingGroup()
                     .ignoresSafeArea()
-                    .opacity(0.2 + 0.8 * Double(min(1, max(0, progress))))
+                    .opacity(opaqueBackground ? 1 : 0.2 + 0.8 * Double(min(1, max(0, progress))))
             )
+            .coordinateSpace(name: "player")
+            .onPreferenceChange(PlayerTitleFrameKey.self) { f in onTitleFrame(f) }
         }
         .onAppear { loadColors(s.artwork) }
         .onChange(of: s.artwork) { url in loadColors(url) }
@@ -344,6 +356,12 @@ struct FullScreenPlayer: View {
                     .foregroundStyle(fg2)
                     .lineLimit(1)
             }
+            .opacity(hideTitle ? 0 : 1)
+            .background(
+                GeometryReader { g in
+                    Color.clear.preference(key: PlayerTitleFrameKey.self, value: g.frame(in: .named("player")))
+                }
+            )
             Spacer(minLength: 0)
             Button {
                 dockHaptic(.light)
@@ -781,5 +799,15 @@ struct TransportButton: View {
     private func stopTimer() {
         timer?.invalidate()
         timer = nil
+    }
+}
+
+
+/// Title block frame inside the full player (for the open/close morph).
+struct PlayerTitleFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let n = nextValue()
+        if n != .zero { value = n }
     }
 }

@@ -308,8 +308,8 @@ final class SystemTabDockController: UITabBarController, UITabBarControllerDeleg
         let apply = { targets.forEach { $0.transform = t } }
         if animated {
             UIView.animate(
-                springDuration: 0.5,
-                bounce: 0.1,
+                springDuration: 0.45,
+                bounce: 0.18,
                 initialSpringVelocity: 0,
                 delay: 0,
                 options: [.allowUserInteraction, .beginFromCurrentState],
@@ -337,6 +337,7 @@ struct SystemPlayerScreen: View {
     @State private var closing = false
     @State private var animating = false
     @State private var artPage = 0
+    @State private var titleFrame: CGRect = .zero
 
     var body: some View {
         GeometryReader { geo in
@@ -345,45 +346,56 @@ struct SystemPlayerScreen: View {
                 size: geo.size,
                 pill: pill,
                 artPage: artPage,
+                titleFrame: titleFrame,
                 bridge: bridge,
                 ns: ns,
                 progress: $progress,
                 onDragEnded: { translation, predicted in
                     let h = max(geo.size.height, 1)
-                    // Past ~35% of the way down, or a flick: into the pill.
+                    // Release velocity (pt/s, down = +) from the predicted end.
+                    let speed = (predicted - translation) * 4
                     if translation > h * 0.35 || predicted > h * 0.5 {
-                        close()
+                        close(velocity: speed / h)
                     } else {
-                        animate(to: 1)
+                        animate(to: 1, velocity: -speed / h)
                     }
                 },
-                onClose: { close() },
-                onArtPage: { artPage = $0 }
+                onClose: { close(velocity: 0) },
+                onArtPage: { artPage = $0 },
+                onTitleFrame: { f in if f != .zero && f != titleFrame { titleFrame = f } }
             )
         }
         .ignoresSafeArea()
-        .onAppear { animate(to: 1) }
+        .onAppear { animate(to: 1, velocity: 0) }
         .onChange(of: progress) { v in
             // Interactive drag: the depth behind follows the finger too.
             if !animating { onDepth(v, false) }
         }
         .onChange(of: bridge.state.hasTrack) { has in
-            if !has { close() }
+            if !has { close(velocity: 0) }
         }
     }
 
-    private func animate(to target: CGFloat) {
+    /// Spring (response 0.45, damping 0.82: a slight settle, Apple Music)
+    /// carrying the finger's release velocity (progress units per second).
+    private func animate(to target: CGFloat, velocity: CGFloat) {
         animating = true
         onDepth(target, true)
-        withAnimation(PlayerSpring.sheet) { progress = target }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { animating = false }
+        let distance = target - progress
+        let relative = abs(distance) > 0.001 ? max(0, min(12, abs(velocity) / abs(distance))) : 0
+        let stiffness = pow(2 * Double.pi / 0.45, 2)
+        let damping = 4 * Double.pi * 0.82 / 0.45
+        withAnimation(.interpolatingSpring(mass: 1, stiffness: stiffness, damping: damping, initialVelocity: Double(relative))) {
+            progress = target
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { animating = false }
     }
 
-    private func close() {
+    private func close(velocity: CGFloat) {
         guard !closing else { return }
         closing = true
-        animate(to: 0)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { onDismissed() }
+        animate(to: 0, velocity: velocity)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { onDismissed() }
     }
 }
 
@@ -395,12 +407,14 @@ struct PlayerMorph: View, Animatable {
     let size: CGSize
     let pill: CGRect
     let artPage: Int
+    let titleFrame: CGRect
     @ObservedObject var bridge: DockBridge
     let ns: Namespace.ID
     let progress: Binding<CGFloat>
     let onDragEnded: (CGFloat, CGFloat) -> Void
     let onClose: () -> Void
     let onArtPage: (Int) -> Void
+    let onTitleFrame: (CGRect) -> Void
 
     var animatableData: CGFloat {
         get { p }
@@ -440,6 +454,19 @@ struct PlayerMorph: View, Animatable {
         let artX = Self.lerp(fromX, toX, q)
         let artY = Self.lerp(fromY, toY, q)
         let artCorner = Self.lerp(7, 16 * scale, q)
+        // Travelling title / artist: pill text -> title under the artwork.
+        let dark = bridge.state.isDark
+        let titleKnown = titleFrame != .zero
+        let fromTX = pill.minX + 12 + 32 + 10
+        let fromTY = pill.midY - 17
+        let toTX = x + titleFrame.minX * scale
+        let toTY = y + titleFrame.minY * scale
+        let tX = Self.lerp(fromTX, toTX, q)
+        let tY = Self.lerp(fromTY, toTY, q)
+        let tW = Self.lerp(max(40, pill.width - 150), titleFrame.width * scale, q)
+        let titleSize = Self.lerp(14, 20 * scale, q)
+        let artistSize = Self.lerp(12, 14 * scale, q)
+        let morphing = q > 0.001 && q < 0.999
 
         return ZStack(alignment: .topLeading) {
             // Dim behind the player (the app also scales to 0.96 there).
@@ -449,10 +476,8 @@ struct PlayerMorph: View, Animatable {
                 .allowsHitTesting(false)
 
             ZStack(alignment: .topLeading) {
-                // Glass of the pill at the start of the morph.
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .opacity(miniFade)
+                // Opaque player (background never fades: nothing ghosts
+                // through); only its content fades / staggers in.
                 FullScreenPlayer(
                     bridge: bridge,
                     ns: ns,
@@ -461,12 +486,15 @@ struct PlayerMorph: View, Animatable {
                     onClose: onClose,
                     transition: q,
                     hideCover: artPage == 0 && q < 0.999,
-                    onArtPage: onArtPage
+                    onArtPage: onArtPage,
+                    hideTitle: titleKnown && q < 0.999,
+                    onTitleFrame: onTitleFrame,
+                    contentFade: min(1, max(0, (q - 0.25) / 0.35)),
+                    opaqueBackground: true
                 )
                 .frame(width: W, height: H)
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: w, height: h, alignment: .topLeading)
-                .opacity(Double(min(1, q * 2.5)))
                 AccessoryMiniPlayer(bridge: bridge, onOpen: {})
                     .frame(width: pill.width, height: pill.height)
                     .opacity(miniFade)
@@ -475,6 +503,22 @@ struct PlayerMorph: View, Animatable {
             .frame(width: w, height: h, alignment: .topLeading)
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .offset(x: x, y: y)
+
+            if morphing && titleKnown {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(bridge.state.title)
+                        .font(.system(size: titleSize, weight: .bold))
+                        .foregroundStyle(DockPalette.primary(dark))
+                        .lineLimit(1)
+                    Text(bridge.state.artist)
+                        .font(.system(size: artistSize))
+                        .foregroundStyle(DockPalette.secondary(dark))
+                        .lineLimit(1)
+                }
+                .frame(width: max(1, tW), alignment: .leading)
+                .offset(x: tX, y: tY)
+                .allowsHitTesting(false)
+            }
 
             if travelling {
                 ArtworkView(url: bridge.state.artwork, size: artS, corner: artCorner)

@@ -1,0 +1,43 @@
+build:
+  name: Simulator recording of the player open/close morph
+  steps:
+    - eas/checkout
+    - eas/install_node_modules
+    - run:
+        name: Build web app
+        command: npm run build
+    - run:
+        name: Sync Capacitor iOS
+        command: npx cap sync ios
+    - run:
+        name: Build for iOS Simulator
+        command: |
+          set -o pipefail
+          cd ios/App
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../build CODE_SIGNING_ALLOWED=NO build | tail -n 60
+    - eas/start_ios_simulator
+    - eas/install_maestro
+    - run:
+        name: Record the morph flow
+        command: |
+          set -x
+          APP=$(ls -d ios/build/Build/Products/Debug-iphonesimulator/App.app)
+          OUT=$PWD/sim-test-output
+          mkdir -p "$OUT"
+          xcrun simctl install booted "$APP"
+          xcrun simctl io booted recordVideo --codec=hevc --force "$OUT/morph.mp4" &
+          REC=$!
+          sleep 3
+          SIMCTL_CHILD_DRIFIE_DOCK_DEMO=player xcrun simctl launch booted com.jamify.app
+          sleep 5
+          (cd "$OUT" && maestro test ../maestro/morph.yaml > maestro-morph.log 2>&1 || echo "MORPH FLOW FAILED" > morph-failed.txt)
+          kill -INT $REC
+          wait $REC || true
+          tail -n 40 "$OUT/maestro-morph.log"
+          ls -la "$OUT"
+          zip -qr sim-test-output.zip sim-test-output
+    - eas/upload_artifact:
+        name: Upload recording
+        inputs:
+          type: build-artifact
+          path: sim-test-output.zip

@@ -1,0 +1,45 @@
+# Player open/close morph (simulator, demo engine): 5x open/close, a slow
+# half drag + release (springs back open), then a fast flick (closes).
+appId: com.jamify.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "mini-open"
+    timeout: 20000
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: "mini-open"
+      - extendedWaitUntil:
+          visible: "zz-sleep"
+          timeout: 1300
+          optional: true
+      - tapOn:
+          id: "close"
+      - extendedWaitUntil:
+          visible: "zz-sleep"
+          timeout: 1300
+          optional: true
+- tapOn:
+    id: "mini-open"
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1300
+    optional: true
+- swipe:
+    start: "50%, 30%"
+    end: "50%, 50%"
+    duration: 1800
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1500
+    optional: true
+- swipe:
+    start: "50%, 30%"
+    end: "50%, 85%"
+    duration: 160
+- extendedWaitUntil:
+    visible: "zz-sleep"
+    timeout: 1500
+    optional: true
