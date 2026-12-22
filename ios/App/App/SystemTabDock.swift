@@ -490,7 +490,8 @@ struct PlayerMorph: View, Animatable {
         let qq = (q * 30).rounded() / 30
         // Last / first 15%: the card crossfades with the real glass pill
         // underneath, so the morph lands exactly on it (no colour pop).
-        let cardFade = Double(min(1, q / 0.15))
+        // Close: hand over to the real pill only when the card is ~pill height.
+        let cardFade = Double(min(1, q / (fadeContent ? 0.15 : 0.06)))
 
         return ZStack(alignment: .topLeading) {
             // Dim behind the player (the app also scales to 0.96 there).
